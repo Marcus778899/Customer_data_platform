@@ -120,8 +120,8 @@
 |---|---|---|---|---|
 | journey-builder-design | architect | done | 0 | PR #194 |
 | journey-builder-ui | designer | done | 1 | PR #193 |
-| journey-lifecycle-api | backend | todo | 0 |  |
-| ux-fix-customer-list | frontend | blocked | 1 |  |
+| journey-lifecycle-api | backend | done | 0 | 作廢，範圍由 journey-lifecycle-service PR #208 交付 |
+| ux-fix-customer-list | frontend | done | 1 | 作廢（D-086），由 ux-fix-customer-pages PR #206 取代 |
 | journey-lifecycle-service | backend | done | 1 | PR #208 |
 | journey-node-stats-api | backend | done | 0 | PR #201 |
 | ux-fix-login-trace | frontend | done | 0 | PR #203 |
@@ -140,7 +140,7 @@
 | trace-branch-ui | frontend | done | 0 | PR #232 |
 | ux-polish-web | frontend | done | 0 | PR #237 |
 | enrollment-reentry-engine | backend | done | 1 | PR #236 |
-| deps-picomatch-fix | architect | blocked | 0 |  |
+| deps-picomatch-fix | architect | done | 0 | 作廢（D-093 advisory 撤回），忽略條目由 PR #279 移除 |
 | osv-ignore-picomatch | architect | done | 0 | PR #242 |
 | journey-builder-integration | frontend | done | 0 | PR #244 |
 | canvas-layout-fix | frontend | done | 0 | PR #248 |
