@@ -207,6 +207,7 @@
 - 2026-12-12 甲方驗收完成：docs/uat/v0.3.0.md 合併版 26 項全勾、甲方驗收：PASS；ae release open v0.3.0
 - 2026-12-12 ae release open v0.3.0 被擋：資安審查（6176d44）後有範本升級與 CI 變更，已派 security 重審到最新 develop；同時進行 v0.4.0 第一輪需求盤問（收件區，DESIGN-04）
 - 工具誤判（2026-12-12 security 重審）：guard_bash.py 把 security 用 Bash 讀 agent-engineering 原始碼判成執行流程指令而擋下；guard_paths.py 擋 security 寫 scratchpad 暫存檔。已改用 Read 完成，請流程維護者檢查
+- 2026-12-12 ae release open v0.3.0 失敗：gh 目前登入帳號 marcuslin-starco 不是 repo（Marcus778899）協作者，待甲方切換 gh 帳號後重下；uat 標題已修、資安重審 PASS（a881f31），L-3 開 #317
 
 ## 注意事項（踩過的坑）
 
