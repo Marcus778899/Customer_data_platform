@@ -120,6 +120,9 @@
 | 任務 | 負責 | 狀態 | 嘗試 | 驗收證據 |
 |---|---|---|---|---|
 | landing-design | architect | todo | 0 |  |
+| landing-profile-import | backend | todo | 0 |  |
+| auth-password-limit-api | backend | todo | 0 |  |
+| backlog-ui-spec | designer | todo | 0 |  |
 
 ## 卡住／待甲方決定
 
@@ -164,6 +167,7 @@
 - 2026-12-12 ae release open v0.3.0 失敗：gh 目前登入帳號 marcuslin-starco 不是 repo（Marcus778899）協作者，待甲方切換 gh 帳號後重下；uat 標題已修、資安重審 PASS（a881f31），L-3 開 #317
 - 2026-12-12 發版 PR #318 待 CI；dev 相依漏洞（minimatch、cross-spawn）會讓 Security 紅，修正單 deps-eslint-vuln-fix 開單被擋（範圍無甲方確認紀錄），待甲方決定 D-095
 - 2026-12-13 landing-design 交件（PR #322，需甲方核可）：待甲方決定 D-096 保留期、D-097 送件帳號、D-098 #269；researcher 查需調查 2、3（dbt 欄位級 INSERT、代管 PG 權限）；#270 已確認修好，請甲方手動關
+- 2026-12-13 landing-design 已核可合併（PR #322）。第一批：landing-profile-import、auth-password-limit-api（qa A 寫測試中）、backlog-ui-spec（designer）。待開：demo-seed-safety、user-audit-design（D-098 B）、landing-event-import、landing-e2e（先實測 dbt 欄位級 INSERT）、backlog-ui-fix；landing.md 自行決定表第一列格式殘缺，下次 architect 單順手修；#270 待甲方手動關
 
 ## 注意事項（踩過的坑）
 
