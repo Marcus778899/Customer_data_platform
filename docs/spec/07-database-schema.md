@@ -360,6 +360,7 @@ PRIMARY KEY (event_id)
 | V9 | `V9__journey_draft_created_at.sql` | §12「V9」：`journey.draft_created_at`（「這份草稿的審核」的起點，`journeys.md` §3；v0.3.0，journey-draft-review-scope-api） |
 | V10 | `V10__delivery_task_cancel_reason.sql` | §12「V10」：`delivery_task.cancel_reason`（取消紀錄的原因；v0.3.0，stop-cancel-record-api） |
 | V11 | `V11__journey_soft_delete.sql` | §12「V11」：`journey.deleted_at`、`deleted_by`（刪除未發佈的旅程；v0.3.0，journey-delete-api） |
+| V12 | `V12__landing.sql` | §12「V12」：收件區 schema `landing`（`profile_upsert`、`event_import`、三個 view）、群組角色 `cdp_landing_sender` 與欄位級授權、`event.backfill` 與 `dispatch_outcome` 加 `BACKFILL`（v0.4.0，landing-design） |
 
 ### 鐵則
 
@@ -442,7 +443,7 @@ DDL 正本為 `api/src/main/resources/db/migration/` 的 V3、V4；實作：FIX-
 
 ---
 
-## 12. v0.2.0 起新增（V5～V11；設計見 `docs/design/DESIGN-03.md`、`DESIGN-05.md`）
+## 12. v0.2.0 起新增（V5～V12；設計見 `docs/design/DESIGN-03.md`、`DESIGN-05.md`、`landing.md`）
 
 DDL 正本為各支 migration；這裡只記語意。全部時間取注入的 `Clock`。
 
@@ -477,7 +478,7 @@ DDL 正本為各支 migration；這裡只記語意。全部時間取注入的 `C
 
 - 不變條件（識別碼唯一、正規化格式、屬性大小）以上表的 PK 與 CHECK 表達，不只寫在 Java；之後任何寫入來源（API、事件攝取、DESIGN-04 的整合入口）都受同一組約束
 - 引擎與 API 讀客戶資料一律即時查表、不快取；其他來源寫入後，下一次查詢或推進即可見
-- 整合入口的資料表與 DB 帳號權限由 DESIGN-04 定，本版不建（同樣不帶 `tenant_id`，§2）
+- 整合入口（收件區）的資料表與 DB 帳號權限見下「V12」（同樣不帶 `tenant_id`，§2）
 
 ### V7_2：到期佇列索引補第二排序欄（D-077）
 
@@ -518,6 +519,23 @@ DDL 正本為各支 migration；這裡只記語意。全部時間取注入的 `C
 | 寫入 | 刪除時（呼叫端已 `FOR UPDATE`）：`UPDATE journey SET deleted_at = :now, deleted_by = :user, updated_at = :now WHERE journey_id = :id AND status = 'DRAFT' AND deleted_at IS NULL`；草稿欄位、`journey_review` 不動 |
 | 讀取 | `journey` 的每個讀取都加 `deleted_at IS NULL`（`find`、`lock`、列表與明細查詢）；`journey_review` 不必加：讀審核前都先查 `journey` |
 | down | `ALTER TABLE journey DROP CONSTRAINT ck_journey_deleted; ALTER TABLE journey DROP COLUMN deleted_by; ALTER TABLE journey DROP COLUMN deleted_at;`（寫在 migration 檔頭；舊版程式不讀此欄，可並存；退版後已刪除的旅程會重新出現，資料不失） |
+
+### V12：收件區（`docs/contracts/landing.md`；設計 `docs/design/landing.md`）
+
+欄位與 view 定義以契約 §1、§2 為準，這裡只記 DB 層的約束與讀寫方式。
+
+| 項目 | 規則 |
+|---|---|
+| schema 與角色 | `landing`（`REVOKE ALL … FROM PUBLIC`）；群組角色 `cdp_landing_sender`（`NOLOGIN`，不存在才建，需 `CREATEROLE`）；送件帳號是它的成員（`tools/landing/`） |
+| `landing.profile_upsert`、`landing.event_import` | 控制欄位 `seq`（`GENERATED ALWAYS AS IDENTITY`，PK）、`source_id`（`DEFAULT session_user`）、`submitted_at`（`DEFAULT now()`）；狀態欄位 `status`（預設 `PENDING`）、`reason`、`errors`、`profile_id`、（事件）`event_id`、`attempts`、`next_attempt_at`（等待或重試的下次時間，null = 立即）、`processed_at` |
+| CHECK | `batch_id` 1–200 字；`status` 列舉；`(status = 'PENDING') = (processed_at IS NULL)`；`status`↔`reason` 對應同契約 §3（`APPLIED` 需 `profile_id`，事件另需 `event_id`；`DUPLICATE` 需 `event_id`）；`attempts >= 0`。其餘內容規則在吸收時檢查（壞列 `REJECTED`，不讓整個 `COPY` 失敗） |
+| 索引 | 佇列 `ix_profile_upsert_pending (seq)`、`ix_event_import_pending (backfill, seq)`（皆 `WHERE status = 'PENDING'`）；送件方查詢 `ix_*_source_batch (source_id, batch_id, seq)`；清理 `ix_*_processed (processed_at) WHERE status <> 'PENDING'` |
+| view | `landing.profile_upsert_result`、`landing.event_import_result`、`landing.batch_summary`：`security_barrier`、擁有者權限讀底表、`WHERE source_id = session_user`；不用 RLS（RLS 會讓 `COPY FROM` 不能用） |
+| 授權 | 送件角色：底表欄位級 `INSERT`（契約 §1 的欄位）、三個 view 的 `SELECT`；其他一律沒有 |
+| 取件 | 每列一個交易：`WHERE status = 'PENDING' AND (next_attempt_at IS NULL OR next_attempt_at <= :now) ORDER BY seq`（事件 `ORDER BY backfill, seq`）`LIMIT 1 FOR UPDATE SKIP LOCKED`；核心寫入與狀態回寫同一交易 |
+| 清理 | 每輪取件後刪除過期終態列，單次 `LIMIT`（設計「自行決定」），依契約 §6 |
+| `event.backfill` | BOOLEAN NOT NULL DEFAULT false；`ck_event_dispatch_outcome` 加 `BACKFILL`；`ck_event_backfill_outcome`：`backfill = (dispatch_outcome IS NOT DISTINCT FROM 'BACKFILL')`。回填事件落地時同一敘述寫 `dispatched_at = received_at`、`dispatch_outcome = 'BACKFILL'`，`EventDispatcher` 不會取到 |
+| down | 寫在 migration 檔頭（會刪掉收件區所有列；`BACKFILL` 改記 `LATE`） |
 
 ### relay（`effect_outbox`，不需 migration）
 
