@@ -68,6 +68,15 @@ cdp:
     lease: ${OUTBOX_RELAY_LEASE}
   loop:
     max-drain: ${CDP_LOOP_MAX_DRAIN}
+  landing:
+    # 收件區取件與保留（docs/design/landing.md「設定」、landing.md §4、§6）
+    poll-interval: ${CDP_LANDING_POLL_INTERVAL}
+    batch-size: ${CDP_LANDING_BATCH_SIZE}
+    retry-interval: ${CDP_LANDING_RETRY_INTERVAL}
+    profile-wait: ${CDP_LANDING_PROFILE_WAIT}
+    max-attempts: ${CDP_LANDING_MAX_ATTEMPTS}
+    retention: ${CDP_LANDING_RETENTION}
+    failed-retention: ${CDP_LANDING_FAILED_RETENTION}
   delivery:
     requeue-delay: ${DELIVERY_REQUEUE_DELAY}
     shutdown-timeout: ${DELIVERY_SHUTDOWN_TIMEOUT}
