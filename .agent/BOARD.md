@@ -204,6 +204,7 @@
 - 2026-11-22 uat 第十輪：F-54、F-59 PASS（F-44 結案），blocker 0、major 0；minor F-60 #309、F-61 #310，seed.py 缺 __main__ #311 進 backlog。uat 第十一輪補測（不可核准自己送的畫面、各頁版面）與 security 發版前審查並行中
 - 2026-11-22 uat 第十一輪：驗收條件 2 畫面 PASS，blocker 0、major 0，minor F-62～F-66 進 backlog（#312～#316）；security v0.3.0 PASS（審 6176d44）；README 已更新。等甲方驗收（docs/uat/v0.3.0.md 各輪甲方驗收清單＋ae release designs 的 canvas-ui-ratify 自行決定表），甲方寫「甲方驗收：PASS」後 ae release open v0.3.0
 - 2026-12-08 甲方驗收進行中：uat 重整 docs/uat/v0.3.0.md 的 11 輪甲方驗收清單為最上方單一合併版；甲方已勾第一、三輪部分項目（未提交，須保留）；甲方回饋統一收齊後再分級排修正
+- 2026-12-12 甲方驗收完成：docs/uat/v0.3.0.md 合併版 26 項全勾、甲方驗收：PASS；ae release open v0.3.0
 
 ## 注意事項（踩過的坑）
 
