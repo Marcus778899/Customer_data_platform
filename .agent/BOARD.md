@@ -121,7 +121,7 @@
 |---|---|---|---|---|
 | landing-design | architect | todo | 0 |  |
 | landing-profile-import | backend | todo | 0 |  |
-| auth-password-limit-api | backend | todo | 0 |  |
+| auth-password-limit-api | backend | done | 0 | PR #326 |
 | backlog-ui-spec | designer | todo | 0 |  |
 
 ## 卡住／待甲方決定
@@ -168,6 +168,7 @@
 - 2026-12-12 發版 PR #318 待 CI；dev 相依漏洞（minimatch、cross-spawn）會讓 Security 紅，修正單 deps-eslint-vuln-fix 開單被擋（範圍無甲方確認紀錄），待甲方決定 D-095
 - 2026-12-13 landing-design 交件（PR #322，需甲方核可）：待甲方決定 D-096 保留期、D-097 送件帳號、D-098 #269；researcher 查需調查 2、3（dbt 欄位級 INSERT、代管 PG 權限）；#270 已確認修好，請甲方手動關
 - 2026-12-13 landing-design 已核可合併（PR #322）。第一批：landing-profile-import、auth-password-limit-api（qa A 寫測試中）、backlog-ui-spec（designer）。待開：demo-seed-safety、user-audit-design（D-098 B）、landing-event-import、landing-e2e（先實測 dbt 欄位級 INSERT）、backlog-ui-fix；landing.md 自行決定表第一列格式殘缺，下次 architect 單順手修；#270 待甲方手動關
+- 工具誤判（2026-12-13）：guard_bash.py 擋 docker compose --env-file .env -f .worktrees/<id>/compose.yaml run --rm test，訊息「compose 的 test 服務 碰得到 docker socket（等於能控制整台電腦，唯讀也一樣）」。CLAUDE.md 規定這是後端全部測試指令，Testcontainers 本來就需要 socket；qa、worker、manager 都跑不了，後端 Docker 驗收暫以 PR CI 為準。另 sandbox 內 mvnw 因 jansi Operation not permitted 無法編譯
 
 ## 注意事項（踩過的坑）
 
