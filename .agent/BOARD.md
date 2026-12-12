@@ -169,6 +169,7 @@
 | login-proxy-doc-align | architect | done | 0 | PR #305 |
 | canvas-uat-fix | frontend | done | 0 | PR #302 |
 | canvas-add-reveal-fix | frontend | done | 0 | PR #308 |
+| deps-eslint-vuln-fix | frontend | done | 0 | PR #320 |
 
 ## 卡住／待甲方決定
 
