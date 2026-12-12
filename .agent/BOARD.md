@@ -2,24 +2,12 @@
 
 <!-- 只記關鍵事項，上限 80 行；只有 manager 透過 scripts/board.py 修改 -->
 
-> 上一階段：`.agent/tasks/v0.2.0.md`（派工單在 `.agent/tasks/v0.2.0/`）
+> 上一階段：`.agent/tasks/v0.3.0.md`（派工單在 `.agent/tasks/v0.3.0/`）
 
 ## 目標與範圍
 
-- 本輪：v0.3.0 旅程生命週期與審核、畫布、分支節點、G1／G3、分支軌跡與節點統計；遮罩內建預設（#184）、uat 產物移出版控（#190）、資安 #152 #153、UX 小問題（#144～#150、#178～#180、#187、#188）；發版前修 dev 相依漏洞 minimatch、cross-spawn（D-095）
-- 不做：A/B 成效分析（#157）、其他技術債（#140、#160、#173 等）、收件區（v0.4.0）、名單出口（v0.5.0）
-- 驗收條件：
-  - 以畫布建出縮減版場景一（D-046）並實際跑通
-  - 送審後由另一位管理員核准上線；不可核准自己送的；退回附原因、改草稿可再送審；送審中草稿鎖定
-  - v1 有客戶等待中時核准 v2，v1 的客戶照 v1 走完
-  - 同一個 cart_id 送 5 次只建 1 筆旅程進度
-  - 停止旅程立即生效，未送出的訊息不發出
-  - 圖形軌跡正確顯示分支與迴圈，旅程頁看得到各節點人數
-  - 新環境不做額外設定時，姓名明文、email 與手機遮罩
-  - uat 產生的 log／yml 不再進版控，截圖保留
-  - 佔位值或過短的金鑰後端拒絕啟動；未登入者無法以大量登入請求鎖住他人帳號
-  - 列入範圍的 UX 小問題全部修好並關閉
-  - 相依漏洞掃描（osv-scanner）無已知漏洞，發版 PR 的 Security job 綠燈
+- 本輪：（尚未設定）
+- 不做：（尚未設定）
 
 ## 已定案決策（細節見 docs/decisions.md；要改先問甲方）
 
@@ -121,55 +109,6 @@
 
 | 任務 | 負責 | 狀態 | 嘗試 | 驗收證據 |
 |---|---|---|---|---|
-| journey-builder-design | architect | done | 0 | PR #194 |
-| journey-builder-ui | designer | done | 1 | PR #193 |
-| journey-lifecycle-api | backend | done | 0 | 作廢，範圍由 journey-lifecycle-service PR #208 交付 |
-| ux-fix-customer-list | frontend | done | 1 | 作廢（D-086），由 ux-fix-customer-pages PR #206 取代 |
-| journey-lifecycle-service | backend | done | 1 | PR #208 |
-| journey-node-stats-api | backend | done | 0 | PR #201 |
-| ux-fix-login-trace | frontend | done | 0 | PR #203 |
-| ux-fix-customer-pages | frontend | done | 0 | PR #206 |
-| coverage-gate-setup | architect | done | 0 | PR #213 |
-| journey-contract-fix | architect | done | 0 | PR #214 |
-| security-hardening-api | backend | done | 1 | PR #219 |
-| journey-canvas-ui | frontend | done | 1 | PR #216 |
-| event-filter-ui | designer | done | 0 | PR #217 |
-| web-test-flake-fix | frontend | done | 0 | PR #220 |
-| journey-review-ui | frontend | done | 0 | PR #225 |
-| journey-branch-engine | backend | done | 0 | PR #234 |
-| masking-default-api | backend | done | 1 | PR #224 |
-| event-filter-canvas-ui | frontend | done | 0 | PR #229 |
-| journey-draft-review-scope-api | backend | done | 0 | PR #231 |
-| trace-branch-ui | frontend | done | 0 | PR #232 |
-| ux-polish-web | frontend | done | 0 | PR #237 |
-| enrollment-reentry-engine | backend | done | 1 | PR #236 |
-| deps-picomatch-fix | architect | done | 0 | 作廢（D-093 advisory 撤回），忽略條目由 PR #279 移除 |
-| osv-ignore-picomatch | architect | done | 0 | PR #242 |
-| journey-builder-integration | frontend | done | 0 | PR #244 |
-| canvas-layout-fix | frontend | done | 0 | PR #248 |
-| canvas-fit-fix | frontend | done | 0 | PR #255 |
-| trace-cancelled-fix | frontend | done | 0 | PR #257 |
-| stop-cancel-design | architect | done | 0 | PR #254 |
-| stop-cancel-record-api | backend | done | 0 | PR #260 |
-| advanced-states-flake-fix | frontend | done | 0 | PR #261 |
-| canvas-zoom-filter-ui | designer | done | 0 | PR #265 |
-| canvas-zoom-filter-fix | frontend | done | 0 | PR #267 |
-| login-proxy-design | architect | done | 0 | PR #275 |
-| osv-ignore-extend | architect | done | 0 | PR #274 |
-| canvas-interaction-ui | designer | done | 1 | PR #282 |
-| osv-ignore-remove | architect | done | 0 | PR #279 |
-| journey-delete-design | architect | done | 0 | PR #284 |
-| login-proxy-api | backend | done | 0 | PR #285 |
-| node-card-unify | frontend | done | 1 | PR #289 |
-| journey-delete-api | backend | done | 0 | PR #288 |
-| canvas-connect-drag | frontend | done | 1 | PR #291 |
-| condition-compare-ux | frontend | done | 2 | PR #293 |
-| journey-header-save-delete | frontend | done | 0 | PR #295 |
-| canvas-ui-ratify | designer | done | 0 | PR #304 |
-| login-proxy-doc-align | architect | done | 0 | PR #305 |
-| canvas-uat-fix | frontend | done | 0 | PR #302 |
-| canvas-add-reveal-fix | frontend | done | 0 | PR #308 |
-| deps-eslint-vuln-fix | frontend | done | 0 | PR #320 |
 
 ## 卡住／待甲方決定
 
