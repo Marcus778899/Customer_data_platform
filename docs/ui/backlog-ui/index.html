@@ -370,7 +370,7 @@
               <nav class="crumbs" aria-label="麵包屑"><ol><li><a href="#trace">客戶</a></li><li><a href="#trace">林雅婷</a></li><li aria-current="page">旅程進度</li></ol></nav>
               <header class="pagehead">
                 <div><h1>「購物車放棄提醒」旅程的進度</h1><p class="muted">客戶：林雅婷 · 今天 09:12 加入</p></div>
-                <div class="head-act"><span class="badge b-neutral">已中止</span><button class="btn secondary sm" type="button"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-refresh"/></svg>重新整理</button><span class="muted">今天 10:30 更新</span></div>
+                <div class="head-act"><span class="badge b-neutral"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-stop"/></svg>已中止</span><button class="btn secondary sm" type="button"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-refresh"/></svg>重新整理</button><span class="muted">今天 10:30 更新</span></div>
               </header>
 
               <section class="psum t-neutral" role="status" aria-label="目前進度摘要">
@@ -383,18 +383,14 @@
               <ol class="steps2" aria-label="這位客戶在旅程中的步驟，由舊到新">
                 <li class="step done"><span class="dot"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-in"/></svg></span><div class="sbody"><div class="stitle"><strong>加入購物車，進入旅程</strong><span class="slab">已完成</span></div><p class="sdesc">客戶完成了「加入購物車」，因此進入這個旅程。</p><p class="stime muted">今天 09:12</p></div></li>
                 <li class="step done"><span class="dot"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-wait"/></svg></span><div class="sbody"><div class="stitle"><strong>等 30 分鐘</strong><span class="slab">已完成</span></div><p class="sdesc">等了 30 分鐘，時間到了就自動繼續。</p><p class="stime muted">今天 09:12</p></div></li>
-                <li class="step cancel"><span class="dot"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-mailx"/></svg></span><div class="sbody"><div class="stitle"><strong>發送訊息：購物車還有商品提醒</strong><span class="slab"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-ban"/></svg>已取消</span></div><p class="sdesc">旅程被停止，訊息已取消、沒有送出。</p><p class="stime muted">今天 09:42 · 今天 10:05 取消</p></div></li>
+                <li class="step cancel"><span class="dot"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-mailx"/></svg></span><div class="sbody"><div class="stitle"><strong>發送訊息：購物車還有商品提醒</strong><span class="slab"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-ban"/></svg>已取消</span></div><p class="sdesc">旅程被停止，訊息已取消、沒有送出。</p><p class="stime muted">今天 09:42 → 今天 10:05 取消</p></div></li>
                 <li class="step stopped"><span class="dot"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-wait"/></svg></span><div class="sbody"><div class="stitle"><strong>等 1 天</strong><span class="slab"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-stop"/></svg>已中止</span></div><p class="sdesc">在等待中被中止。</p><p class="stime muted">今天 09:42 → 今天 10:05</p></div></li>
               </ol>
 
               <details class="card flow-wrap" open>
                 <summary>查看流程圖（圖形軌跡）</summary>
                 <ul class="legend" aria-label="圖例">
-                  <li><span class="sw" style="border-left:6px solid var(--color-node-source)"></span>進入</li>
-                  <li><span class="sw" style="border-left:6px solid var(--color-node-wait)"></span>等待</li>
-                  <li><span class="sw" style="border-left:6px solid var(--color-node-send)"></span>發送</li>
-                  <li><span class="sw" style="border-left:6px solid var(--color-node-end)"></span>結束</li>
-                  <li><span class="sw v"></span>已經過</li>
+                                                                                          <li><span class="sw v"></span>已經過</li>
                   <li><span class="sw x"></span>已取消</li>
                   <li><span class="sw s"></span>已中止</li>
                   <li><span class="sw u"></span>未經過（虛線）</li>
@@ -433,7 +429,7 @@
                 <table class="stack">
                   <caption class="sr">這位客戶的訊息發送紀錄（新到舊，已載入 1 筆）</caption>
                   <thead><tr><th scope="col">時間</th><th scope="col">哪一步</th><th scope="col">管道</th><th scope="col">結果</th></tr></thead>
-                  <tbody><tr><td data-label="時間">今天 10:05</td><td data-label="哪一步">發送訊息：購物車還有商品提醒</td><td data-label="管道">測試管道（不會真的送出）</td><td data-label="結果"><span class="badge b-neutral">已取消</span><span class="muted"> 旅程被停止</span></td></tr></tbody>
+                  <tbody><tr><td data-label="時間" class="nw">今天 10:05</td><td data-label="哪一步">發送訊息：購物車還有商品提醒</td><td data-label="管道">測試管道（不會真的送出）</td><td data-label="結果" class="res-td"><span class="res-cell"><span class="badge b-neutral">已取消</span><span class="muted res-why">旅程被停止</span></span></td></tr></tbody>
                 </table>
               </div>
 
@@ -476,19 +472,19 @@
       <div class="dz-grid">
         <div class="card">
           <p class="dz-cap">客戶中途結束（<span class="mono">ENROLLMENT_ENDED</span>）</p>
-          <ol class="steps2 dz-steps"><li class="step cancel"><span class="dot"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-mailx"/></svg></span><div class="sbody"><div class="stitle"><strong>發送訊息：結帳後滿意度問卷</strong><span class="slab"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-ban"/></svg>已取消</span></div><p class="sdesc">客戶中途結束，訊息已取消、沒有送出。</p><p class="stime muted">昨天 21:03 · 昨天 21:04 取消</p></div></li></ol>
+          <ol class="steps2 dz-steps"><li class="step cancel"><span class="dot"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-mailx"/></svg></span><div class="sbody"><div class="stitle"><strong>發送訊息：結帳後滿意度問卷</strong><span class="slab"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-ban"/></svg>已取消</span></div><p class="sdesc">客戶中途結束，訊息已取消、沒有送出。</p><p class="stime muted">昨天 21:03 → 昨天 21:04 取消</p></div></li></ol>
           <p class="dz-note">進階資訊：取消原因「客戶中途結束（ENROLLMENT_ENDED）」</p>
         </div>
         <div class="card">
           <p class="dz-cap">舊紀錄沒有原因（<span class="mono">cancel_reason</span> = null）</p>
-          <ol class="steps2 dz-steps"><li class="step cancel"><span class="dot"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-mailx"/></svg></span><div class="sbody"><div class="stitle"><strong>發送訊息：會員日折價券</strong><span class="slab"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-ban"/></svg>已取消</span></div><p class="sdesc">訊息已取消，沒有送出。</p><p class="stime muted">11 月 2 日 10:00 · 11 月 2 日 10:20 取消</p></div></li></ol>
+          <ol class="steps2 dz-steps"><li class="step cancel"><span class="dot"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-mailx"/></svg></span><div class="sbody"><div class="stitle"><strong>發送訊息：會員日折價券</strong><span class="slab"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-ban"/></svg>已取消</span></div><p class="sdesc">訊息已取消，沒有送出。</p><p class="stime muted">11 月 2 日 10:00 → 11 月 2 日 10:20 取消</p></div></li></ol>
           <p class="dz-note">進階資訊：取消原因「未記錄（v0.3.0 前的紀錄）」</p>
         </div>
         <div class="card">
           <p class="dz-cap">迴圈：同一步第一次送出、第二次被取消</p>
           <ol class="steps2 dz-steps">
             <li class="step done"><span class="dot"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-send"/></svg></span><div class="sbody"><div class="stitle"><strong>發送訊息：每週新品通知</strong><span class="slab">已完成</span><span class="svisit">第 1 次經過</span></div><p class="sdesc">訊息已送出。</p><p class="stime muted">12 月 6 日 10:00</p></div></li>
-            <li class="step cancel"><span class="dot"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-mailx"/></svg></span><div class="sbody"><div class="stitle"><strong>發送訊息：每週新品通知</strong><span class="slab"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-ban"/></svg>已取消</span><span class="svisit">第 2 次經過</span></div><p class="sdesc">旅程被停止，訊息已取消、沒有送出。</p><p class="stime muted">今天 10:00 · 今天 10:05 取消</p></div></li>
+            <li class="step cancel"><span class="dot"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-mailx"/></svg></span><div class="sbody"><div class="stitle"><strong>發送訊息：每週新品通知</strong><span class="slab"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-ban"/></svg>已取消</span><span class="svisit">第 2 次經過</span></div><p class="sdesc">旅程被停止，訊息已取消、沒有送出。</p><p class="stime muted">今天 10:00 → 今天 10:05 取消</p></div></li>
           </ol>
           <p class="dz-note">流程圖只畫一張卡：以最後一次經過為準 →「已取消・第 2 次經過」。</p>
         </div>
