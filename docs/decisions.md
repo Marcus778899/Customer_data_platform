@@ -17,6 +17,13 @@
 
 ## 已決定
 
+### D-095 v0.3.0 發版前修 dev 相依漏洞（minimatch、cross-spawn）
+- 決定：A. 重下 v0.3.0 範圍（內容不變，加這一條與驗收「osv-scanner 無已知漏洞」），開 deps-eslint-vuln-fix 升版後再發版
+- 理由：改動只限 lockfile 與 eslint 版本，一張單即可，v0.3.0 照原計畫發
+- 提出：manager（deps-eslint-vuln-fix）
+- 影響：發版 PR #318 待升版單合併後 CI 轉綠
+- 日期：2026-12-12
+
 ### D-094 develop 的 push 不跑 CI，改由每個 PR 與發版 PR 把關（修改 D-075）
 - 決定：甲方指示（2026-12-04 同意，2026-12-12 追認）。push 到 develop 不再跑 CI（測試與資安掃描都不跑）；每個 PR 照跑 Security，只改文件的 PR 跳過測試；發版 PR 跑完整 `make check` 與 gitleaks、osv-scanner、semgrep；`deps_audit.yml` 每天在 develop 跑 osv-scanner
 - 理由：減少重複的 CI 執行；直接推上 develop 的 commit 只有甲方與流程工具，發版 PR 前會被完整掃描
