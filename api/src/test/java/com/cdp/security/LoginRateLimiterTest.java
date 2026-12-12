@@ -194,6 +194,36 @@ class LoginRateLimiterTest {
                 .hasMessageContaining("cdp.login.ip-max-failures");
     }
 
+    private void failPassword(String userId) {
+        assertThat(limiter.tryBeginPasswordChange(userId)).isEmpty();
+        limiter.finishPasswordChange(userId, LoginRateLimiter.Outcome.FAILURE);
+    }
+
+    @Test
+    void password_change_locks_per_user_and_is_separate_from_login_counters() {
+        for (int i = 0; i < 3; i++) failPassword("u1");
+        assertThat(limiter.tryBeginPasswordChange("u1")).contains(Duration.ofSeconds(10));
+        assertThat(limiter.tryBeginPasswordChange("u2")).isEmpty();
+        limiter.finishPasswordChange("u2", LoginRateLimiter.Outcome.ABORTED);
+        // 登入計數不受影響，登入失敗也不計入改密碼
+        assertThat(limiter.tryBegin("u1", IP)).isEmpty();
+        limiter.finish("u1", IP, LoginRateLimiter.Outcome.FAILURE);
+        for (int i = 0; i < 2; i++) failPassword("u3");
+        fail("u3");
+        assertThat(limiter.tryBeginPasswordChange("u3")).isEmpty();
+    }
+
+    @Test
+    void password_change_lock_expires_success_resets_and_attempts_do_not_extend() {
+        for (int i = 0; i < 3; i++) failPassword("u1");
+        clock.advance(Duration.ofSeconds(5));
+        assertThat(limiter.tryBeginPasswordChange("u1")).contains(Duration.ofSeconds(5));
+        clock.advance(Duration.ofSeconds(5));
+        assertThat(limiter.tryBeginPasswordChange("u1")).isEmpty();
+        limiter.finishPasswordChange("u1", LoginRateLimiter.Outcome.SUCCESS);
+        assertThat(limiter.passwordChangeEntries()).isZero();
+    }
+
     @Test
     void retry_after_rounds_up_to_whole_seconds() {
         assertThat(LoginRateLimiter.retryAfterSeconds(Duration.ofMillis(3001))).isEqualTo(4);

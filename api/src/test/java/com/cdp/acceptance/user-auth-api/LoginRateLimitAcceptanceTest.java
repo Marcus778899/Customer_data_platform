@@ -207,19 +207,18 @@ class LoginRateLimitAcceptanceTest {
     }
 
     @Test
-    void password_endpoint_does_not_count() throws Exception {
+    void password_endpoint_counts_separately_and_locks_from_the_fourth_attempt() throws Exception {
         String email = uniqueEmail();
         AuthHttp.createUserId(port, email, "VIEWER");
         String cookie = AuthHttp.login(port, email, PASSWORD);
-        for (int i = 0; i < 5; i++) {
-            Resp r = AuthHttp.session(
-                    port,
-                    "POST",
-                    "/api/v1/auth/password",
-                    cookie,
-                    "{\"current_password\":\"" + WRONG + "\",\"new_password\":\"another-long-password-9\"}");
-            assertWrong(r);
+        String body = "{\"current_password\":\"" + WRONG + "\",\"new_password\":\"another-long-password-9\"}";
+        for (int i = 0; i < 3; i++) {
+            assertWrong(AuthHttp.session(port, "POST", "/api/v1/auth/password", cookie, body));
         }
+        Resp locked = AuthHttp.session(port, "POST", "/api/v1/auth/password", cookie, body);
+        assertThat(locked.status()).as(locked.body()).isEqualTo(429);
+        assertThat(locked.code()).isEqualTo("LOGIN_RATE_LIMITED");
+        // 登入不受影響
         assertThat(login(email, PASSWORD).status()).isEqualTo(204);
     }
 }

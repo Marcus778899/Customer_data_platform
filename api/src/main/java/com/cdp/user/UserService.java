@@ -1,6 +1,7 @@
 package com.cdp.user;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -10,13 +11,18 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import com.cdp.common.IdGenerator;
 import com.cdp.common.web.ApiException;
 import com.cdp.common.web.ErrorCode;
 import com.cdp.common.web.FieldError;
+import com.cdp.security.LoginRateLimiter;
+import com.cdp.security.LoginRateLimiter.Outcome;
 
 /**
  * 使用者建立、查詢與修改（auth.md §4）。LAST_ADMIN 檢查與更新在同一個交易：先鎖定所有啟用中的 ADMIN（固定順序）
@@ -34,9 +40,16 @@ public class UserService {
     private final IdGenerator ids;
     private final Clock clock;
     private final TransactionTemplate tx;
+    private final LoginRateLimiter limiter;
 
     public UserService(
-            AppUserStore store, PasswordHasher hasher, IdGenerator ids, Clock clock, TransactionTemplate tx) {
+            AppUserStore store,
+            PasswordHasher hasher,
+            IdGenerator ids,
+            Clock clock,
+            TransactionTemplate tx,
+            LoginRateLimiter limiter) {
+        this.limiter = limiter;
         this.store = store;
         this.hasher = hasher;
         this.ids = ids;
@@ -138,12 +151,34 @@ public class UserService {
         AppUser user = store.findById(userId)
                 .filter(AppUser::active)
                 .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHENTICATED, "缺少有效的憑證"));
-        if (!hasher.matches(currentPassword, user.passwordHash())) {
-            throw new ApiException(ErrorCode.INVALID_CREDENTIALS, "目前的密碼錯誤");
+        // 檢查鎖定與佔用名額在跑 BCrypt 之前（auth.md §3「改密碼限速」）；鎖定中不改密碼、不登出 session
+        Optional<Duration> locked = limiter.tryBeginPasswordChange(userId);
+        if (locked.isPresent()) {
+            setRetryAfter(locked.get());
+            throw new ApiException(ErrorCode.LOGIN_RATE_LIMITED, "嘗試過於頻繁，請稍後再試。");
         }
-        String newHash = hasher.hash(newPassword);
-        tx.executeWithoutResult(status -> store.lockById(userId)
-                .ifPresent(u -> store.update(userId, u.displayName(), u.role(), u.status(), newHash, false, now())));
+        Outcome outcome = Outcome.ABORTED;
+        try {
+            if (!hasher.matches(currentPassword, user.passwordHash())) {
+                outcome = Outcome.FAILURE;
+                throw new ApiException(ErrorCode.INVALID_CREDENTIALS, "目前的密碼錯誤");
+            }
+            String newHash = hasher.hash(newPassword);
+            tx.executeWithoutResult(status -> store.lockById(userId).ifPresent(
+                    u -> store.update(userId, u.displayName(), u.role(), u.status(), newHash, false, now())));
+            outcome = Outcome.SUCCESS;
+        } finally {
+            limiter.finishPasswordChange(userId, outcome);
+        }
+    }
+
+    /** ApiException 不帶標頭，Retry-After 直接設在目前請求的回應上（problem+json 由 ApiExceptionHandler 輸出）。 */
+    private static void setRetryAfter(Duration remaining) {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs
+                && attrs.getResponse() != null) {
+            attrs.getResponse().setHeader(
+                    HttpHeaders.RETRY_AFTER, Long.toString(LoginRateLimiter.retryAfterSeconds(remaining)));
+        }
     }
 
     private Instant now() {

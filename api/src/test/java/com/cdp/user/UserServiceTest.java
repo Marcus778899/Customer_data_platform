@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -23,6 +24,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.cdp.common.web.ApiException;
 import com.cdp.common.web.ErrorCode;
+import com.cdp.security.LoginProperties;
+import com.cdp.security.LoginRateLimiter;
 
 class UserServiceTest {
 
@@ -31,8 +34,11 @@ class UserServiceTest {
     private final AppUserStore store = mock(AppUserStore.class);
     private final PasswordHasher hasher = mock(PasswordHasher.class);
     private final TransactionTemplate tx = mock(TransactionTemplate.class);
+    private final Clock clock = Clock.fixed(T, ZoneOffset.UTC);
+    private final LoginRateLimiter limiter =
+            new LoginRateLimiter(new LoginProperties(3, Duration.ofSeconds(10), 5), clock);
     private final UserService service =
-            new UserService(store, hasher, () -> "01JD0USER0000000000000009", Clock.fixed(T, ZoneOffset.UTC), tx);
+            new UserService(store, hasher, () -> "01JD0USER0000000000000009", clock, tx, limiter);
 
     @SuppressWarnings("unchecked")
     UserServiceTest() {
@@ -122,6 +128,66 @@ class UserServiceTest {
         assertThatThrownBy(() -> service.changePassword("a", "old-password-123", "short"))
                 .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
         verify(store, never()).update(any(), any(), any(), any(), any(), anyBoolean(), any());
+    }
+
+    private void stubPasswordUser() {
+        when(store.findById("a")).thenReturn(Optional.of(user("a", UserRole.EDITOR, UserStatus.ACTIVE)));
+        when(hasher.matches("old-password-123", "$2a$old")).thenReturn(true);
+        when(hasher.matches("wrong-password-123", "$2a$old")).thenReturn(false);
+    }
+
+    private void assertCode(Runnable call, ErrorCode code) {
+        assertThatThrownBy(call::run)
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo(code));
+    }
+
+    @Test
+    void password_change_locks_after_max_wrong_current_passwords_without_running_bcrypt() {
+        stubPasswordUser();
+        for (int i = 0; i < 3; i++) {
+            assertCode(() -> service.changePassword("a", "wrong-password-123", "brand-new-password"),
+                    ErrorCode.INVALID_CREDENTIALS);
+        }
+        org.mockito.Mockito.clearInvocations(hasher);
+        // 鎖定中連正確的舊密碼也擋下，且不跑 BCrypt、不改密碼
+        assertCode(() -> service.changePassword("a", "old-password-123", "brand-new-password"),
+                ErrorCode.LOGIN_RATE_LIMITED);
+        verify(hasher, never()).matches(any(), any());
+        verify(store, never()).update(any(), any(), any(), any(), any(), anyBoolean(), any());
+    }
+
+    @Test
+    void password_change_counts_per_user_and_validation_errors_do_not_count() {
+        stubPasswordUser();
+        when(store.findById("b")).thenReturn(Optional.of(user("b", UserRole.EDITOR, UserStatus.ACTIVE)));
+        for (int i = 0; i < 5; i++) {
+            assertCode(() -> service.changePassword("a", "old-password-123", "short"), ErrorCode.VALIDATION_FAILED);
+        }
+        for (int i = 0; i < 3; i++) {
+            assertCode(() -> service.changePassword("a", "wrong-password-123", "brand-new-password"),
+                    ErrorCode.INVALID_CREDENTIALS);
+        }
+        assertCode(() -> service.changePassword("a", "old-password-123", "brand-new-password"),
+                ErrorCode.LOGIN_RATE_LIMITED);
+        when(hasher.matches("old-password-123", "$2a$old")).thenReturn(false);
+        assertCode(() -> service.changePassword("b", "old-password-123", "brand-new-password"),
+                ErrorCode.INVALID_CREDENTIALS); // b 不受 a 的鎖影響
+    }
+
+    @Test
+    void password_change_success_resets_the_counter_and_login_counter_is_separate() {
+        stubPasswordUser();
+        for (int i = 0; i < 2; i++) {
+            assertCode(() -> service.changePassword("a", "wrong-password-123", "brand-new-password"),
+                    ErrorCode.INVALID_CREDENTIALS);
+        }
+        service.changePassword("a", "old-password-123", "brand-new-password");
+        for (int i = 0; i < 2; i++) {
+            assertCode(() -> service.changePassword("a", "wrong-password-123", "brand-new-password"),
+                    ErrorCode.INVALID_CREDENTIALS);
+        }
+        // 登入計數（以 email 為鍵）不受改密碼影響
+        assertThat(limiter.tryBegin("a@example.com", "203.0.113.1")).isEmpty();
     }
 
     @Test
