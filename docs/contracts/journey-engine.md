@@ -66,6 +66,7 @@
 - Request（批次）：`{ "events": [ … ] }`，1–500 筆
 - 單筆回應：`202` `{ "event_id", "status": "ACCEPTED" | "DUPLICATE", "errors": [] }`；驗證失敗 `400`（§5，`code` = `VALIDATION_FAILED`）
 - 批次回應：`202` `{ "accepted", "rejected", "results": [ { "event_id", "status", "errors": [ { "field", "message" } ] } ] }`，`accepted` 含 `DUPLICATE`，部分成功不整批失敗；超過 500 筆 `400` `BATCH_TOO_LARGE`
+- 另一個入口：收件區（`landing.md`，v0.4.0）：經 PostgreSQL 送件、依識別碼認人、可標回填；與本端點共用 `event` 去重與派發。本端點行為不變（`identity.profile_id` 仍必填，不依識別碼認人）
 - 攝取只落地；Enrollment 由後端非同步建立（輪詢間隔 `ENGINE_POLL_INTERVAL`）。`occurred_at` 早於接收 24 小時以上：`ACCEPTED` 但不建立 Enrollment（spec 01 §6）
 
 ## §4 查詢 API（唯讀，D-005；前端依此 mock；角色見 §1.1，所有端點另可回 `401`／`403`）
