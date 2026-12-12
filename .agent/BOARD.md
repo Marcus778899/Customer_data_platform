@@ -123,7 +123,7 @@
 | landing-profile-import | backend | done | 1 | PR #327 |
 | auth-password-limit-api | backend | done | 0 | PR #326 |
 | backlog-ui-spec | designer | todo | 0 |  |
-| demo-seed-safety | backend | qa-fail | 0 |  |
+| demo-seed-safety | backend | done | 0 | PR #330 |
 
 ## 卡住／待甲方決定
 
