@@ -14,8 +14,11 @@ import { JourneyPage } from './pages/JourneyPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { PasswordPage } from './pages/PasswordPage'
-import { SearchPage } from './pages/SearchPage'
 import { TracePage } from './pages/TracePage'
+import { NewDraftPage } from './canvas/NewDraftPage'
+import { JourneyEditorPage } from './pages/JourneyEditorPage'
+import { HistoryPage } from './pages/review/HistoryPage'
+import { ReviewPage } from './pages/review/ReviewPage'
 import { navigate, safeNext, useLocation } from './router'
 import { consumeLoggedIn, markLoggedIn } from './sessionFlag'
 
@@ -114,6 +117,10 @@ export function App() {
   useEffect(() => {
     if (auth.status === 'out' && pathname !== '/login') {
       navigate(`/login?next=${encodeURIComponent(pathname + search)}`, { replace: true })
+    } else if (auth.status === 'in' && pathname === '/' && new URLSearchParams(search).has('q')) {
+      // 舊軌跡查詢頁網址 /?q=… 導向「客戶」搜尋，保留 q
+      const q = new URLSearchParams(search).get('q') ?? ''
+      navigate(`/customers?q=${encodeURIComponent(q)}`, { replace: true })
     } else if (auth.status === 'in' && pathname === '/login') {
       navigate(safeNext(search), { replace: true })
     }
@@ -169,12 +176,20 @@ export function App() {
 
   const trace = /^\/enrollments\/([^/]+)\/?$/.exec(pathname)
   const journey = /^\/journeys\/([^/]+)\/?$/.exec(pathname)
+  const editor = /^\/journeys\/([^/]+)\/edit\/?$/.exec(pathname)
+  const reviewRoute = /^\/journeys\/([^/]+)\/review\/?$/.exec(pathname)
+  const historyRoute = /^\/journeys\/([^/]+)\/history\/?$/.exec(pathname)
   const customer = /^\/customers\/([^/]+)\/?$/.exec(pathname)
   const here = pathname + search
   let page
   if (forbiddenAt === here) page = <ForbiddenPage />
-  else if (pathname === '/') page = <SearchPage loc={loc} />
+  else if (pathname === '/' && new URLSearchParams(search).has('q')) page = null
+  else if (pathname === '/') page = <JourneyListPage loc={loc} />
   else if (pathname === '/journeys') page = <JourneyListPage loc={loc} />
+  else if (pathname === '/journeys/new') page = <NewDraftPage />
+  else if (reviewRoute) page = <ReviewPage id={decodeURIComponent(reviewRoute[1])} />
+  else if (historyRoute) page = <HistoryPage id={decodeURIComponent(historyRoute[1])} />
+  else if (editor) page = <JourneyEditorPage id={decodeURIComponent(editor[1])} />
   else if (journey) page = <JourneyPage id={decodeURIComponent(journey[1])} loc={loc} />
   else if (pathname === '/enrollments') page = <EnrollmentBrowsePage loc={loc} />
   else if (trace) page = <TracePage id={decodeURIComponent(trace[1])} />

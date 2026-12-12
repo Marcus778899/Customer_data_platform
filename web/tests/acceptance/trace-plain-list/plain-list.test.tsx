@@ -132,37 +132,18 @@ describe('旅程進度列表（瀏覽頁 /enrollments）', () => {
   })
 })
 
-describe('旅程進度查詢頁（/）', () => {
-  it('頁名「旅程進度」、查詢框標「客戶 ID 或進度編號」、提示與瀏覽連結不出現 Enrollment', async () => {
+describe('旅程進度列表的空結果與篩選（舊查詢頁 / 已改為旅程列表，ux-polish-web）', () => {
+  it('舊查詢頁網址 /?q= 不再有「客戶 ID 或進度編號」查詢框，也不出現 Enrollment 字樣', async () => {
     backend(routes())
-    start('/')
-    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('旅程進度')
-    expect(screen.getByLabelText('客戶 ID 或進度編號')).toBeTruthy()
-    expect(screen.queryByLabelText(/Enrollment/)).toBeNull()
-    expect(bodyText()).toContain('輸入客戶 ID 或進度編號開始查詢')
+    start('/?q=zzz')
+    await screen.findByRole('heading', { level: 1, name: '客戶' })
+    expect(screen.queryByLabelText('客戶 ID 或進度編號')).toBeNull()
     expect(bodyText()).not.toMatch(/enrollment/i)
-  })
-
-  it('查詢結果：欄位照規格、白話狀態與步驟、不顯示 ID 與節點型別；請求仍帶 q', async () => {
-    const api = backend(routes())
-    start('/')
-    await userEvent.type(await screen.findByLabelText('客戶 ID 或進度編號'), `${LONG_PID}{Enter}`)
-    const table = await screen.findByRole('table')
-    expect(api.calls.some((c) => c.path === ENR && new URLSearchParams(c.search).get('q') === LONG_PID)).toBe(true)
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent?.trim())).toEqual(HEADERS)
-    const r = dataRows(table)
-    expect(r[0].textContent).toContain('等待中')
-    expect(r[0].textContent).toContain('等 3 天')
-    expect(r[1].textContent).toContain('已走完')
-    expect(r[2].textContent).toContain('發送訊息：提醒結帳')
-    const text = bodyText()
-    noTech(text)
-    expect(text).not.toContain(EID)
   })
 
   it('查無資料說明與狀態選項用白話（不附英文代碼），沒有 Enrollment 字樣', async () => {
     backend({ ...routes(), [`GET ${ENR}`]: () => json(page([])) })
-    start('/?q=zzz')
+    start(ROUTES.browse)
     await waitFor(() => expect(bodyText()).toContain('找不到'))
     expect(optionLabels(screen.getByLabelText('狀態')).some((l) => /[A-Z]{4,}/.test(l))).toBe(false)
     expect(bodyText()).not.toMatch(/enrollment/i)
@@ -194,7 +175,7 @@ describe('客戶頁「參加過的旅程」', () => {
     await screen.findByRole('heading', { name: '參加過的旅程' })
     const table = await screen.findByRole('table', { name: /參加過/ })
     expect(within(table).getAllByRole('columnheader').map((h) => h.textContent?.trim()))
-      .toEqual(['旅程', '狀態', '目前／最後在哪一步', '加入時間', '結束時間'])
+      .toEqual(['旅程', '狀態', '進入與結束時間'])
     expect(table.textContent).not.toMatch(/enrollment/i)
     expect(table.textContent).not.toContain('EndNode')
     expect(table.textContent).not.toContain('WaitDelayNode')
@@ -202,17 +183,23 @@ describe('客戶頁「參加過的旅程」', () => {
     expect(bodyText()).not.toMatch(/enrollment/i)
   })
 
-  it('時間用 formatPlainTime：加入「10/18（日）10:00」、結束「9/4（五）14:31」；未結束為「—」', async () => {
+  it('時間用 formatPlainTime：同一格「進入 10/18（日）10:00」「結束 9/4（五）14:31」；未結束寫「尚未結束」', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-10-21T06:00:00Z'))
     await openCustomer()
     const r = dataRows(await screen.findByRole('table', { name: /參加過/ }))
-    expect(r[0].textContent).toContain('10/18（日）10:00')
-    expect(r[0].textContent).toContain('—')
-    expect(r[0].textContent).not.toContain('2026-10-18')
-    expect(r[1].textContent).toContain('9/2（三）14:30')
-    expect(r[1].textContent).toContain('9/4（五）14:31')
-    expect(r[1].textContent).not.toContain('2026-09-04')
+    const t0 = cell(r[0], 2)
+    expect(t0).toContain('進入')
+    expect(t0).toContain('10/18（日）10:00')
+    expect(t0).toContain('尚未結束')
+    expect(t0).not.toContain('2026-10-18')
+    const t1 = cell(r[1], 2)
+    expect(t1).toContain('進入')
+    expect(t1).toContain('9/2（三）14:30')
+    expect(t1).toContain('結束')
+    expect(t1).toContain('9/4（五）14:31')
+    expect(t1).not.toContain('尚未結束')
+    expect(t1).not.toContain('2026-09-04')
   })
 
   it('旅程名稱連結仍連到旅程進度詳情', async () => {

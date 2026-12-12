@@ -45,6 +45,12 @@ server:
         secure: true
         same-site: strict
         path: /api
+  tomcat:
+    remoteip:
+      # 來源 IP（auth.md §3）：信任範圍由 TrustedProxiesTomcatCustomizer 依 cdp.security.trusted-proxies 覆寫；
+      # (?!) 是失效時的基底（不信任任何代理）。保留 remote-ip-header 以確保建立 RemoteIpValve
+      remote-ip-header: X-Forwarded-For
+      internal-proxies: "(?!)"
 cdp:
   engine:
     poll-interval: ${ENGINE_POLL_INTERVAL}
@@ -69,13 +75,19 @@ cdp:
     # auth.md §1；機密只在 .env
     ingest-api-key: ${CDP_INGEST_API_KEY}
     admin-api-key: ${CDP_ADMIN_API_KEY}
+    # 信任的代理（auth.md §3 來源 IP，D-091）；必填、不給預設
+    trusted-proxies: ${CDP_TRUSTED_PROXIES}
+    # D-061：管理金鑰可否建立旅程版本（journeys.md §3.3 第 3 列）；沒有設定時為允許
+    admin-key-journey-create: ${CDP_ADMIN_KEY_JOURNEY_CREATE:true}
   login:
     # 登入限速（D-045，auth.md §3）
     max-failures: ${CDP_LOGIN_MAX_FAILURES}
     lockout: ${CDP_LOGIN_LOCKOUT}
+    # 同一來源 IP 跨 email 的密碼錯誤上限
+    ip-max-failures: ${CDP_LOGIN_IP_MAX_FAILURES:30}
   phone:
     # profiles.md §1.1：0 開頭的手機號碼補上的國碼（只填數字，不含 +）
     default-country-code: ${CDP_PHONE_DEFAULT_COUNTRY_CODE}
   trace:
-    # 契約 §4.4：逗號分隔、可明文顯示的屬性鍵；空 = 全部遮罩
-    plain-keys: ${CDP_TRACE_PLAIN_KEYS}
+    # 契約 §4.4：逗號分隔、可明文顯示的屬性鍵；未設定 = 內建 name（D-083）；設定即取代；空或 - = 全部遮罩
+    plain-keys: ${CDP_TRACE_PLAIN_KEYS:name}

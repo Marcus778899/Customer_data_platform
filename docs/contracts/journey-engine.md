@@ -46,6 +46,7 @@
 |---|---|
 | `EnrollmentStatus` | `PENDING` `ACTIVE` `WAITING` `SUSPENDED` `COMPLETED` `GOAL_MET` `EXITED` `FAILED` `ABORTED`（語意見 spec 02 §3；v0.1.0 實際會出現 `ACTIVE` `WAITING` `COMPLETED` `FAILED`） |
 | `DeliveryStatus` | `PENDING`（已排入、尚未送） `SENT` `SKIPPED` `FAILED` `CANCELLED` |
+| `CancelReason` | `JOURNEY_STOPPED`（旅程停止，`journeys.md` §3.5） `ENROLLMENT_ENDED`（`goal`／`global_exit` 使旅程進度中途結束，spec 02 §3）；v0.3.0 起 |
 | `SkipReason` | `CONSENT` `FREQUENCY_CAP` `QUIET_HOURS` `PRIORITY_LOST` `BUDGET_EXCEEDED` `KILL_SWITCH`（v0.1.0 無守門，不會出現） |
 | `MessageType` | `TRANSACTIONAL` `MARKETING`；v0.1.0 無模板表，一律 `null` |
 | 節點 `type` | v0.1.0 只接受 `StartNode` `EventSourceNode` `WaitDelayNode` `SendMessageNode` `EndNode`；第二版增加的型別見 `journeys.md` §4 |
@@ -85,6 +86,8 @@
 | | `journey_version` | int | 建立時綁定 |
 | | `journey_name` | string | §4.2；不為 `null`（§3.1 `name` 必填） |
 | | `current_node_name` | string \| null | §4.2 |
+| | `profile_name` | string \| null | v0.3.0 起（#180）：客戶目前的 `attributes.name`（`profiles.md` §1 顯示名稱），僅在它是字串且依 §4.4 為明文時帶出；不明文、不存在或非字串為 `null`（不回遮罩值）。`EnrollmentDetail` 同樣帶此欄 |
+| | `profile_identifier` | `Identifier` \| null | v0.3.0 起（#180）：該客戶依 `profiles.md` §1 排序（`type`、`value`）的第一個識別碼，`value` 依 §4.4 遮罩、帶 `masked`（同 `profiles.md` `Identifier`）；沒有識別碼為 `null`。客戶標示的退回順序（姓名 → 此識別碼 → 「未具名客戶」）由前端依 `docs/ui/` 處理。`EnrollmentDetail` 同樣帶此欄 |
 | | `status` | `EnrollmentStatus` | |
 | | `enrolled_at` `updated_at` | time | |
 | | `terminated_at` | time \| null | 未結束為 `null` |
@@ -118,7 +121,8 @@
 | | `message_type` | `MessageType` \| null | v0.1.0 為 `null` |
 | | `status` | `DeliveryStatus` | |
 | | `skip_reason` | `SkipReason` \| null | `SKIPPED` 時必有 |
-| | `attempted_at` | time | |
+| | `cancel_reason` | `CancelReason` \| null | v0.3.0 起：`CANCELLED` 時表示取消原因；其他狀態為 `null`；v0.3.0 前已取消的舊紀錄可為 `null`（原因未記錄） |
+| | `attempted_at` | time | `CANCELLED`：取消的時間（未送出的訊息在取消當下即留一筆，見 `journeys.md` §3.5、spec 05 §5） |
 | | `delivery_id` | string \| null | 服務商訊息 id，`SENT` 時有值 |
 
 ### §4.2 名稱來源（Q2）
@@ -131,15 +135,17 @@
 
 ### §4.4 個資遮罩（D-014）
 
-後端在回應前遮罩，所有角色相同（v0.1.0 不提供解除遮罩）。只有 `EnrollmentDetail` 含個資；`EnrollmentSummary`、`Delivery` 只有 ID、名稱、狀態與時間，不遮罩。
+後端在回應前遮罩，所有角色相同（不提供解除遮罩）。只有 `EnrollmentDetail` 含個資；`EnrollmentSummary`、`Delivery` 只有 ID、名稱、狀態與時間（`profile_name` 已依本節判斷），不遮罩。
+
+**明文清單**（v0.3.0 起，#184；規則見 `docs/domain/rules.md`「遮罩」）：程式內建預設 = `name`；`.env` 的 `CDP_TRACE_PLAIN_KEYS` **未設定** = 內建預設，**有設定** = 以其取代內建清單（D-083）。下表的「明文清單」皆指這份。
 
 | 範圍 | 明文的鍵 |
 |---|---|
-| `variables`、`trigger_snapshot.properties`、`trigger_snapshot.profile_snapshot` | 環境變數 `CDP_TRACE_PLAIN_KEYS` 列出的鍵；未列 = 遮罩（D-021） |
+| `variables`、`trigger_snapshot.properties`、`trigger_snapshot.profile_snapshot` | 明文清單列出的鍵；未列 = 遮罩（D-021 白名單） |
 | `trace[].evaluated` | 上列鍵＋引擎鍵 `event_id` `event_name` `duration` `wake_at` `template_id` `channel_id` `idempotency_key` |
 | 其他欄位（`trigger_snapshot` 的 `event_id` `event_name` `occurred_at` `source_type`、`profile_id`、各 ID 與時間） | 全部明文 |
 
-- `CDP_TRACE_PLAIN_KEYS` 解析：以逗號切開、去前後空白，捨棄空字串與 `-`；值為 `-`（或空）= 沒有明文鍵、全部遮罩
+- `CDP_TRACE_PLAIN_KEYS` 有設定時的解析：以逗號切開、去前後空白，捨棄空字串與 `-`；值為 `-`（或空字串）= 沒有明文鍵、全部遮罩；變數不存在 = 內建預設
 - 逐層比對：物件的鍵在明文清單 → 整棵子樹明文；否則往下走；陣列元素沿用所屬鍵的判定。只遮「值」，鍵名一律保留
 - 遮罩後的值一律是字串：符合 `^[^@\s]+@[^@\s]+$` 的字串 → 首字＋`***@`＋網域（`a***@example.com`）；其他字串、數字、布林 → `"***"`；`null` 保持 `null`
 - `masked_paths`：每個被遮罩的值一條，點號＋`[索引]`（0 起算）路徑，例 `trigger_snapshot.properties.email`、`trace[1].evaluated.phone`、`variables.items[0].name`；前端以此判斷該值是遮罩、不靠比對 `***`
@@ -181,7 +187,7 @@
 | `403` | `CSRF_INVALID` | v0.2.0：session 寫入請求的 `X-XSRF-TOKEN` 缺或不符（`auth.md` §1.1） | 重取 `/auth/me` 後重試一次 |
 | `404` | `PROFILE_NOT_FOUND`／`USER_NOT_FOUND`／`DRAFT_NOT_FOUND` | v0.2.0 起：`profiles.md`、`auth.md` §4、`journeys.md` §3 | 這筆資料不存在 |
 | `409` | `IDENTIFIER_CONFLICT`／`EMAIL_TAKEN`／`LAST_ADMIN` | v0.2.0：`profiles.md` §2、`auth.md` §4 | 顯示衝突，不重試 |
-| `409` | `DRAFT_CONFLICT`／`DRAFT_REQUIRED`／`JOURNEY_ABORTED`／`JOURNEY_NOT_PUBLISHED` | 第二版：`journeys.md` §3 | `DRAFT_CONFLICT`：重新載入草稿 |
+| `409` | `DRAFT_CONFLICT`／`DRAFT_REQUIRED`／`JOURNEY_ABORTED`／`JOURNEY_NOT_PUBLISHED`／`JOURNEY_PUBLISHED` | 第二版：`journeys.md` §3（`JOURNEY_PUBLISHED`：刪除已發佈過的旅程，§3.6） | `DRAFT_CONFLICT`：重新載入草稿 |
 | `409` | `DRAFT_IN_REVIEW`／`REVIEW_PENDING`／`REVIEW_NOT_PENDING` | 第二版：`journeys.md` §3.2 審核 | `REVIEW_NOT_PENDING`：重新載入審核紀錄 |
 | `403` | `SELF_APPROVAL_FORBIDDEN` | 第二版：核准自己送審的（`journeys.md` §3.3，D-060） | 請另一位管理員核准 |
 | `403` | `ADMIN_KEY_JOURNEY_CREATE_DISABLED` | 第二版：`CDP_ADMIN_KEY_JOURNEY_CREATE` = `false` 時以管理金鑰呼叫 §3.1（`journeys.md` §3.3 第 3 列，D-061） | 改經草稿送審 |

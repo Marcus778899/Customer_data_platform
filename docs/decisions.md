@@ -17,6 +17,85 @@
 
 ## 已決定
 
+### D-095 v0.3.0 發版前修 dev 相依漏洞（minimatch、cross-spawn）
+- 決定：A. 重下 v0.3.0 範圍（內容不變，加這一條與驗收「osv-scanner 無已知漏洞」），開 deps-eslint-vuln-fix 升版後再發版
+- 理由：改動只限 lockfile 與 eslint 版本，一張單即可，v0.3.0 照原計畫發
+- 提出：manager（deps-eslint-vuln-fix）
+- 影響：發版 PR #318 待升版單合併後 CI 轉綠
+- 日期：2026-12-12
+
+### D-094 develop 的 push 不跑 CI，改由每個 PR 與發版 PR 把關（修改 D-075）
+- 決定：甲方指示（2026-12-04 同意，2026-12-12 追認）。push 到 develop 不再跑 CI（測試與資安掃描都不跑）；每個 PR 照跑 Security，只改文件的 PR 跳過測試；發版 PR 跑完整 `make check` 與 gitleaks、osv-scanner、semgrep；`deps_audit.yml` 每天在 develop 跑 osv-scanner
+- 理由：減少重複的 CI 執行；直接推上 develop 的 commit 只有甲方與流程工具，發版 PR 前會被完整掃描
+- 影響：`.github/workflows/ci.yml`（48c8839）；資安 v0.3.0 L-3（#317）以本決策記錄，殘留風險：直推 develop 的 commit 到發版 PR 才被掃
+- 日期：2026-12-12
+
+### D-093 picomatch advisory 已被 GitHub 撤回：拿掉忽略條目、#240 結案
+- 決定：A. 開 chore 刪掉 `osv-scanner.toml` 這一條，security 依撤回理由追認，關 #240，D-089／D-092 視同結案
+- 理由：GitHub Advisory DB 2026-11-18 把 GHSA-fc5q-39xc-vjpf 標成 withdrawn（micromatch/picomatch#235），忽略已無作用；advisory 若重新發佈，沒有忽略 CI 才會立刻抓到
+- 影響：開 osv-ignore-remove（architect，scan 通道）；security 重審時追認；甲方手動關 #240
+- 日期：2026-11-19
+
+### D-092 picomatch 漏洞不再卡 v0.3.0 發版，留 #240 追蹤（修改 D-089 第 2 點）
+- 決定：A. v0.3.0 可帶著 GHSA-fc5q-39xc-vjpf 的單條忽略發版；忽略到期日延到 2027-03-18，理由改引用 D-092；到期前 manager 查上游，有修正版就開單升版並移除忽略，沒有就再問甲方是否延期
+- 理由：上游（micromatch/picomatch#194）何時發修正版不可控；picomatch 只在開發工具鏈、不進正式版，實際風險低；避免整版進度被延後
+- 影響：開 chore osv-ignore-extend（architect，改 `osv-scanner.toml`）；security 重審時依 D-092 判定 H-1；#240 改為 backlog 追蹤
+- 日期：2026-11-18
+
+### D-091 登入限速的來源 IP 可被偽造（資安 M-1／M-2），v0.3.0 修（修改 D-084 的代理預設值）
+- 決定：A. v0.3.0 修：`CDP_TRUSTED_PROXIES` 改必填（直連部署填 `-` 表示不信任任何代理，有代理只填代理確切位址；未設拒絕啟動），IPv6 以 /64 計數，部署說明寫明代理要覆寫 X-Forwarded-For；不做依 email 的全域上限
+- 理由：收緊防護、與驗收條件「未登入者無法以大量登入請求鎖住他人帳號」一致；發版本來就在等 picomatch（D-089）
+- 影響：開 login-proxy-design（architect 改 auth.md §3、DESIGN-05）→ 後端修正單；甲方本機 `.env` 要加 `CDP_TRUSTED_PROXIES`；修完 security 重審
+- 日期：2026-11-18
+
+### D-090 停止／中途結束而取消的訊息要留下可查的紀錄（核可 stop-cancel-design）
+- 決定：核可 `docs/design/stop-cancel.md`：取消未送出訊息時同時寫 `delivery_task`（`CANCELLED`＋`cancel_reason`：`JOURNEY_STOPPED`／`ENROLLMENT_ENDED`，V10）；不回填舊資料；spec 待辦 6 條一併更正
+- 理由：uat F-29 客服看不出訊息被停止取消；停止與中途結束是 v0.3.0 新功能，正式環境無舊資料
+- 影響：開 stop-cancel-record-api（backend）；trace-cancelled-fix 追加依取消原因顯示
+- 日期：2026-11-18
+
+### D-089 picomatch High 漏洞沒有修正版，CI 資安掃描要不要暫時忽略這一條
+- 決定：1. 現在先只忽略 GHSA-fc5q-39xc-vjpf 一條，附理由與到期日，不排除路徑、不關規則；2. v0.3.0 發版前必須升到修正版並移除忽略，上游到時仍未修就延後發版（A）
+- 理由：開發不停擺；正式發版不帶已知漏洞
+- 影響：開 scan 單 osv-ignore-picomatch；issue #240 列為發版前必修，ae release open 前確認；deps-picomatch-fix 作廢，上游出修正版再開升級單
+- 日期：2026-11-18
+
+### D-088 ux-polish-web 派工單有一行被工具誤判成路徑，驗收測試鎖不了，怎麼處理
+- 決定：A. 甲方手動刪掉派工單第 54 行說明文字
+- 理由：只動一行說明，不影響範圍與驗收；保留 qa 已寫的測試
+- 影響：ux-polish-web 可以 lock，續派 frontend
+- 日期：2026-11-17
+
+### D-087 「等事件」節點也能設事件篩選（D-085 補充）
+- 決定：A. 擴及「等事件」節點（`WaitForEventNode.event_filter`），與旅程入口同一套驗證與判斷
+- 理由：資料欄位已存在、驗證器已接受、設計稿已畫，分支引擎只多一處呼叫
+- 影響：journeys.md §4 等事件那列改為支援（journey-contract-fix）；journey-branch-engine 加等事件的篩選判斷；event-filter-ui 保留等事件篩選
+- 日期：2026-11-13
+
+### D-086 #144 客戶頁旅程表三欄卡在流程工具，要怎麼續做
+- 決定：C. 作廢 ux-fix-customer-list，#144、#148、#178、#179、#188 重開有驗收範圍的 full 單（ux-fix-customer-pages），從 qa「A」改寫兩個舊驗收測試開始
+- 理由：不必繞兩輪仲裁、也不必等工具更新；已驗證的前端改法可沿用
+- 影響：ux-fix-customer-list 作廢；新單驗收範圍含 `web/tests/acceptance/journey-customer-ui/customer-page.test.tsx`、`web/tests/acceptance/trace-plain-list/plain-list.test.tsx`
+- 日期：2026-11-09
+
+### D-085 縮減版場景一保留「金額 > 500」篩選（D-046 補充）
+- 決定：A. v0.3.0 支援觸發節點的事件篩選（`EventSourceNode.event_filter`），重用條件節點的判斷
+- 理由：場景一的核心規則
+- 影響：DESIGN-05 journey-branch-engine；designer 補觸發條件面板
+- 日期：2026-11-08
+
+### D-084 登入限速改為 email＋來源 IP（#153，修改 D-045）
+- 決定：A. 依 email＋來源 IP 鎖定，另加同一來源 IP 失敗總數上限（`CDP_LOGIN_IP_MAX_FAILURES`）與全域同時比對密碼上限；`CDP_TRUSTED_PROXIES` 先用私有網段預設值，正式環境的代理網段之後問代管維運補
+- 理由：修資安 M-2，不加相依
+- 影響：`auth.md` §3、DESIGN-05 做法 #5、security-hardening-api
+- 日期：2026-11-08
+
+### D-083 遮罩內建預設，`.env` 選填可取代（#184）
+- 決定：A. 程式內建明文清單 `{name}`；`CDP_TRACE_PLAIN_KEYS` 改選填，有設定就取代內建，設 `-` 為全部遮罩
+- 理由：保留客戶合約要求全遮的彈性，既有設定不用改
+- 影響：DESIGN-05 做法 #3、masking-default-api；D-021、D-082
+- 日期：2026-11-08
+
 ### D-082 客戶姓名（`name`）不遮罩
 - 決定：姓名明文顯示（軌跡頁、客戶頁標題與麵包屑）；其他個資（email、手機等）照 D-021 白名單遮罩
 - 理由：甲方驗收時指出軌跡頁看不出是哪位客戶；給行銷、業務使用需要辨識客戶

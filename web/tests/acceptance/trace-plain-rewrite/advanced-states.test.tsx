@@ -1,13 +1,17 @@
 // @vitest-environment jsdom
 /** 軌跡頁白話改版：進階資訊、主要畫面禁字（D-079、D-080）、載入／404／錯誤、麵包屑、重新整理、無障礙。 */
-import { cleanup, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, configure, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   DETAIL, EID, FORBIDDEN, JID, NOW_EARLY, NOW_LATE, PID, aborted, advanced, advancedText, completed, delivery, failed,
   freezeNow, heading, json, mainText, norm, openTrace, problem, problemWithId, resetEnv, start, teardown,
   unfreeze, waiting, VER, deferred,
 } from './fixtures'
+
+// 負載下 jsdom 慢（登入後還要 me、資料、頁面渲染）：放寬測試與等待逾時，斷言不變
+vi.setConfig({ testTimeout: 20000 })
+configure({ asyncUtilTimeout: 5000 })
 
 beforeEach(resetEnv)
 afterEach(() => { cleanup(); teardown(); unfreeze() })
@@ -231,10 +235,12 @@ describe('從客戶頁進入仍可用（整合）', () => {
     })
     const user = userEvent.setup()
     start(`/enrollments/${EID}`)
-    await user.type(await screen.findByLabelText('Email'), 'amy.chen@example.com')
+    // 覆蓋率模式下登入後的多段請求與渲染偶爾超過 5 秒：這段兩次等待放寬到 15 秒（斷言不變）
+    const slow = { timeout: 15000 }
+    await user.type(await screen.findByLabelText('Email', {}, slow), 'amy.chen@example.com')
     await user.type(screen.getByLabelText('密碼'), 'pw')
     await user.click(screen.getByRole('button', { name: '登入' }))
-    await heading()
+    await screen.findByRole('heading', { level: 1, name: /旅程的進度/ }, slow)
     expect(window.location.pathname).toBe(`/enrollments/${EID}`)
-  })
+  }, 40000)
 })

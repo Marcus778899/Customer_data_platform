@@ -1,6 +1,6 @@
 # 契約：旅程管理、版本與畫布（v1）
 
-<!-- 前後端唯一的真相。設計取捨見 docs/design/DESIGN-03.md；定義格式正本見 spec 03。§2 屬第一版（v0.2.0），§3～§5 屬第二版（v0.3.0，D-055） -->
+<!-- 前後端唯一的真相。設計取捨見 docs/design/DESIGN-03.md（v0.2.0）、DESIGN-05.md（v0.3.0）、journey-delete.md（§3.6）；定義格式正本見 spec 03；業務規則見 docs/domain/rules.md。§2 屬第一版（v0.2.0），§3～§5 屬第二版（v0.3.0，D-055） -->
 
 - 通用規則：`journey-engine.md` §1、§5；憑證與角色：`auth.md` §1、§2
 - 旅程（journey）有一個生命週期狀態；版本（version）發佈後不可變（spec 03 §1）。Enrollment 綁定建立當下的最新版本，之後發佈新版不影響（spec 02 §2）
@@ -15,9 +15,10 @@
 | | `status` | `JourneyStatus` | |
 | | `latest_version` | int \| null | `DRAFT` 為 `null` |
 | | `has_draft` | bool | 有未發佈的草稿（§3） |
-| | `review_status` | `PENDING` \| `REJECTED` \| null | 目前草稿的審核狀態（§3.2）：送審中 `PENDING`；最新一筆審核被退回且草稿仍在 `REJECTED`；其他 `null` |
+| | `review_status` | `PENDING` \| `REJECTED` \| null | 目前草稿的審核狀態（§3.2）：取「這份草稿的審核」（定義見 §3 `Draft` 下一條）最新一筆，送審中 `PENDING`、被退回 `REJECTED`；其他（含沒有草稿、新草稿尚未送審）`null` |
 | | `updated_at` | time | |
 | | `published_at` | time \| null | 最新版本的發佈時間 |
+| | `latest_review` | `ReviewBrief` \| null | 第二版：`review_status` 不為 `null` 時帶出那一筆審核的摘要（待審清單顯示送審者與等待時間，等待時間由前端以 `submitted_at` 計算）；其他為 `null`。第一版一律 `null` |
 | `JourneyDetail` | （`JourneySummary` 全部欄位）＋`description` | string \| null | |
 | | `versions` | `{ version, published_at }[]` | 新到舊 |
 | | `stopped_at` `stop_reason` | time \| null、string \| null | 僅 `ABORTED` 有值 |
@@ -31,6 +32,7 @@
 | | `layout` | `Layout` \| null | 畫布座標；v0.1.0 建立的版本為 `null`（前端自動排版） |
 | | `published_at` | time | |
 | `Layout` | `nodes` | `{ [node_id]: { "x": number, "y": number } }` | 只放畫面座標，引擎不讀；未列的節點由前端自動排版 |
+| `ReviewBrief`（第二版） | `review_id` `status` `submitted_by` `submitted_at` `decided_by` `decided_at` `reason` | 同 `Review` 的同名欄位 | 列表用的摘要，完整內容查 §3.2 `/reviews` |
 | `UserRef` | `user_id` `display_name` | string | 後端帶出使用者目前的顯示名稱（停用者照常帶出），不需呼叫 `/users` |
 | `Review`（第二版，§3.2） | `review_id` | string（ULID） | |
 | | `journey_id` | string | |
@@ -63,7 +65,7 @@
 | `published_at` | 最新列的 `published_at` | 最新版本的 `published_at` |
 | `updated_at` | 最新列的 `created_at` | `journey.updated_at`（建立、存草稿、發佈、停止、§3.1 同步時更新） |
 | `has_draft` | 一律 `false` | `journey.draft` 不為 `null` |
-| `review_status` | 一律 `null`（第一版沒有審核，列表不顯示「待審核」） | 依 §1 定義，由 `journey_review` 該旅程最新一筆與 `journey.draft` 推導 |
+| `review_status` | 一律 `null`（第一版沒有審核，列表不顯示「待審核」） | 依 §1 定義，由 `journey.draft` 與「這份草稿的審核」（§3）推導 |
 | `versions` | 該 `journey_id` 全部列 | 同左 |
 
 - `q`、`status` 篩選與排序都套在推導後的值上；第二版另加篩選 `review_status`（選填，`PENDING`／`REJECTED`），管理員的「待審核」清單 = `?review_status=PENDING`
@@ -75,11 +77,17 @@
 | POST | `/api/v1/journeys/drafts` | `{ "name" }` | `201` `{ "journey_id", "status": "DRAFT", "revision": 1 }`；草稿內容為只有 `StartNode` 的骨架 | `400` |
 | GET | `/api/v1/journeys/{journey_id}/draft` | — | `200` `Draft` | `404` `JOURNEY_NOT_FOUND`／`DRAFT_NOT_FOUND` |
 | PUT | `/api/v1/journeys/{journey_id}/draft` | `{ "revision", "definition", "layout" }` | `200` `Draft`（`revision` +1）；沒有草稿時以最新版本為底建立（`revision` 帶 `0`） | `400`（只驗結構：`definition` 是物件、`nodes` 是陣列、≤ 200 個節點、整包 ≤ 256 KB）、`404`、`409` `DRAFT_CONFLICT`（`revision` 不是目前值）、`409` `DRAFT_IN_REVIEW`（送審中，§3.2）、`409` `JOURNEY_ABORTED` |
-| DELETE | `/api/v1/journeys/{journey_id}/draft` | — | `204`（沒有也 `204`）；`DRAFT` 狀態的旅程不可刪草稿 → `409` `DRAFT_REQUIRED`；送審中 → `409` `DRAFT_IN_REVIEW` | `404` |
+| DELETE | `/api/v1/journeys/{journey_id}/draft` | — | `204`（沒有也 `204`）；`DRAFT` 狀態的旅程不可刪草稿 → `409` `DRAFT_REQUIRED`（要刪除整個未發佈的旅程用 §3.6）；送審中 → `409` `DRAFT_IN_REVIEW` | `404` |
 | POST | `/api/v1/journeys/{journey_id}/draft/validate` | — | `200` `ValidationReport`（不改資料） | `404` |
+| DELETE | `/api/v1/journeys/{journey_id}` | — | `204`；刪除從未發佈的旅程（§3.6） | `404` `JOURNEY_NOT_FOUND`（不存在或已刪除）、`409` `JOURNEY_PUBLISHED`（`status` 不是 `DRAFT`）、`409` `DRAFT_IN_REVIEW`（送審中，先撤回） |
 
+- 角色：寫入見 `auth.md` §2；讀取（`GET` 草稿、`/reviews`、§4 `field-keys`、§5 `node-stats`）同 §2 唯讀（`VIEWER` 以上）
+- 新草稿的骨架：`definition` = `{ "name": <請求的 name>, "description": null, "settings": {}, "entry_node": "start", "nodes": [ { "id": "start", "type": "StartNode", "name": null, "config": {}, "outputs": {} } ] }`、`layout` = `null`、`revision` = 1；骨架本身 `validate` 不通過（缺 Source），可照常存檔
+- 節點 `id` 由前端產生：旅程內唯一、符合 `^[a-z][a-z0-9_]*$`（spec 03 §4 的 snake_case）、≤ 64 字；不合 = `validate` 錯誤，存檔不擋；送審後 `id` 隨版本固定，§5 統計與軌跡都以它對應
 - 沒有直接發佈的 API：經 §3.2 送審、核准
-- `Draft`：`journey_id`、`revision` int、`definition`（`name` `description` `settings` `entry_node` `nodes`，同 `JourneyVersion` 去掉 `version` `published_at`）、`layout`、`updated_at`、`updated_by`（`UserRef` \| null；金鑰呼叫為 `null`）、`latest_review`（`Review` \| null：這份草稿最新一筆審核紀錄；`status` = `PENDING` 時草稿鎖定）
+- 存檔時機（手動、自動、送審前先存）由前端決定，契約不變：每次 `PUT` 帶目前的 `revision`，別人已存過 → `409` `DRAFT_CONFLICT`（重新載入；可先 `GET` 草稿取 `updated_by`）；送審的 `revision` 用剛才 `PUT` 回傳的值；旅程已被刪除（§3.6）→ `404` `JOURNEY_NOT_FOUND`
+- `Draft`：`journey_id`、`revision` int、`definition`（`name` `description` `settings` `entry_node` `nodes`，同 `JourneyVersion` 去掉 `version` `published_at`）、`layout`、`updated_at`、`updated_by`（`UserRef`；草稿寫入只收 session，見 `auth.md` §2）、`latest_review`（`Review` \| null：這份草稿最新一筆審核紀錄，「這份草稿的審核」定義見下；`status` = `PENDING` 時草稿鎖定）
+- 這份草稿的審核：草稿建立（`POST /journeys/drafts`，或 `PUT` 在沒有草稿時建立）之後送審的 `Review`；§3.3 第 3 列的金鑰紀錄不算。草稿被 `DELETE` 或核准清除後，之前的審核不再屬於任何草稿：再建立的新草稿 `latest_review` 為 `null`、§1 `review_status`／`latest_review` 為 `null`，直到它自己送審
 - `ValidationReport`：`valid` bool、`errors` `Issue[]`、`warnings` `Issue[]`；規則 = spec 03 §6 中本版支援者（§4）＋ journey-engine §3.1 規則（「無迴圈」改為 spec 03 §6 規則 7）
 - `Issue`：`field` string（JSON 路徑，例 `definition.nodes[3].outputs.yes`）、`message` string（繁體中文一句，可直接顯示）、`rule` int \| null（spec 03 §6 規則編號；該表沒有編號的檢查，例 §4 的 `config` 必填，為 `null`）、`node_id` string \| null（錯誤所在節點；`settings`、`name` 等不屬於單一節點者為 `null`；規則 7 每個違規的迴圈一筆，取迴圈中在 `nodes` 陣列最前的節點，`message` 列出迴圈全部節點 id）
 - 送審、核准的 `400` `VALIDATION_FAILED`：`errors` 每筆同 `Issue`（journey-engine §5 的 `{ field, message }` 再加 `rule`、`node_id`）
@@ -126,30 +134,93 @@ journey-engine §3.1 `POST /api/v1/journeys` 第二版仍可用（金鑰、demo-
 
 ### §3.5 停止 `POST /api/v1/journeys/{journey_id}/stop`
 
-- Request：`{ "reason" }`（1–200 字）；成功 `200` `JourneyDetail`（`status` = `ABORTED`、`stopped_by` = 呼叫者）；已停止再停 → `200`（不改原因）；`DRAFT` → `409` `JOURNEY_NOT_PUBLISHED`；是否需審核見 §3.3 第 2 列
-- 效果（spec 05 §5 旅程層）：立即不再接受新進入；未推送的發送與已推送未送出的發送都取消（`DeliveryStatus` = `CANCELLED`）；進行中的 Enrollment 由背景轉 `ABORTED`（`termination_reason` 含停止原因），完成時間取決於數量，不同步等待；不可恢復
+- Request：`{ "reason" }`（1–200 字）；成功 `200` `JourneyDetail`（`status` = `ABORTED`、`stopped_by` = 呼叫者）；已停止再停 → `200`（不改原因）；`DRAFT` → `409` `JOURNEY_NOT_PUBLISHED`（要移除未發佈的旅程用 §3.6 刪除）；是否需審核見 §3.3 第 2 列
+- 效果（spec 05 §5 旅程層）：立即不再接受新進入；未推送的發送與已推送未送出的發送都取消（`DeliveryStatus` = `CANCELLED`、`cancel_reason` = `JOURNEY_STOPPED`），每則在該 Enrollment 的發送紀錄（`journey-engine.md` §4 `delivery_history`、`/deliveries`）留一筆，含停止前已走完、訊息仍待送的 Enrollment；進行中的 Enrollment 由背景轉 `ABORTED`（`termination_reason` 含停止原因），完成時間取決於數量，不同步等待；不可恢復
+
+### §3.6 刪除旅程 `DELETE /api/v1/journeys/{journey_id}`（#276）
+
+- 只限從未發佈（`status` = `DRAFT`）的旅程；已發佈過的（`ACTIVE`／`ABORTED`）不可刪，只能捨棄草稿（§3）、停止（§3.5）。角色見 `auth.md` §2（`EDITOR` 以上、只收 session；不限建立者）；不經審核
+- 檢查順序（同一交易、先鎖旅程列）：不存在或已刪除 → `404` `JOURNEY_NOT_FOUND`；`status` ≠ `DRAFT` → `409` `JOURNEY_PUBLISHED`；有 `PENDING` 審核 → `409` `DRAFT_IN_REVIEW`（被退回、已撤回的審核不擋）
+- 效果：旅程連同草稿與畫布座標從此不可見：列表（含 `?review_status=`）不再出現；`GET` 旅程、草稿、`/reviews` 與其他 `/journeys/{journey_id}/…` 端點（含寫入、journey-engine §3.1 帶此 `journey_id`）一律 `404`（審核動作 `REVIEW_NOT_FOUND`，其餘 `JOURNEY_NOT_FOUND`）；再刪一次也是 `404`。沒有復原 API
+- 紀錄：後端記下刪除者與時間（不在 API 回應中）；既有審核紀錄保留不刪（§3.2「不可修改或刪除」），只是不再能經 API 讀到；不新增 `Review`（`action` 仍只有 `PUBLISH`）
+- 併發：與草稿存檔、送審、核准、§3.1 同步、停止都以同一旅程列的鎖排隊，後到者看到前者的結果（例：先刪後存草稿 → `404`；先送審後刪 → `409` `DRAFT_IN_REVIEW`；金鑰先建立版本後刪 → `409` `JOURNEY_PUBLISHED`）；刪除不帶 `revision`，別人剛存的草稿一併刪除
 
 ## §4 第二版支援的節點與條件
 
 | `type` | `config` 必填 | `outputs` 必填 |
 |---|---|---|
 | v0.1.0 五種 | journey-engine §3.1 | 同左 |
-| `WaitForEventNode` | `event_name`；`timeout`（正 Duration 或 `null` = 不逾時）；`event_filter`（同 `EventSourceNode` 規則：`null` 或省略） | `occurred`；`timeout` 不為 `null` 時 `timeout` 必填 |
+| `EventSourceNode` 的 `event_filter` | 選填（D-085；`WaitForEventNode` 同，D-087）：`null`／省略 = 不篩選；否則為下方條件樹子集，葉節點 `field` 只能是 `properties.<鍵>`（欄位根見下方「條件欄位的根」） | — |
+| `WaitForEventNode` | `event_name`；`timeout`（正 Duration 或 `null` = 不逾時）；`event_filter`（選填，D-087：規則同 `EventSourceNode` 那列；不符合篩選的事件不算等到，繼續等到逾時） | `occurred`；`timeout` 不為 `null` 時 `timeout` 必填 |
 | `ConditionNode` | `condition`（下表子集） | `yes` `no` |
 | `SplitTestNode` | `variants`（2–10 個；`port` snake_case、`weight` 正整數、總和 100、`label`；至多一個 `is_control`）；`assignment_seed` 省略或 `STABLE` | 每個 `variants[].port` |
 | `MergeNode` | — | `next` |
 | `ExitNode` | `reason`（1–200 字） | — |
 | `GoalNode` | `goal_id` | — |
 
-- 條件樹子集（spec 06 §2～§4）：群組 `op` = `AND` `OR` `NOT`（`NOT` 恰一個子節點），深度 ≤ 5；葉節點只支援 `type: "attribute"`，`field` = 客戶屬性鍵或 `trigger.properties.<鍵>`；`operator` = `EQ` `NEQ` `IN` `NOT_IN` `GT` `GTE` `LT` `LTE` `CONTAINS` `IS_NULL` `IS_NOT_NULL`；`behavior`、`segment` 葉節點 → 驗證錯誤
+- 條件樹子集（spec 06 §2～§4）：根可以是群組或單一葉節點；群組 `op` = `AND` `OR` `NOT`（`NOT` 恰一個子節點），深度 ≤ 5；葉節點只支援 `type: "attribute"`，`field` 依下條；`operator` = `EQ` `NEQ` `IN` `NOT_IN` `GT` `GTE` `LT` `LTE` `CONTAINS` `IS_NULL` `IS_NOT_NULL`；`behavior`、`segment` 葉節點 → 驗證錯誤
+- 條件欄位的根（兩種寫法對應不同的判斷對象，不是同一件事的兩種寫法）：
+  | 用在哪裡 | 判斷對象 | `field` 寫法 |
+  |---|---|---|
+  | `EventSourceNode`／`WaitForEventNode` 的 `event_filter`（D-085、D-087） | 正在比對的那一筆事件（事件本身） | `properties.<鍵>`（事件的 `properties`）；不可用客戶屬性 |
+  | `ConditionNode.condition`、`settings.global_exit` 的 `attribute` 葉節點 | 這筆旅程進度：客戶屬性＋觸發事件（建立 Enrollment 的那筆，journey-engine `EnrollmentDetail.trigger_snapshot`） | 客戶屬性鍵（不加前綴）或 `trigger.properties.<鍵>` |
+  - `<鍵>` 與客戶屬性鍵皆符合 `^[a-z][a-z0-9_]*$`；不合 = `validate` 錯誤
+- 比較語意（欄位沒有型別字典，型別不進契約；前端依欄位與使用者選的比較推斷輸入方式，送出時 `value` 用對應的 JSON 型別：數字比較送 number，其他送 string，`IN`／`NOT_IN` 為陣列）：`GT` `GTE` `LT` `LTE` 只在實際值與 `value` 都是 number 時比較；`EQ` `NEQ` `IN` `NOT_IN` 以 JSON 值相等比較（`500` 與 `"500"` 不相等）；`CONTAINS` = 實際值為字串且包含 `value`，或為陣列且含 `value`；欄位不存在或為 `null` 時 `IS_NULL` 成立、`IS_NOT_NULL` 不成立，其他運算子一律不成立（含 `NEQ`、`NOT_IN`）；型別不合 = 不成立，不報錯
+- 條件的驗證錯誤：`Issue.field` 指到出錯的那一層，路徑 = `definition.nodes[<陣列索引>].config.<event_filter｜condition>` 接每層 `.children[<n>]`，葉節點再接 `.field`／`.operator`／`.value`／`.type`，群組接 `.op`／`.children`（例 `definition.nodes[0].config.event_filter.children[1].value`）；節點以陣列索引定位，`node_id` 另外帶出
 - `settings` 支援：`reentry`（spec 03 §3，五種 `mode`；省略 = `UNLIMITED`）；`goal`（`condition` 只支援 `{ "type": "event", "event" }`）；`global_exit`（條件為 `event`〔`since` 只支援 `ENROLLMENT`〕或上列 `attribute` 葉節點）；其他鍵存而不用
-- 條件欄位建議清單 `GET /api/v1/journeys/field-keys?event_name=<名稱>`（選填；角色同 §2）→ `200` `{ "profile_attributes": string[], "event_properties": string[], "as_of" }`：`profile_attributes` = 任取 1000 位客戶的 `attributes` 鍵聯集；`event_properties` = 帶 `event_name` 時該事件最近 1000 筆 `properties` 的鍵聯集（`ix_event_name_time`），未帶為 `[]`；皆字母序。只是建議、不保證完整：前端仍允許手動輸入符合 `^[a-z][a-z0-9_]*$` 的鍵（事件屬性填 `trigger.properties.<鍵>`）；正式欄位字典屬 spec 06（未排期）
+- 訊息節點的管道與範本：本版**沒有**清單、預覽 API（沒有範本／管道資料表，spec 03 §6 規則 10、11 不執行）。`SendMessageNode.config.template_id`、`channel_id` 由使用者手動輸入：去前後空白後 1–100 字、符合 `^[A-Za-z0-9_.:-]+$`，不合 = `validate` 錯誤；發送一律經 Mock 通道（journey-engine §4.1 `channel_type` = `MOCK`）。清單 API 等真實通道（v0.6.0 LINE，D-059）再定
+- 條件欄位建議清單 `GET /api/v1/journeys/field-keys?event_name=<名稱>`（選填；角色同 §2）→ `200` `{ "profile_attributes": string[], "event_properties": string[], "as_of" }`：`profile_attributes` = 任取 1000 位客戶的 `attributes` 鍵聯集；`event_properties` = 帶 `event_name` 時該事件最近 1000 筆 `properties` 的鍵聯集（`ix_event_name_time`），未帶為 `[]`；皆字母序。只是建議、不保證完整：前端仍允許手動輸入符合 `^[a-z][a-z0-9_]*$` 的鍵；`event_properties` 的鍵在 `event_filter` 寫成 `properties.<鍵>`、在條件節點寫成 `trigger.properties.<鍵>`（見上「條件欄位的根」）；正式欄位字典屬 spec 06（未排期）
 - 迴圈：允許，但每個強連通分量須含 `WaitDelayNode` 或 `WaitForEventNode`（spec 03 §6 規則 7）
 - `EnrollmentStatus` 本版會出現 `GOAL_MET` `EXITED` `ABORTED`；`TraceEntry.out_port` 會出現各節點的出口名
 
+### §4.1 比較語意的測試向量（前後端共用）
+
+上方「比較語意」的範例，引擎（`ConditionEvaluator`）與前端條件試算（只在瀏覽器判斷、不呼叫 API）都要得到同一結果；單一葉節點，`actual` 為欄位實際的 JSON 值，「—」= 欄位不存在。試算的樣本輸入怎麼轉成 JSON 型別由前端決定（同上「前端依欄位與比較推斷」），本表只定轉換後的判斷。
+
+| # | `actual` | `operator` | `value` | 結果 | 說明 |
+|---|---|---|---|---|---|
+| 1 | `600` | `GT` | `500` | 成立 | |
+| 2 | `500` | `GT` | `500` | 不成立 | 剛好等於不算大於 |
+| 3 | `500` | `GTE` | `500` | 成立 | |
+| 4 | `400` | `LT` | `500` | 成立 | |
+| 5 | `500.0` | `EQ` | `500` | 成立 | 數字依數值比較 |
+| 6 | `"600"` | `GT` | `500` | 不成立 | 字串不比大小 |
+| 7 | `600` | `GT` | `"500"` | 不成立 | 同上 |
+| 8 | `"500"` | `EQ` | `500` | 不成立 | 型別不同即不相等 |
+| 9 | `"500"` | `NEQ` | `500` | 成立 | 同上 |
+| 10 | `"Gold"` | `EQ` | `"gold"` | 不成立 | 分大小寫、不去空白 |
+| 11 | `"gold"` | `IN` | `["gold", "vip"]` | 成立 | |
+| 12 | `500` | `IN` | `["500"]` | 不成立 | 逐項依 `EQ` 規則 |
+| 13 | `"silver"` | `NOT_IN` | `["gold", "vip"]` | 成立 | |
+| 14 | `"hello world"` | `CONTAINS` | `"world"` | 成立 | 字串包含，分大小寫 |
+| 15 | `["a", "b"]` | `CONTAINS` | `"a"` | 成立 | 陣列含此值 |
+| 16 | `600` | `CONTAINS` | `"6"` | 不成立 | 數字不做包含 |
+| 17 | `true` | `EQ` | `"true"` | 不成立 | 布林與字串不同 |
+| 18 | — | `IS_NULL` | — | 成立 | |
+| 19 | `null` | `IS_NULL` | — | 成立 | |
+| 20 | `""` | `IS_NULL` | — | 不成立 | 空字串不是空值 |
+| 21 | — | `IS_NOT_NULL` | — | 不成立 | |
+| 22 | — | `NEQ` | `"gold"` | 不成立 | 缺值時只有 `IS_NULL` 成立 |
+| 23 | — | `NOT_IN` | `["gold"]` | 不成立 | 同上 |
+| 24 | — | `GT` | `500` | 不成立 | 同上 |
+| 25 | — | `NOT` 群組包 `EQ` | `"gold"` | 成立 | 內層不成立，`NOT` 翻成成立（與 #22 不同） |
+
 ## §5 節點統計（第二版） `GET /api/v1/journeys/{journey_id}/versions/{version}/node-stats`
 
-`200` `{ "items": [ { "node_id", "entered": int, "exited": int, "current": int } ], "as_of" }`：該版本所有 Enrollment 的軌跡計數（`entered` = 軌跡列數，`exited` = 已離開的列數，`current` = 停在該節點的 Enrollment 數）；沒有軌跡的節點不列。錯誤 `404` `JOURNEY_NOT_FOUND`
+- 角色同 §2；無 query 參數；錯誤：`404` `JOURNEY_NOT_FOUND`（旅程或版本不存在；`DRAFT` 旅程沒有版本）、`400`（`version` 不是正整數）
+- `200` `NodeStats`：`{ "journey_id", "version", "items": NodeStat[], "as_of" }`；`items` 依該版本 `nodes` 陣列順序，**每個節點都列**（沒人經過的為 0，`StartNode` 除外：它不寫軌跡，不列）
+- 範圍：綁定此 `version` 的全部 Enrollment（含已結束），不分時間區間；即時計算，不快取（`as_of` = 計算時間）
+
+| `NodeStat` 欄位 | 型別 | 定義（以 `node_trace` 與 `enrollment_record` 計） |
+|---|---|---|
+| `node_id` | string | |
+| `entered` | int | 曾進入此節點的 Enrollment 數（同一 Enrollment 繞迴圈多次只算 1）＝畫面上的「人數」 |
+| `visits` | int | 進入次數（軌跡列數；無迴圈時 = `entered`） |
+| `current` | int | 目前停在此節點、尚未結束的 Enrollment 數（`status` 非終態且 `current_node_id` = 此節點） |
+| `out_ports` | `{ [port]: int }` | 已離開的軌跡列依 `out_port` 計數；只列出現過的出口；終點節點為 `{}` |
+
+- 終點節點（`EndNode` `ExitNode` `GoalNode`）的 `entered` = 在此結束的 Enrollment 數；中途結束者（停止的 `ABORTED`、`goal`／`global_exit` 造成的 `GOAL_MET`／`EXITED`）計入最後所在節點的 `entered`，不計入任何 `current`
+- 只有計數，不含客戶資料、不遮罩
 
 ## §6 範例
 
@@ -174,4 +245,35 @@ journey-engine §3.1 `POST /api/v1/journeys` 第二版仍可用（金鑰、demo-
   "submitted_by": { "user_id": "01JD0USER0000000000000001", "display_name": "營運小組" }, "submitted_at": "2026-11-02T03:00:00Z",
   "decided_by": { "user_id": "01JD0USER0000000000000002", "display_name": "行銷主管" }, "decided_at": "2026-11-02T05:30:00Z",
   "reason": "等待時間請改為 2 天", "version": null }
+```
+
+`GET /api/v1/journeys/01JCXYZJOURNEY0000000001/draft` → `200`
+
+```json
+{ "journey_id": "01JCXYZJOURNEY0000000001", "revision": 4,
+  "definition": { "name": "棄單挽回", "description": null, "settings": {}, "entry_node": "start_1", "nodes": [ "…同 JourneyVersion.nodes…" ] },
+  "layout": { "nodes": { "start_1": { "x": 0, "y": 0 }, "src_1": { "x": 240, "y": 0 } } },
+  "updated_at": "2026-11-02T02:50:00Z", "updated_by": { "user_id": "01JD0USER0000000000000001", "display_name": "營運小組" },
+  "latest_review": null }
+```
+
+`DELETE /api/v1/journeys/01JCXYZJOURNEY0000000001`（`status` = `ACTIVE`）→ `409` `JOURNEY_PUBLISHED`
+
+`POST /api/v1/journeys/01JCXYZJOURNEY0000000001/draft/validate` → `200`
+
+```json
+{ "valid": false,
+  "errors": [ { "field": "definition.nodes[3].outputs.no", "message": "「是 VIP？」的「否」出口還沒有連線。", "rule": 4, "node_id": "cond_vip" },
+              { "field": "definition.nodes[5]", "message": "迴圈 send_c、merge_d 中沒有等待節點，會無限循環。", "rule": 7, "node_id": "send_c" } ],
+  "warnings": [ { "field": "definition.settings.goal", "message": "旅程沒有設定目標，也沒有目標節點。", "rule": 13, "node_id": null } ] }
+```
+
+`GET /api/v1/journeys/01JCXYZJOURNEY0000000001/versions/2/node-stats` → `200`
+
+```json
+{ "journey_id": "01JCXYZJOURNEY0000000001", "version": 2, "as_of": "2026-11-07T03:00:00Z",
+  "items": [ { "node_id": "src_1", "entered": 120, "visits": 120, "current": 0, "out_ports": { "next": 120 } },
+             { "node_id": "wait_1", "entered": 120, "visits": 120, "current": 30, "out_ports": { "next": 90 } },
+             { "node_id": "cond_vip", "entered": 90, "visits": 90, "current": 0, "out_ports": { "yes": 20, "no": 70 } },
+             { "node_id": "end_1", "entered": 0, "visits": 0, "current": 0, "out_ports": {} } ] }
 ```

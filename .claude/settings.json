@@ -22,14 +22,26 @@
       "Bash(ae check-env)",
       "Bash(ae check-env setup)",
       "Bash(ae config)",
-      "Bash(python3 .claude/skills/ui-ux-pro-max/scripts/search.py:*)",
-      "Bash(gh issue create:*)"
+      "Bash(gh issue create:*)",
+      "Bash(ae survey:*)",
+      "Bash(ae import check)",
+      "Bash(ae import apply)",
+      "Bash(ae import remove:*)",
+      "Bash(ae import write:*)",
+      "Bash(ae wt:*)",
+      "Bash(ae import eol)",
+      "Bash(ae release designs:*)",
+      "Bash(ae stats:*)",
+      "Bash(python3 .claude/skills/ui-ux-pro-max/scripts/search.py:*)"
     ],
     "ask": [
       "Bash(dangerouslyDisableSandbox:true)",
       "Bash(ae pr approve:*)",
       "Bash(ae pr unblock:*)",
-      "Bash(ae release finish:*)"
+      "Bash(ae release finish:*)",
+      "Bash(ae board scope:*)",
+      "Bash(ae import finish:*)",
+      "Bash(ae import upgrade:*)"
     ],
     "deny": [
       "Bash(git push:*)",
@@ -47,7 +59,9 @@
       "Read(**/.env)",
       "Edit(/CLAUDE.md)",
       "Edit(/.claude/**)",
-      "Edit(/.agent/config.toml)"
+      "Edit(/.agent/config.toml)",
+      "Bash(ae adopt:*)",
+      "Bash(ae upgrade:*)"
     ]
   },
   "sandbox": {
@@ -55,7 +69,15 @@
     "failIfUnavailable": false,
     "allowUnsandboxedCommands": false,
     "excludedCommands": [
-      "docker compose *"
+      "docker compose *",
+      "ae import *",
+      "ae task *",
+      "ae pr *",
+      "ae wt *",
+      "ae release *",
+      "ae board scope *",
+      "ae board archive *",
+      "ae docs pull"
     ],
     "filesystem": {
       "allowWrite": [
@@ -68,7 +90,9 @@
       ],
       "denyWrite": [
         "./CLAUDE.md",
-        "./.agent/config.toml"
+        "./.agent/config.toml",
+        "./.agent/tasks",
+        "./.agent/reports"
       ]
     },
     "network": {

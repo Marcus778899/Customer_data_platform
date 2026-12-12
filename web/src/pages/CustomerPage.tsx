@@ -5,7 +5,7 @@ import { AppLink } from '../components/AppLink'
 import { KeyValues } from '../components/KeyValues'
 import { Crumbs } from '../components/Shell'
 import { Badge, CopyButton, ErrorBox, MoreControls, Skeleton, Time } from '../components/ui'
-import { formatPlainTime, identifierLabel, shortId } from '../format'
+import { customerLabel, formatPlainTime, identifierLabel } from '../format'
 import { usePagedList } from '../hooks'
 import { useFetch } from '../useFetch'
 import { StatusBadge, stepText } from './EnrollmentBrowsePage'
@@ -61,29 +61,16 @@ export function CustomerPage({ id }: { id: string }) {
   const nameAttr = data?.attributes.name
   const useName =
     data && typeof nameAttr === 'string' && nameAttr !== '' && !data.masked_paths.includes('attributes.name')
-  const crumbLast = !data ? '載入中…' : useName ? nameAttr : `客戶 ${shortId(id)}`
+  const title = !data ? '載入中…' : customerLabel(useName ? (nameAttr as string) : null, data.identifiers[0])
 
   return (
     <>
-      <Crumbs items={[{ label: '客戶', to: '/customers' }, { label: crumbLast }]} />
+      <Crumbs items={[{ label: '客戶', to: '/customers' }, { label: title }]} />
       <div className="pagehead">
         <div>
           <h1 tabIndex={-1} ref={h1}>
-            {!data ? (
-              '載入中…'
-            ) : useName ? (
-              nameAttr
-            ) : (
-              <>
-                客戶 <span className="mono">{shortId(id)}</span>
-              </>
-            )}
+            {title}
           </h1>
-          {data && useName && (
-            <p className="muted">
-              客戶 ID <span className="mono">{shortId(id)}</span>
-            </p>
-          )}
         </div>
       </div>
       {!data && <Skeleton lines={3} />}
@@ -113,10 +100,6 @@ function Basic({ p }: { p: ProfileDetail }) {
     <section className="card">
       <h2 className="sec">基本資料</h2>
       <dl className="kv">
-        <dt>客戶 ID</dt>
-        <dd>
-          <span className="mono">{p.profile_id}</span> <CopyButton text={p.profile_id} label="複製客戶 ID" />
-        </dd>
         <dt>建立時間</dt>
         <dd>
           <Time iso={p.created_at} />
@@ -130,6 +113,15 @@ function Basic({ p }: { p: ProfileDetail }) {
           <Time iso={p.as_of} seconds />
         </dd>
       </dl>
+      <details className="adv">
+        <summary>進階資訊</summary>
+        <dl className="kv">
+          <dt>客戶 ID</dt>
+          <dd>
+            <span className="mono">{p.profile_id}</span> <CopyButton text={p.profile_id} label="複製客戶 ID" />
+          </dd>
+        </dl>
+      </details>
       <div className="scroll">
         <table className="plain stack">
           <caption>識別碼</caption>
@@ -162,7 +154,7 @@ function Basic({ p }: { p: ProfileDetail }) {
       )}
       {anyMask && (
         <p className="mask-note">
-          只有白名單的欄位顯示明文；遮罩值無法解除，也不提供複製。屬性 name 未遮罩時當頁面標題，否則以客戶 ID 為標題。
+          只有白名單的欄位顯示明文；遮罩值無法解除，也不提供複製。屬性 name 未遮罩時當頁面標題，否則以識別碼為標題。
         </p>
       )}
     </section>
@@ -192,28 +184,37 @@ function Enrollments({ id }: { id: string }) {
                 <tr>
                   <th scope="col">旅程</th>
                   <th scope="col">狀態</th>
-                  <th scope="col">目前／最後在哪一步</th>
-                  <th scope="col">加入時間</th>
-                  <th scope="col">結束時間</th>
+                  <th scope="col">進入與結束時間</th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((r) => (
                   <tr key={r.enrollment_id}>
-                    <td data-label="旅程" className="nw">
+                    <td data-label="旅程">
                       <AppLink className="tap" to={`/enrollments/${encodeURIComponent(r.enrollment_id)}`}>
                         {r.journey_name}
                       </AppLink>
+                      <span className="enr-step">
+                        {r.terminated_at ? '最後在：' : '現在在：'}
+                        {stepText(r)}
+                      </span>
                     </td>
                     <td data-label="狀態">
                       <StatusBadge status={r.status} />
                     </td>
-                    <td data-label="目前／最後在哪一步">{stepText(r)}</td>
-                    <td data-label="加入時間" className="nw">
-                      <PlainTime iso={r.enrolled_at} />
-                    </td>
-                    <td data-label="結束時間" className="nw">
-                      {r.terminated_at ? <PlainTime iso={r.terminated_at} /> : '—'}
+                    <td data-label="進入與結束時間">
+                      <span className="enr-time">
+                        進入 <PlainTime iso={r.enrolled_at} />
+                      </span>
+                      <span className="enr-time">
+                        {r.terminated_at ? (
+                          <>
+                            結束 <PlainTime iso={r.terminated_at} />
+                          </>
+                        ) : (
+                          '尚未結束'
+                        )}
+                      </span>
                     </td>
                   </tr>
                 ))}

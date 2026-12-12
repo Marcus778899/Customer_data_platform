@@ -3,12 +3,20 @@
 import type {
   CurrentUser,
   Delivery,
+  Draft,
+  DraftDefinition,
+  DraftLayout,
+  FieldKeys,
+  Issue,
+  ValidationReport,
   EnrollmentDetail,
   EnrollmentSummary,
   JourneyDetail,
   JourneySummary,
   JourneyVersion,
+  NodeStats,
   Page,
+  Review,
   ProfileDetail,
   ProfileSummary,
 } from './types'
@@ -19,8 +27,18 @@ export class ApiError extends Error {
   readonly requestId: string | null
   /** 429 的 Retry-After（秒）；其他情況為 null */
   readonly retryAfter: number | null
-  constructor(status: number, code: string | null, requestId: string | null, message?: string, retryAfter: number | null = null) {
+  /** 400 VALIDATION_FAILED 的 errors（契約 journeys.md §3）；其他情況為空陣列 */
+  readonly issues: Issue[]
+  constructor(
+    status: number,
+    code: string | null,
+    requestId: string | null,
+    message?: string,
+    retryAfter: number | null = null,
+    issues: Issue[] = [],
+  ) {
     super(message ?? `HTTP ${status}`)
+    this.issues = issues
     this.status = status
     this.code = code
     this.requestId = requestId
@@ -69,7 +87,7 @@ function xsrfToken(): string | null {
 }
 
 async function toError(res: Response): Promise<ApiError> {
-  const body: { code?: string; request_id?: string } | null = await res.json().catch(() => null)
+  const body: { code?: string; request_id?: string; errors?: Issue[] } | null = await res.json().catch(() => null)
   const ra = Number.parseInt(res.headers.get('Retry-After') ?? '', 10)
   return new ApiError(
     res.status,
@@ -77,6 +95,7 @@ async function toError(res: Response): Promise<ApiError> {
     body?.request_id ?? res.headers.get('X-Request-Id'),
     undefined,
     Number.isFinite(ra) && ra >= 0 ? ra : null,
+    Array.isArray(body?.errors) ? body.errors : [],
   )
 }
 
@@ -143,15 +162,55 @@ export const getEnrollment = (id: string) => request<EnrollmentDetail>('GET', `/
 export const listDeliveries = (id: string, cursor: string) =>
   request<Page<Delivery>>('GET', `/api/v1/enrollments/${enc(id)}/deliveries${qs({ cursor })}`, { pageOn403: false })
 
-export const listJourneys = (p: { q?: string; status?: string; cursor?: string; limit?: number }) =>
-  request<Page<JourneySummary>>('GET', `/api/v1/journeys${qs({ q: p.q, status: p.status, cursor: p.cursor, limit: p.limit })}`)
+export const listJourneys = (p: { q?: string; status?: string; review_status?: string; cursor?: string; limit?: number }) =>
+  request<Page<JourneySummary>>(
+    'GET',
+    `/api/v1/journeys${qs({ q: p.q, status: p.status, review_status: p.review_status, cursor: p.cursor, limit: p.limit })}`,
+  )
 export const getJourney = (id: string) => request<JourneyDetail>('GET', `/api/v1/journeys/${enc(id)}`)
 /** 版本定義失敗只影響圖，不切整頁無權限 */
 export const getJourneyVersion = (id: string, version: number) =>
   request<JourneyVersion>('GET', `/api/v1/journeys/${enc(id)}/versions/${version}`, { pageOn403: false })
+
+/** 統計失敗只影響人數，不切整頁無權限 */
+export const getNodeStats = (id: string, version: number) =>
+  request<NodeStats>('GET', `/api/v1/journeys/${enc(id)}/versions/${version}/node-stats`, { pageOn403: false })
 
 export const searchProfiles = (q: string) =>
   request<{ items: ProfileSummary[] }>('GET', `/api/v1/profiles/search${qs({ q })}`, { pageOn403: false })
 export const getProfile = (id: string) => request<ProfileDetail>('GET', `/api/v1/profiles/${enc(id)}`)
 export const listProfileEnrollments = (id: string, cursor?: string) =>
   request<Page<EnrollmentSummary>>('GET', `/api/v1/profiles/${enc(id)}/enrollments${qs({ cursor })}`, { pageOn403: false })
+
+// ---------- 草稿與畫布（journeys.md §3、§4）；錯誤一律由編輯器自己顯示，不切整頁無權限 ----------
+export const createDraft = (name: string) =>
+  request<{ journey_id: string; status: string; revision: number }>('POST', '/api/v1/journeys/drafts', { body: { name } })
+export const getDraft = (id: string) => request<Draft>('GET', `/api/v1/journeys/${enc(id)}/draft`, { pageOn403: false })
+export const putDraft = (id: string, body: { revision: number; definition: DraftDefinition; layout: DraftLayout | null }) =>
+  request<Draft>('PUT', `/api/v1/journeys/${enc(id)}/draft`, { body })
+export const validateDraft = (id: string) =>
+  request<ValidationReport>('POST', `/api/v1/journeys/${enc(id)}/draft/validate`)
+export const deleteDraft = (id: string) => request<void>('DELETE', `/api/v1/journeys/${enc(id)}/draft`)
+/** 刪除從未發佈的旅程（契約 journeys.md §3.6）；成功 204 */
+export const deleteJourney = (id: string) => request<void>('DELETE', `/api/v1/journeys/${enc(id)}`)
+export const submitDraft = (id: string, revision: number, note?: string) =>
+  request<Review>('POST', `/api/v1/journeys/${enc(id)}/draft/submit`, {
+    body: note ? { revision, note } : { revision },
+  })
+
+// ---------- 審核與停止（journeys.md §3.2、§3.5）；錯誤交給對話框自己顯示 ----------
+const reviewPath = (id: string, reviewId: string, action: string) =>
+  `/api/v1/journeys/${enc(id)}/reviews/${enc(reviewId)}/${action}`
+const reasonBody = (reason?: string) => (reason ? { reason } : {})
+export const approveReview = (id: string, reviewId: string, reason?: string) =>
+  request<Review>('POST', reviewPath(id, reviewId, 'approve'), { body: reasonBody(reason) })
+export const rejectReview = (id: string, reviewId: string, reason: string) =>
+  request<Review>('POST', reviewPath(id, reviewId, 'reject'), { body: { reason } })
+export const withdrawReview = (id: string, reviewId: string, reason?: string) =>
+  request<Review>('POST', reviewPath(id, reviewId, 'withdraw'), { body: reasonBody(reason) })
+export const listReviews = (id: string, cursor?: string) =>
+  request<Page<Review>>('GET', `/api/v1/journeys/${enc(id)}/reviews${qs({ cursor })}`, { pageOn403: false })
+export const stopJourney = (id: string, reason: string) =>
+  request<JourneyDetail>('POST', `/api/v1/journeys/${enc(id)}/stop`, { body: { reason } })
+export const getFieldKeys = (eventName?: string) =>
+  request<FieldKeys>('GET', `/api/v1/journeys/field-keys${qs({ event_name: eventName })}`, { pageOn403: false })

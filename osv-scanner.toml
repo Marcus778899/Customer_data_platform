@@ -1,0 +1,3 @@
+# osv-scanner config for the root lockfile (package-lock.json).
+# Only individually approved vulnerability IDs go here; never exclude paths or disable scanning.
+# No ignores at present (GHSA-fc5q-39xc-vjpf entry removed per D-093: advisory withdrawn).

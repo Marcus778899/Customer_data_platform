@@ -1,10 +1,9 @@
 import { Graph, layout } from '@dagrejs/dagre'
-import type { EnrollmentStatus, JourneyVersion, TraceEntry } from '../api/types'
+import type { EnrollmentStatus, JourneyVersion, NodeStat, TraceEntry } from '../api/types'
 import { TERMINAL } from '../format'
+import { nodeTypeText } from '../plain'
+import { CARD_H, CARD_H_STAT, CARD_W } from './card'
 
-/** 尺寸對應 tokens.css 的 --node-width／--node-height、--node-pitch（圖上相鄰欄中心距） */
-export const NODE_W = 148
-export const NODE_H = 72
 export const RANK_SEP = 32
 export const NODE_SEP = 32
 export const MARGIN = 16
@@ -33,9 +32,17 @@ export type NodeState = 'visited' | 'current' | 'unvisited' | 'plain'
 export interface FlowNodeData extends Record<string, unknown> {
   name: string
   type: string
+  /** 類型白話名（顯示用；type 保留程式名供比對） */
+  typeText?: string
   category: Category
   categoryLabel: string
   state: NodeState
+  /** 軌跡：這個節點被經過幾次（>= 2 才標示） */
+  passes?: number
+  /** 軌跡：目前位置是第幾次進入 */
+  visit?: number
+  /** 節點統計（旅程頁）；沒有 = 不顯示人數 */
+  stat?: { entered: number; current: number }
 }
 export interface PlacedNode {
   id: string
@@ -57,6 +64,8 @@ export interface GraphModel {
   edges: PlacedEdge[]
   width: number
   height: number
+  /** 卡片高（同一張圖不混用）：有統計或軌跡 144，其餘 120 */
+  cardH: number
   /** 文字版節點清單（依連線順序） */
   textOrder: string[]
 }
@@ -65,6 +74,10 @@ export interface TraceOverlay {
   visited: ReadonlySet<string>
   current: string | null
   taken: ReadonlySet<string>
+  /** 各節點在軌跡裡出現的次數 */
+  passes?: ReadonlyMap<string, number>
+  /** 目前位置是第幾次進入（journey-engine §4.5 visit） */
+  currentVisit?: number
 }
 
 /** outputs 缺漏或為 null（舊資料、終端節點）視為空物件 */
@@ -99,15 +112,40 @@ export function deriveOverlay(
     const open = [...trace].reverse().find((t) => t.exited_at === null)
     current = open?.node_id ?? null
   }
-  return { visited, current, taken }
+  const passes = new Map<string, number>()
+  for (const t of trace) passes.set(t.node_id, (passes.get(t.node_id) ?? 0) + 1)
+  return { visited, current, taken, passes, currentVisit: current ? (passes.get(current) ?? 1) : 1 }
 }
 
-export function buildModel(def: JourneyVersion, overlay: TraceOverlay | null): GraphModel {
+/** 位在迴圈裡的節點（能沿出口走回自己） */
+export function loopNodeIds(def: JourneyVersion): Set<string> {
+  const byId = new Map(def.nodes.map((n) => [n.id, n]))
+  const out = new Set<string>()
+  for (const n of def.nodes) {
+    const seen = new Set<string>()
+    const stack = Object.values(outsOf(n))
+    while (stack.length) {
+      const id = stack.pop()!
+      if (id === n.id) {
+        out.add(n.id)
+        break
+      }
+      if (seen.has(id) || !byId.has(id)) continue
+      seen.add(id)
+      stack.push(...Object.values(outsOf(byId.get(id))))
+    }
+  }
+  return out
+}
+
+export function buildModel(def: JourneyVersion, overlay: TraceOverlay | null, stats?: readonly NodeStat[]): GraphModel {
+  const cardH = overlay || stats ? CARD_H_STAT : CARD_H
+  const statById = new Map((stats ?? []).map((x) => [x.node_id, x]))
   const ids = new Set(def.nodes.map((n) => n.id))
   const g = new Graph()
   g.setGraph({ rankdir: 'LR', nodesep: NODE_SEP, ranksep: RANK_SEP, marginx: MARGIN, marginy: MARGIN, acyclicer: 'greedy' })
   g.setDefaultEdgeLabel(() => ({}))
-  for (const n of def.nodes) g.setNode(n.id, { width: NODE_W, height: NODE_H })
+  for (const n of def.nodes) g.setNode(n.id, { width: CARD_W, height: cardH })
   const rawEdges: { id: string; source: string; target: string }[] = []
   for (const n of def.nodes) {
     for (const [port, target] of Object.entries(outsOf(n))) {
@@ -126,19 +164,28 @@ export function buildModel(def: JourneyVersion, overlay: TraceOverlay | null): G
     if (s && Number.isFinite(s.x) && Number.isFinite(s.y)) pos.set(n.id, { x: s.x, y: s.y })
     else {
       const p = g.node(n.id)
-      pos.set(n.id, { x: p.x - NODE_W / 2, y: p.y - NODE_H / 2 })
+      pos.set(n.id, { x: p.x - CARD_W / 2, y: p.y - cardH / 2 })
     }
+  }
+
+  // 正規化：畫布存的位置可能是負座標或離原點很遠，整體平移到左上角留邊距（只平移不變形）
+  if (pos.size > 0) {
+    const minX = Math.min(...[...pos.values()].map((p) => p.x))
+    const minY = Math.min(...[...pos.values()].map((p) => p.y))
+    for (const [id, p] of pos) pos.set(id, { x: p.x - minX + MARGIN, y: p.y - minY + MARGIN })
   }
 
   const nodes: PlacedNode[] = def.nodes.map((n) => {
     const [category, categoryLabel] = categoryOf(n.type)
     let state: NodeState = 'plain'
     if (overlay) state = overlay.current === n.id ? 'current' : overlay.visited.has(n.id) ? 'visited' : 'unvisited'
-    return {
-      id: n.id,
-      ...pos.get(n.id)!,
-      data: { name: n.name ?? n.type, type: n.type, category, categoryLabel, state },
-    }
+    const data: FlowNodeData = { name: n.name ?? nodeTypeText(n.type), type: n.type, typeText: nodeTypeText(n.type), category, categoryLabel, state }
+    const passes = overlay?.passes?.get(n.id) ?? 0
+    if (passes >= 2) data.passes = passes
+    if (state === 'current' && (overlay?.currentVisit ?? 1) >= 2) data.visit = overlay!.currentVisit
+    const st = statById.get(n.id)
+    if (st) data.stat = { entered: st.entered, current: st.current }
+    return { id: n.id, ...pos.get(n.id)!, data }
   })
   const edges: PlacedEdge[] = rawEdges.map((e) => ({
     ...e,
@@ -146,9 +193,9 @@ export function buildModel(def: JourneyVersion, overlay: TraceOverlay | null): G
     skipped: overlay !== null && !overlay.taken.has(e.id),
     back: pos.get(e.target)!.x <= pos.get(e.source)!.x,
   }))
-  const width = Math.max(...nodes.map((n) => n.x + NODE_W), 0) + MARGIN
-  const height = Math.max(...nodes.map((n) => n.y + NODE_H), 0) + MARGIN * 2
-  return { nodes, edges, width, height, textOrder: textOrder(def) }
+  const width = Math.max(...nodes.map((n) => n.x + CARD_W), 0) + MARGIN
+  const height = Math.max(...nodes.map((n) => n.y + cardH), 0) + MARGIN * 2
+  return { nodes, edges, width, height, cardH, textOrder: textOrder(def) }
 }
 
 function textOrder(def: JourneyVersion): string[] {

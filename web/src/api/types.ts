@@ -29,6 +29,9 @@ export interface EnrollmentSummary {
   enrolled_at: string
   updated_at: string
   terminated_at: string | null
+  /** journey-engine.md §4.1；舊回應可能沒有 */
+  profile_name?: string | null
+  profile_identifier?: { type: string; value: string; masked: boolean } | null
 }
 
 export interface WakeCondition {
@@ -62,6 +65,8 @@ export interface Delivery {
   message_type: 'TRANSACTIONAL' | 'MARKETING' | null
   status: DeliveryStatus
   skip_reason: string | null
+  /** CANCELLED 時的取消原因；舊紀錄或舊後端為 null／缺欄位 */
+  cancel_reason?: 'JOURNEY_STOPPED' | 'ENROLLMENT_ENDED' | null
   attempted_at: string
   delivery_id: string | null
 }
@@ -111,6 +116,8 @@ export interface JourneySummary {
   review_status: 'PENDING' | 'REJECTED' | null
   updated_at: string
   published_at: string | null
+  /** review_status 不為 null 時帶出那一筆審核的摘要（契約 §1）；舊資料可能沒有此欄 */
+  latest_review?: ReviewBrief | null
 }
 export interface JourneyDetail extends JourneySummary {
   description: string | null
@@ -158,5 +165,77 @@ export interface ProfileDetail {
   updated_at: string
   attributes: Record<string, unknown>
   masked_paths: string[]
+  as_of: string
+}
+
+// 型別對應 docs/contracts/journeys.md §3（草稿、驗證）、§4（field-keys）
+export interface DraftLayout {
+  nodes: Record<string, { x: number; y: number }>
+}
+export interface DraftDefinition {
+  name: string
+  description: string | null
+  settings: Record<string, unknown>
+  entry_node: string
+  nodes: JourneyNode[]
+}
+export type ReviewStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN'
+/** 列表用的摘要（契約 §1 ReviewBrief） */
+export interface ReviewBrief {
+  review_id: string
+  status: ReviewStatus
+  submitted_by: UserRef | null
+  submitted_at: string
+  decided_by: UserRef | null
+  decided_at: string | null
+  reason: string | null
+}
+/** 契約 journeys.md §1 Review */
+export interface Review extends ReviewBrief {
+  journey_id: string
+  action: string
+  revision: number | null
+  base_version: number | null
+  note: string | null
+  version: number | null
+}
+export interface Draft {
+  journey_id: string
+  revision: number
+  definition: DraftDefinition
+  layout: DraftLayout | null
+  updated_at: string
+  updated_by: UserRef | null
+  latest_review: Review | null
+}
+export interface Issue {
+  field: string
+  message: string
+  rule: number | null
+  node_id: string | null
+}
+export interface ValidationReport {
+  valid: boolean
+  errors: Issue[]
+  warnings: Issue[]
+}
+export interface FieldKeys {
+  profile_attributes: string[]
+  event_properties: string[]
+  as_of: string
+}
+
+// docs/contracts/journeys.md §5
+export interface NodeStat {
+  node_id: string
+  entered: number
+  visits: number
+  current: number
+  out_ports: Record<string, number>
+}
+export interface NodeStats {
+  journey_id: string
+  version: number
+  items: NodeStat[]
   as_of: string
 }

@@ -3,11 +3,12 @@ name: CI
 permissions:
   contents: read
 
-# PR 開到 develop / main 時先跑一次；合併（push）到 develop / main 後再跑一次
+# PR 開到 develop / main 時跑；push 只在 main 跑（develop 不跑：PR 合併前已經跑過同樣的內容，ae docs commit 只有文件、密鑰在本機掃；
+# 新公布的相依漏洞由 deps_audit.yml 每天查。agent-engineering v3.5.0 範本，甲方 2026-12-04 同意，修改 D-075）
 # 檢查邏輯與工具版本在 agent-engineering 裡（ae ci …），升級工具就跟著更新；這裡只放專案自己的部分
 on:
   push:
-    branches: [develop, main]
+    branches: [main]
   pull_request:
     branches: [develop, main]
 
@@ -15,13 +16,13 @@ env:
   AE: .claude/skills/agent-engineering/bin/ae
 
 # 同一個 PR 有新 push 時取消舊 run（docs/design/ci-speedup.md #4）；只作用在 pull_request：
-# push 的 group 帶 run_id，每個 run 自成一組，develop／main 的 push 不會被取消或排隊
+# push 的 group 帶 run_id，每個 run 自成一組，main 的 push 不會被取消或排隊
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || format('ci-run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # develop／main 的 push 只改文件時跳過 check（docs/design/ci-speedup.md #1、D-075）；security 不受影響
+  # main 的 push 只改文件時跳過 check（docs/design/ci-speedup.md #1、D-075）；只改文件的 PR 由 check 裡的 ae ci changes 判斷；security 不受影響
   changes:
     name: Changes
     runs-on: ubuntu-latest
@@ -64,10 +65,36 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # 專案初始化（INIT）合併前還沒有 Makefile，後續步驟全部跳過
+      # ae 在 private 的 agent-engineering 裡：與 security job 同樣用 AE_TOKEN 取 submodule 指到的版本
+      - name: Locate agent-engineering
+        id: ae
+        run: |
+          url=$(git config -f .gitmodules --get submodule..claude/skills/agent-engineering.url)
+          repo=${url#https://github.com/}
+          echo "repo=${repo%.git}" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD:.claude/skills/agent-engineering)" >> "$GITHUB_OUTPUT"
+      - name: Checkout agent-engineering
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.ae.outputs.repo }}
+          ref: ${{ steps.ae.outputs.sha }}
+          path: .claude/skills/agent-engineering
+          token: ${{ secrets.AE_TOKEN || github.token }}
+          persist-credentials: false
+      - name: Set up Python  # 不要刪：ae 需要 3.11 以上，跟專案語言無關
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # 只改文件、開到 develop 的 PR 跳過安裝與測試（push 一律當作有改程式）。不在 on: 用 paths 過濾：workflow 沒跑就沒有結果，ae pr merge 等不到綠燈
+      - name: Detect code changes
+        id: changes
+        run: '"$AE" ci changes'
+      # 專案初始化（INIT）合併前還沒有 Makefile，後續步驟全部跳過；只改文件也跳過
       - name: Detect Makefile
         id: detect
-        run: if [ -f Makefile ]; then echo "found=true" >> "$GITHUB_OUTPUT"; else echo "found=false" >> "$GITHUB_OUTPUT"; fi
+        env:
+          CODE: ${{ steps.changes.outputs.code }}
+        run: if [ -f Makefile ] && [ "$CODE" != "false" ]; then echo "found=true" >> "$GITHUB_OUTPUT"; else echo "found=false" >> "$GITHUB_OUTPUT"; fi
       # 語言版本與本機開發環境一致（Temurin 17、Node 24）；版本理由見 docs/design/INIT-01.md
       - name: Set up Java
         if: steps.detect.outputs.found == 'true'
@@ -89,11 +116,34 @@ jobs:
       - name: Install dependencies
         if: steps.detect.outputs.found == 'true'
         run: make ci-setup
+      # 開到 develop 的 PR 要量改動覆蓋率：make coverage 跑的測試與 make test 相同，所以這種 PR 跑 lint + coverage，
+      # 不再跑 make check（避免整套測試跑兩次，約 3 分鐘）；其他事件照跑 make check。見 docs/design/INIT-01.md「覆蓋率」
+      - name: Detect coverage run
+        id: cov
+        if: steps.detect.outputs.found == 'true'
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: if [ "$EVENT" = "pull_request" ] && [ "$BASE_REF" = "develop" ]; then echo "on=true" >> "$GITHUB_OUTPUT"; else echo "on=false" >> "$GITHUB_OUTPUT"; fi
       # Actions 會設 CI=true：make test 一律跑含容器的全部測試（見 docs/design/INIT-01.md「驗證方式」）
       - name: Check
-        if: steps.detect.outputs.found == 'true'
+        if: steps.detect.outputs.found == 'true' && steps.cov.outputs.on != 'true'
         run: make check
-      # 改到的程式碼覆蓋率（ae ci coverage-gate）：Makefile 還沒有 coverage target，加上後再補這一步
+      - name: Lint
+        if: steps.detect.outputs.found == 'true' && steps.cov.outputs.on == 'true'
+        run: make lint
+      # 測試用 Testcontainers 自起 PostgreSQL／RabbitMQ，不需先 docker compose up；測試在 runner 上跑，報告路徑對得回 repo
+      - name: Test with coverage
+        if: steps.detect.outputs.found == 'true' && steps.cov.outputs.on == 'true'
+        run: make coverage
+      # 改到的程式碼覆蓋率 >= 80%；--self-test 先確認 repo 裡每個程式檔都在報告裡（路徑對不上時閘門會永遠綠）
+      - name: Coverage of changed lines
+        if: steps.detect.outputs.found == 'true' && steps.cov.outputs.on == 'true'
+        env:
+          COVERAGE_SRC_ROOTS: "api/src/main/java"
+        run: |
+          "$AE" ci coverage-gate --self-test
+          "$AE" ci coverage-gate
 
   # 資安稽核：每個 PR 都跑，ae pr merge 要求所有 check 綠
   security:

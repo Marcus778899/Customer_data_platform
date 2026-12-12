@@ -1,6 +1,6 @@
 # 契約：登入、使用者與角色（v2，v0.2.0；單一租戶 D-051）
 
-<!-- 前後端唯一的真相。設計取捨見 docs/design/DESIGN-03.md；取代 journey-engine.md §1.1、§1.2（BE-06 合併起生效） -->
+<!-- 前後端唯一的真相。設計取捨見 docs/design/DESIGN-03.md、DESIGN-05.md（v0.3.0 #152、#153）、login-proxy.md（§3 來源 IP，D-091）、journey-delete.md（§2 刪除旅程）；取代 journey-engine.md §1.1、§1.2（BE-06 合併起生效） -->
 
 - Base URL、JSON 慣例、時間、`X-Request-Id`、錯誤格式：同 `journey-engine.md` §1、§5
 - 跨域：不開 CORS（同源經 proxy）
@@ -14,6 +14,7 @@
 | 管理金鑰 | `Authorization: Bearer <金鑰>`，金鑰 = 環境變數 `CDP_ADMIN_API_KEY` | 等同使用者角色 `ADMIN`（腳本、demo-seed、開第一個帳號） |
 | 使用者 session | cookie `CDP_SESSION`（§3 登入取得） | 該使用者目前的角色 `VIEWER`／`EDITOR`／`ADMIN` |
 
+- 金鑰強度（v0.3.0 起，#152）：兩把金鑰去前後空白後須 ≥ 32 字元、不含 `CHANGE_ME`（不分大小寫）、彼此不同；任一不符 → 後端拒絕啟動，錯誤訊息只寫變數名稱與哪條不符，不印值
 - 帶了 `Authorization` 就只看它、不看 cookie
 - 先驗認證、再驗 CSRF（§1.1）、再驗角色、最後驗輸入：未認證 `401` `UNAUTHENTICATED`；角色不足 `403` `FORBIDDEN`
 - session 每個請求都以當下的使用者資料判斷：使用者被停用 → 下一個請求即 `401`；角色變更 → 下一個請求即生效；管理員重設其密碼 → 該使用者所有 session 下一個請求即 `401`（§4，D-071）
@@ -33,13 +34,13 @@
 | `PUT /api/v1/profiles/{id}`（profiles §2） | ✓ | | | ✓（僅管理金鑰；session 不可） |
 | `GET /api/v1/enrollments*`（journey-engine §4）、`GET /api/v1/profiles*`（profiles §3）、`GET /api/v1/journeys*`（journeys §2；第二版含草稿與審核紀錄） | | ✓ | ✓ | ✓ |
 | `POST /api/v1/journeys`（journey-engine §3.1） | | | | ✓（僅管理金鑰；session 不可，D-056 發佈須經審核；可依 D-061 關閉，見 journeys §3.3 第 3 列） |
-| journeys §3 草稿寫入、`draft/validate`、`draft/submit`（送審）；§3.5 停止（依 D-060 不經審核） | | | ✓ | ✓ |
+| journeys §3 草稿寫入（`POST /journeys/drafts`、`PUT`／`DELETE …/draft`）、`draft/validate`、`draft/submit`（送審）；§3.6 刪除未發佈的旅程（`DELETE /journeys/{journey_id}`，不經審核）；§3.5 停止（依 D-060 不經審核） | | | ✓ | ✓（草稿寫入、`validate`、送審、刪除僅 session；停止另收管理金鑰） |
 | journeys §3.2 `withdraw`（撤回送審） | | | ✓（僅自己送審的） | ✓ |
 | journeys §3.2 `approve`（核准）、`reject`（退回） | | | | ✓（不可核准自己送審的，依 D-060） |
 | §4 `/api/v1/users*` | | | | ✓ |
 | §3 `/api/v1/auth/*` | | session（不分角色） | | |
 
-- journeys §3.2 的送審、撤回、核准、退回只收 session（紀錄要對得到人，含 `ADMIN`）；以 Bearer（含管理金鑰）呼叫 → `403` `FORBIDDEN`
+- journeys §3 草稿寫入、`draft/validate`、§3.6 刪除與 §3.2 的送審、撤回、核准、退回只收 session（草稿、刪除與審核紀錄要對得到人，含 `ADMIN`）；以 Bearer（含管理金鑰）呼叫 → `403` `FORBIDDEN`。管理金鑰在旅程上只能經 journey-engine §3.1 建立版本與 §3.5 停止（`stopped_by` 為 `null`）
 - 不需認證：`POST /api/v1/auth/login`、`POST /api/v1/auth/logout`；其他 `/api/**` 未列者：未認證 `401`；`INGEST`、`VIEWER`、`EDITOR` `403` `FORBIDDEN`；`ADMIN`（含管理金鑰）不擋，交給路由（不存在 `404`、方法不符 `405`）
 
 ## §3 登入
@@ -57,13 +58,32 @@
 - 登入失敗限速（D-045）：
   | 項目 | 規則 |
   |---|---|
-  | 計算維度 | 請求的 `email`（轉小寫）；帳號不存在也計數、回應與存在者相同；不依來源 IP |
+  | 計算維度 | 請求的 `email`（轉小寫）；帳號不存在也計數、回應與存在者相同；不依來源 IP（v0.3.0 依 D-084 修改，見本節末） |
   | 計數 | 密碼錯（`401` `INVALID_CREDENTIALS`）才 +1；`400` 不計；距上次失敗超過 `CDP_LOGIN_LOCKOUT` 先歸零再計；登入成功歸零 |
   | 門檻與鎖定 | 計數達 `CDP_LOGIN_MAX_FAILURES` → 鎖定到「最後一次失敗 + `CDP_LOGIN_LOCKOUT`」；鎖定中的嘗試不計數、不延長 |
   | 超限回應 | 鎖定中任何登入（含正確密碼）→ `429` `LOGIN_RATE_LIMITED`，標頭 `Retry-After` = 剩餘秒數（整數，無條件進位）；不跑 BCrypt |
   | 併發 | 同一 `email` 的「計數 + 進行中的嘗試」達門檻、但尚未鎖定時，新的嘗試也回 `429` `LOGIN_RATE_LIMITED`、`Retry-After: 1`；不計數、不跑 BCrypt（同時最多門檻數個嘗試在比對密碼） |
   | 範圍 | 只限 `POST /auth/login`（`/auth/password` 不計）；計數存記憶體，後端重啟歸零（同 session） |
-- 前端：任何 API 回 `401` `UNAUTHENTICATED` → 導向登入
+- v0.3.0 修改（#153；D-084 採建議案 A，取代上表「計算維度」與「範圍」兩列，其他列不變）：
+  | 項目 | 規則 |
+  |---|---|
+  | 帳號鎖定 | 計數與鎖定改以「`email` ＋ 來源 IP」為單位：鎖住的只有該來源對該帳號的嘗試，其他來源輸入正確密碼照常登入 |
+  | 來源鎖定 | 同一來源 IP 跨所有 `email` 的密碼錯誤數，在 `CDP_LOGIN_LOCKOUT` 內達 `CDP_LOGIN_IP_MAX_FAILURES` → 該來源所有登入 `429` `LOGIN_RATE_LIMITED`（`Retry-After` 同上表規則），不跑 BCrypt |
+  | 全域併發 | 同時在比對密碼的請求達上限（伺服器 CPU 核心數）→ 新請求 `429` `LOGIN_RATE_LIMITED`、`Retry-After: 1`，不計數 |
+  | 來源 IP | 見下方「來源 IP」（D-091 取代原「未設定 = 私有網段」） |
+  | 記憶體 | 計數表有筆數上限，滿了淘汰最久未用的；過期清理只在新增時做，單次請求成本不隨筆數成長 |
+- 來源 IP（D-091，資安 v0.3.0 M-1／M-2；「帳號鎖定」「來源鎖定」都用它）：
+  | 項目 | 規則 |
+  |---|---|
+  | 信任的代理 | 環境變數 `CDP_TRUSTED_PROXIES` **必填**，無預設值。`-` = 不信任任何代理（直接對外的部署）；否則為以 `,` 分隔的代理**確切位址** |
+  | 格式 | 去前後空白後：恰為 `-`，或 1～10 項、每項去空白後為 IPv4 點分十進位（四段 0–255）或 IPv6 文字位址（可壓縮、可內嵌 IPv4）。拒絕：未設定或空白、空項、`-` 與位址混用、網段（含 `/`）、主機名稱、`[ ]`、zone id（`%`）、萬用位址 `0.0.0.0`／`::`、佔位值（如 `CHANGE_ME`） |
+  | 啟動檢查 | 不符上列任一條 → 後端拒絕啟動（同 §1 金鑰強度）；錯誤訊息寫變數名稱、第幾項、哪條不符 |
+  | 比對 | 以位址值比對：IPv6 寫法不同（壓縮與否、大小寫）視為同一；IPv4-mapped IPv6（`::ffff:a.b.c.d`）視為該 IPv4 |
+  | 取得來源 | 連線端位址在信任清單內 → 由右往左讀 `X-Forwarded-For`，第一個不在信任清單內的位址即來源；沒有該標頭 → 連線端位址。連線端不在清單內（含 `-`）→ 一律用連線端位址，帶來的 `X-Forwarded-For` 不採信 |
+  | 計數鍵 | IPv4：完整位址；IPv6：截到 /64 前綴（同一段 /64 共用計數）；IPv4-mapped 視為 IPv4 |
+  | 部署要求 | 信任的代理必須**覆寫**而不是附加 `X-Forwarded-For`，只留它看到的連線端位址（nginx 單層：`proxy_set_header X-Forwarded-For $remote_addr;`）；附加或原樣轉送時，用戶端自帶的值會被當成來源。多層代理時每一層的位址都要列入，且只有最外層覆寫 |
+  | 不做 | 不依 email 設跨來源的全域上限（D-091） |
+- 前端：任何 API 回 `401` `UNAUTHENTICATED` → 導向登入；`429` 的倒數只屬於送出時的 `email`，使用者改了 `email` 就解除停用（#145）
 
 ## §4 使用者管理（`ADMIN`）
 
