@@ -4,7 +4,11 @@ that was seeded by seed.py (run `make demo-seed` first, with the same CDP_DEMO_P
 
 Env: API_PORT, CDP_ADMIN_API_KEY, CDP_INGEST_API_KEY, CDP_DEMO_PASSWORD. Secrets are never printed.
 Cookies are handled by hand (the session cookie is Secure and urllib would not send it over http).
-Usage: python3 tools/demo-seed/verify.py
+Usage: python3 tools/demo-seed/verify.py [--with-admin]
+Default (no flag, matches make demo-seed): viewer/editor login, role matrix columns for viewer/editor, admin-key check,
+enrollment browse and password change/logout. --with-admin (matches make demo-seed WITH_ADMIN=1) adds the admin demo
+account login and role-matrix column, and sections 3 (search, customer page, trace) and 4 (journey list/detail),
+which need the approved journeys and customers of the full demo. The admin key check (not a demo account) always runs.
 """
 import json
 import os
@@ -19,6 +23,8 @@ INGEST_KEY = os.environ["CDP_INGEST_API_KEY"]
 PASSWORD = os.environ.get("CDP_DEMO_PASSWORD") or sys.exit("verify: set CDP_DEMO_PASSWORD (same value used for make demo-seed)")
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 FAILS = []
+WITH_ADMIN = "--with-admin" in sys.argv[1:]
+ROLES = ("viewer", "editor", "admin") if WITH_ADMIN else ("viewer", "editor")
 
 
 class Session:
@@ -75,7 +81,7 @@ def mask_note(profile):
 def main():
     sessions = {}
     print("1. login per role (auth.md 3) and /auth/me")
-    for role in ("viewer", "editor", "admin"):
+    for role in ROLES:
         s = Session()
         me = s.login("demo-%s@example.com" % role)
         check("login %s" % role, me["role"] == role.upper(), "-> /auth/me role=%s" % me["role"])
@@ -103,6 +109,8 @@ def main():
     ]
     for m, p, b, exp in matrix:
         for role, want in exp.items():
+            if role not in sessions:
+                continue
             st, _ = sessions[role].call(m, p, b)
             check("%-6s %-40s %-6s -> %s" % (m, p.split("?")[0], role, want), st == want, "got %s" % st)
     st, js = sessions["viewer"].call("POST", "/api/v1/users", {"email": "x@example.com"}, csrf=False)
@@ -111,59 +119,64 @@ def main():
     st, _ = Session(ADMIN_KEY).call("GET", "/api/v1/users")
     check("admin key GET /users -> 200", st == 200)
 
-    print("3. search four ways -> customer page -> graph trace (profiles.md 3, journey-engine 4)")
     v = sessions["viewer"]
-    _, enr = v.call("GET", "/api/v1/enrollments?limit=100")
-    pid = None
-    # newest batch's customers: take the profile with 2 enrollments among the newest 6 items
-    by_profile = {}
-    for e in enr["items"][:6]:
-        by_profile.setdefault(e["profile_id"], []).append(e)
-    pid = next((p for p, es in by_profile.items() if len(es) == 2), None)
-    check("newest batch has a customer with 2 enrollments", pid is not None, "run make demo-seed first and wait for the short wait to finish")
-    if pid is not None:
-        st, prof = v.call("GET", "/api/v1/profiles/" + pid)
-        check("GET /profiles/{id} 200 with masked identifiers", st == 200 and all(i["masked"] for i in prof["identifiers"] if i["type"] in ("EMAIL", "PHONE")),
-              "identifiers=%s masked_paths=%d" % (mask_note(prof), len(prof["masked_paths"])))
-        # identifiers are masked in responses, so create a fresh customer here to know the plain values
-        import secrets
-        tag, newp = secrets.token_hex(3), "01" + "".join(secrets.choice("0123456789ABCDEFGHJKMNPQRSTVWXYZ") for _ in range(24))
-        plain = {"PROFILE_ID": newp, "EMAIL": "verify-%s@example.com" % tag,
-                 "PHONE": "+886913%08d" % int(tag, 16), "MEMBER_ID": "V-%s" % tag.upper()}
-        st, _ = ev.call("PUT", "/api/v1/profiles/" + newp, {"identifiers": [
-            {"type": k, "value": q} for k, q in plain.items() if k != "PROFILE_ID"]})
-        check("PUT /profiles creates the verification customer", st == 200)
-        for kind, q in plain.items():
-            st, js = v.call("GET", "/api/v1/profiles/search?q=" + urllib.parse.quote(q))
-            hit = [i for i in js["items"] if i["profile_id"] == newp] if st == 200 else []
-            check("search by %-10s -> that customer" % kind, len(hit) == 1 and hit[0]["matched_by"] == kind,
-                  "matched_by=%s items=%d" % (hit and hit[0]["matched_by"], len(js["items"]) if js else -1))
-        st, js = v.call("GET", "/api/v1/profiles/%s/enrollments" % pid)
-        check("GET /profiles/{id}/enrollments", st == 200 and len(js["items"]) == 2, "items=%s" % [e["status"] for e in js["items"]])
-        done = next((e for e in js["items"] if e["status"] == "COMPLETED"), None)
-        check("customer has a COMPLETED enrollment", done is not None, "wait for the short wait (15s) to finish, then rerun")
-        if done is not None:
-            st, d = v.call("GET", "/api/v1/enrollments/" + done["enrollment_id"])
-            check("GET /enrollments/{id} detail with trace", st == 200 and len(d["trace"]) >= 4,
-                  "trace=%s" % [(t["node_id"], t["out_port"]) for t in d["trace"]])
-            st, dl = v.call("GET", "/api/v1/enrollments/%s/deliveries" % done["enrollment_id"])
-            check("GET deliveries", st == 200 and dl["items"] and dl["items"][0]["status"] == "SENT", "status=%s" % [x["status"] for x in dl["items"]])
-            st, ver = v.call("GET", "/api/v1/journeys/%s/versions/%s" % (d["journey_id"], d["journey_version"]))
-            ids = {n["id"] for n in ver["nodes"]} if st == 200 else set()
-            check("GET journey version -> graph nodes cover trace nodes", st == 200 and {t["node_id"] for t in d["trace"]} <= ids,
-                  "nodes=%d layout=%s" % (len(ids), ver.get("layout")))
+    if WITH_ADMIN:
+        print("3. search four ways -> customer page -> graph trace (profiles.md 3, journey-engine 4)")
+        _, enr = v.call("GET", "/api/v1/enrollments?limit=100")
+        pid = None
+        # newest batch's customers: take the profile with 2 enrollments among the newest 6 items
+        by_profile = {}
+        for e in enr["items"][:6]:
+            by_profile.setdefault(e["profile_id"], []).append(e)
+        pid = next((p for p, es in by_profile.items() if len(es) == 2), None)
+        check("newest batch has a customer with 2 enrollments", pid is not None, "run make demo-seed WITH_ADMIN=1 first and wait for the short wait to finish")
+        if pid is not None:
+            st, prof = v.call("GET", "/api/v1/profiles/" + pid)
+            check("GET /profiles/{id} 200 with masked identifiers", st == 200 and all(i["masked"] for i in prof["identifiers"] if i["type"] in ("EMAIL", "PHONE")),
+                  "identifiers=%s masked_paths=%d" % (mask_note(prof), len(prof["masked_paths"])))
+            # identifiers are masked in responses, so create a fresh customer here to know the plain values
+            import secrets
+            tag, newp = secrets.token_hex(3), "01" + "".join(secrets.choice("0123456789ABCDEFGHJKMNPQRSTVWXYZ") for _ in range(24))
+            plain = {"PROFILE_ID": newp, "EMAIL": "verify-%s@example.com" % tag,
+                     "PHONE": "+886913%08d" % int(tag, 16), "MEMBER_ID": "V-%s" % tag.upper()}
+            st, _ = ev.call("PUT", "/api/v1/profiles/" + newp, {"identifiers": [
+                {"type": k, "value": q} for k, q in plain.items() if k != "PROFILE_ID"]})
+            check("PUT /profiles creates the verification customer", st == 200)
+            for kind, q in plain.items():
+                st, js = v.call("GET", "/api/v1/profiles/search?q=" + urllib.parse.quote(q))
+                hit = [i for i in js["items"] if i["profile_id"] == newp] if st == 200 else []
+                check("search by %-10s -> that customer" % kind, len(hit) == 1 and hit[0]["matched_by"] == kind,
+                      "matched_by=%s items=%d" % (hit and hit[0]["matched_by"], len(js["items"]) if js else -1))
+            st, js = v.call("GET", "/api/v1/profiles/%s/enrollments" % pid)
+            check("GET /profiles/{id}/enrollments", st == 200 and len(js["items"]) == 2, "items=%s" % [e["status"] for e in js["items"]])
+            done = next((e for e in js["items"] if e["status"] == "COMPLETED"), None)
+            check("customer has a COMPLETED enrollment", done is not None, "wait for the short wait (15s) to finish, then rerun")
+            if done is not None:
+                st, d = v.call("GET", "/api/v1/enrollments/" + done["enrollment_id"])
+                check("GET /enrollments/{id} detail with trace", st == 200 and len(d["trace"]) >= 4,
+                      "trace=%s" % [(t["node_id"], t["out_port"]) for t in d["trace"]])
+                st, dl = v.call("GET", "/api/v1/enrollments/%s/deliveries" % done["enrollment_id"])
+                check("GET deliveries", st == 200 and dl["items"] and dl["items"][0]["status"] == "SENT", "status=%s" % [x["status"] for x in dl["items"]])
+                st, ver = v.call("GET", "/api/v1/journeys/%s/versions/%s" % (d["journey_id"], d["journey_version"]))
+                ids = {n["id"] for n in ver["nodes"]} if st == 200 else set()
+                check("GET journey version -> graph nodes cover trace nodes", st == 200 and {t["node_id"] for t in d["trace"]} <= ids,
+                      "nodes=%d layout=%s" % (len(ids), ver.get("layout")))
 
-    print("4. journey list -> read-only journey page (journeys.md 2)")
-    st, jl = v.call("GET", "/api/v1/journeys?limit=5")
-    check("GET /journeys Page<JourneySummary>", st == 200 and jl["items"] and all(
-        k in jl["items"][0] for k in ("journey_id", "name", "status", "latest_version", "has_draft", "review_status", "updated_at", "published_at")),
-          "first=%s" % {k: jl["items"][0][k] for k in ("name", "status", "latest_version")})
-    st, jd = v.call("GET", "/api/v1/journeys/" + jl["items"][0]["journey_id"])
-    check("GET /journeys/{id} JourneyDetail", st == 200 and jd["versions"] and "stop_reason" in jd, "versions=%s" % [x["version"] for x in jd["versions"]])
-    st, js = v.call("GET", "/api/v1/journeys?status=ACTIVE&q=demo")
-    check("GET /journeys?status&q filter", st == 200 and all(i["status"] == "ACTIVE" for i in js["items"]))
-    st, js = v.call("GET", "/api/v1/journeys/01JD0000000000000000000000")
-    check("unknown journey -> 404 JOURNEY_NOT_FOUND", st == 404 and js["code"] == "JOURNEY_NOT_FOUND")
+    else:
+        print("3./4. skipped: the default demo-seed sends no customers or events and approves no journey; "
+              "full journey/trace checks need make demo-seed WITH_ADMIN=1 and make demo-verify WITH_ADMIN=1")
+    if WITH_ADMIN:
+        print("4. journey list -> read-only journey page (journeys.md 2)")
+        st, jl = v.call("GET", "/api/v1/journeys?limit=5")
+        check("GET /journeys Page<JourneySummary>", st == 200 and jl["items"] and all(
+            k in jl["items"][0] for k in ("journey_id", "name", "status", "latest_version", "has_draft", "review_status", "updated_at", "published_at")),
+              "first=%s" % {k: jl["items"][0][k] for k in ("name", "status", "latest_version")})
+        st, jd = v.call("GET", "/api/v1/journeys/" + jl["items"][0]["journey_id"])
+        check("GET /journeys/{id} JourneyDetail", st == 200 and jd["versions"] and "stop_reason" in jd, "versions=%s" % [x["version"] for x in jd["versions"]])
+        st, js = v.call("GET", "/api/v1/journeys?status=ACTIVE&q=demo")
+        check("GET /journeys?status&q filter", st == 200 and all(i["status"] == "ACTIVE" for i in js["items"]))
+        st, js = v.call("GET", "/api/v1/journeys/01JD0000000000000000000000")
+        check("unknown journey -> 404 JOURNEY_NOT_FOUND", st == 404 and js["code"] == "JOURNEY_NOT_FOUND")
 
     print("5. enrollment browse (journey-engine 4)")
     st, js = v.call("GET", "/api/v1/enrollments?status=WAITING&limit=2")

@@ -3,7 +3,10 @@
 (contracts journey-engine.md 3.1 / 3.2 and auth.md 4).
 
 Env (exported by the Makefile from .env): API_PORT, CDP_ADMIN_API_KEY, CDP_INGEST_API_KEY.
-Optional: CDP_DEMO_PASSWORD (>= 12 chars) = fixed password for the three demo accounts; unset = random per run.
+Usage: python3 tools/demo-seed/seed.py [--with-admin]. Without the flag no ADMIN demo account is created or re-enabled (#156 L-3); journeys
+are then only submitted for review (an existing real admin must approve them) and no customers or events are sent
+(there would be no active journey to enroll them). With --with-admin (make demo-seed WITH_ADMIN=1) the full demo runs.
+Optional: CDP_DEMO_PASSWORD (>= 12 chars) = fixed password for the demo accounts (two by default, three with --with-admin); unset = random per run.
 Customers are written through PUT /api/v1/profiles/{id} (profiles.md 2) with identifiers of every searchable kind
 (PROFILE_ID, EMAIL, PHONE, MEMBER_ID, LINE_USER_ID, DEVICE_ID); identifiers carry the run tag (EMAIL, MEMBER_ID, LINE_USER_ID, DEVICE_ID, and an 8-digit PHONE that maps one-to-one to the tag).
 Journeys are never created with the admin key: each one goes draft -> demo editor submits -> demo admin
@@ -15,6 +18,7 @@ Demo accounts (one per role) are created through POST /api/v1/users with the adm
 the passwords are CDP_DEMO_PASSWORD when set (not printed), otherwise random per run and printed once
 (a rerun resets them through PATCH /api/v1/users/{id}).
 """
+import argparse
 import json
 import os
 import secrets
@@ -52,11 +56,16 @@ def env(name):
     return v
 
 
-PORT = env("API_PORT")
-ADMIN_KEY = env("CDP_ADMIN_API_KEY")
-INGEST_KEY = env("CDP_INGEST_API_KEY")
-BASE = "http://127.0.0.1:%s" % PORT
+PORT = ADMIN_KEY = INGEST_KEY = BASE = None  # set by init_env() when run as a script, never on import
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def init_env():
+    global PORT, ADMIN_KEY, INGEST_KEY, BASE
+    PORT = env("API_PORT")
+    ADMIN_KEY = env("CDP_ADMIN_API_KEY")
+    INGEST_KEY = env("CDP_INGEST_API_KEY")
+    BASE = "http://127.0.0.1:%s" % PORT
 
 
 def call(method, path, key, body=None, what="", tolerate=()):
@@ -168,6 +177,16 @@ class Session:
                     extra += " [%s %s]" % (er.get("field"), er.get("message"))
             fail("%s as %s returned HTTP %d.%s" % (what, self.email, st, extra))
         return js or {}
+
+
+def submit_only(editor, definition, what):
+    """Draft -> editor submits; left pending for a real admin. Returns the journey id."""
+    jid = editor.call("POST", "/api/v1/journeys/drafts", {"name": definition["name"]}, "create draft")["journey_id"]
+    base = "/api/v1/journeys/" + jid
+    saved = editor.call("PUT", base + "/draft", {"revision": 1, "definition": definition, "layout": None},
+                        "save draft " + what)
+    editor.call("POST", base + "/draft/submit", {"revision": saved["revision"]}, "submit " + what)
+    return jid
 
 
 def publish(editor, admin, definition, what):
@@ -312,13 +331,34 @@ def enrollments(profile_id):
     return r.get("items", [])
 
 
-def main():
+def main_without_admin(tag, accounts, editor):
+    defs = [journey("Demo short wait (%ds) %s" % (SHORT_WAIT_SECONDS, tag), "demo_short_" + tag,
+                    "PT%dS" % SHORT_WAIT_SECONDS),
+            journey("Demo long wait (%s) %s" % (LONG_WAIT, tag), "demo_long_" + tag, LONG_WAIT),
+            scenario_one(tag, "demo_cart_" + tag, "demo_order_" + tag),
+            loop_journey(tag, "demo_loop_" + tag, "demo_loop_order_" + tag)]
+    ids = [submit_only(editor, d, d["name"]) for d in defs]
+    print("demo-seed: batch %s created WITHOUT an admin demo account" % tag)
+    print("  4 journeys submitted by demo-editor and waiting for review: %s" % ", ".join(ids))
+    print("  a real admin must approve them; no customers or events were sent (no active journey yet).")
+    print("  For the full demo (approval, customers, events) run: make demo-seed WITH_ADMIN=1")
+    print("Demo login accounts (%s):" % ("password = CDP_DEMO_PASSWORD" if os.environ.get("CDP_DEMO_PASSWORD") else "passwords are new on every run"))
+    for email, role, password in accounts:
+        print("  %-7s %s  %s" % (role, email, password))
+
+
+def main(with_admin=False):
+    init_env()
     tag = secrets.token_hex(3)
-    accounts = [ensure_user(*u) for u in DEMO_USERS]
+    users = DEMO_USERS if with_admin else [u for u in DEMO_USERS if u[1] != "ADMIN"]
+    accounts = [ensure_user(*u) for u in users]
     ev_short, ev_long = "demo_short_" + tag, "demo_long_" + tag
     pw = {email: password for email, _, password in accounts}
     fixed = os.environ.get("CDP_DEMO_PASSWORD")
     editor = Session("demo-editor@example.com", fixed or pw["demo-editor@example.com"])
+    if not with_admin:
+        main_without_admin(tag, accounts, editor)
+        return
     admin = Session("demo-admin@example.com", fixed or pw["demo-admin@example.com"])
     jsid, jsv = publish(editor, admin, journey("Demo short wait (%ds) %s" % (SHORT_WAIT_SECONDS, tag), ev_short,
                                                "PT%dS" % SHORT_WAIT_SECONDS), "short-wait journey")
@@ -377,4 +417,8 @@ def main():
           % SHORT_WAIT_SECONDS)
 
 
-main()
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description="Seed demo data through the public API (backend must be running).")
+    ap.add_argument("--with-admin", action="store_true",
+                    help="also create/re-enable the ADMIN demo account and run the full demo (default: off)")
+    main(ap.parse_args().with_admin)

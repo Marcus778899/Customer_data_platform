@@ -163,39 +163,44 @@ function cyclic(def: Def): boolean {
   return [...out.keys()].some(visit)
 }
 
-describe('make demo-seed：縮減版場景一與迴圈旅程', () => {
+interface Run { exitCode: number | null; killed: boolean; stdout: string; stderr: string }
+
+/** 啟動 seed.py 對假後端跑；stopWhen 成立（或有被擋的請求）後再等 1.5 秒就結束它（with-admin 結尾會輪詢 60 秒） */
+async function runSeed(fake: ReturnType<typeof fakeBackend>, server: Server, args: string[], stopWhen: () => boolean): Promise<Run> {
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+  const port = (server.address() as AddressInfo).port
+  const run: Run = { exitCode: null, killed: false, stdout: '', stderr: '' }
+  const child = spawn('python3', ['-I', SEED, ...args], {
+    env: { ...process.env, API_PORT: String(port), CDP_ADMIN_API_KEY: ADMIN_KEY, CDP_INGEST_API_KEY: INGEST_KEY, CDP_DEMO_PASSWORD: PASSWORD },
+  })
+  child.stdout.on('data', (d) => { run.stdout += d })
+  child.stderr.on('data', (d) => { run.stderr += d })
+  const done = new Promise<void>((r) => child.on('close', (code) => { run.exitCode = code; r() }))
+  const started = Date.now()
+  while (run.exitCode === null && Date.now() - started < 80_000) {
+    if (stopWhen()) {
+      await new Promise((r) => setTimeout(r, 1500))
+      if (run.exitCode === null) { run.killed = true; child.kill() }
+      break
+    }
+    if (fake.problems.length) { child.kill(); run.killed = true; break }
+    await new Promise((r) => setTimeout(r, 200))
+  }
+  if (run.exitCode === null) { run.killed = true; child.kill() }
+  await done
+  return run
+}
+
+describe('make demo-seed WITH_ADMIN=1（--with-admin）：縮減版場景一與迴圈旅程', () => {
   const fake = fakeBackend()
   let server: Server
-  let exitCode: number | null = null
-  let killed = false
-  let stdout = ''
-  let stderr = ''
+  let run: Run
 
   beforeAll(async () => {
     server = createServer((req, res) => { fake.handle(req, res).catch((e) => { res.writeHead(500); res.end(String(e)) }) })
-    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
-    const port = (server.address() as AddressInfo).port
-    const child = spawn('python3', ['-I', SEED], {
-      env: { ...process.env, API_PORT: String(port), CDP_ADMIN_API_KEY: ADMIN_KEY, CDP_INGEST_API_KEY: INGEST_KEY, CDP_DEMO_PASSWORD: PASSWORD },
-    })
-    child.stdout.on('data', (d) => { stdout += d })
-    child.stderr.on('data', (d) => { stderr += d })
-    const done = new Promise<void>((r) => child.on('close', (code) => { exitCode = code; r() }))
     // seed 結尾會輪詢進度最多 60 秒（假後端不模擬引擎）；兩個旅程都核准且事件送出後就結束它
-    const started = Date.now()
-    while (exitCode === null && Date.now() - started < 80_000) {
-      const approved = fake.log.filter((r) => r.path.endsWith('/approve')).length
-      const events = fake.log.filter((r) => r.path === '/api/v1/events').length
-      if (approved >= 2 && events >= 1) {
-        await new Promise((r) => setTimeout(r, 1500))
-        if (exitCode === null) { killed = true; child.kill() }
-        break
-      }
-      if (fake.problems.length) { child.kill(); killed = true; break }
-      await new Promise((r) => setTimeout(r, 200))
-    }
-    if (exitCode === null) { killed = true; child.kill() }
-    await done
+    run = await runSeed(fake, server, ['--with-admin'], () =>
+      fake.log.filter((r) => r.path.endsWith('/approve')).length >= 2 && fake.log.filter((r) => r.path === '/api/v1/events').length >= 1)
   }, 120_000)
 
   afterAll(() => new Promise<void>((r) => server.close(() => r())))
@@ -206,8 +211,8 @@ describe('make demo-seed：縮減版場景一與迴圈旅程', () => {
   const loop = () => defs().find((d) => cyclic(d))
 
   it('沒有被假後端擋下的請求（Cookie、XSRF 標頭、角色都對），seed 自己跑完或只因輪詢被結束', () => {
-    expect(fake.problems, stderr + '\n' + stdout).toEqual([])
-    if (!killed) expect(exitCode, stderr).toBe(0)
+    expect(fake.problems, run.stderr + '\n' + run.stdout).toEqual([])
+    if (!run.killed) expect(run.exitCode, run.stderr).toBe(0)
   })
 
   it('旅程都走草稿：editor 建草稿與送審、另一位 admin 核准，沒有用管理金鑰直接建立', () => {
@@ -252,7 +257,51 @@ describe('make demo-seed：縮減版場景一與迴圈旅程', () => {
   })
 
   it('不印出金鑰', () => {
-    expect(stdout + stderr).not.toContain(ADMIN_KEY)
-    expect(stdout + stderr).not.toContain(INGEST_KEY)
+    expect(run.stdout + run.stderr).not.toContain(ADMIN_KEY)
+    expect(run.stdout + run.stderr).not.toContain(INGEST_KEY)
+  })
+})
+
+describe('make demo-seed 預設（不帶 --with-admin）：不建立 ADMIN、不核准旅程', () => {
+  const fake = fakeBackend()
+  let server: Server
+  let run: Run
+
+  beforeAll(async () => {
+    server = createServer((req, res) => { fake.handle(req, res).catch((e) => { res.writeHead(500); res.end(String(e)) }) })
+    run = await runSeed(fake, server, [], () => false)
+  }, 120_000)
+
+  afterAll(() => new Promise<void>((r) => server.close(() => r())))
+
+  it('seed 自己跑完（結束碼 0），沒有被假後端擋下的請求', () => {
+    expect(fake.problems, run.stderr + '\n' + run.stdout).toEqual([])
+    expect(run.killed, run.stderr).toBe(false)
+    expect(run.exitCode, run.stderr).toBe(0)
+  })
+
+  it('不建立、不重新啟用 ADMIN 示範帳號：只建 EDITOR／VIEWER，沒有對 ADMIN 帳號的 PATCH、登入', () => {
+    expect(fake.users.size).toBeGreaterThan(0)
+    expect([...fake.users.values()].filter((u) => u.role === 'ADMIN')).toEqual([])
+    const adminLike = (r: Rec) => r.actor.includes('admin@') || JSON.stringify(r.body ?? '').toLowerCase().includes('demo-admin')
+    expect(fake.log.filter(adminLike).map((r) => `${r.method} ${r.path}`)).toEqual([])
+  })
+
+  it('旅程只由 editor 建草稿並送審，沒有任何核准、上線，也沒有管理金鑰直接建立', () => {
+    expect(fake.drafts.size).toBeGreaterThanOrEqual(1)
+    for (const [id, d] of fake.drafts) {
+      expect(d.reviewId, `${d.name} 應已送審`).not.toBeNull()
+      expect(fake.users.get(d.submittedBy ?? '')?.role, '送審者').toBe('EDITOR')
+      expect(fake.published.has(id), `${d.name} 不應上線`).toBe(false)
+    }
+    expect(fake.log.some((r) => r.path.endsWith('/approve'))).toBe(false)
+    expect(fake.log.some((r) => r.method === 'POST' && r.path === '/api/v1/journeys')).toBe(false)
+  })
+
+  it('沒有活躍旅程，所以不送客戶與事件；不印出金鑰', () => {
+    expect(fake.log.some((r) => r.path === '/api/v1/events')).toBe(false)
+    expect(fake.log.some((r) => r.method === 'PUT' && r.path.startsWith('/api/v1/profiles/'))).toBe(false)
+    expect(run.stdout + run.stderr).not.toContain(ADMIN_KEY)
+    expect(run.stdout + run.stderr).not.toContain(INGEST_KEY)
   })
 })
