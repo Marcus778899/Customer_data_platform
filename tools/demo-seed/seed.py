@@ -6,7 +6,7 @@ Env (exported by the Makefile from .env): API_PORT, CDP_ADMIN_API_KEY, CDP_INGES
 Usage: seed.py [--with-admin]. Without the flag no ADMIN demo account is created or re-enabled (#156 L-3); journeys
 are then only submitted for review (an existing real admin must approve them) and no customers or events are sent
 (there would be no active journey to enroll them). With --with-admin (make demo-seed WITH_ADMIN=1) the full demo runs.
-Optional: CDP_DEMO_PASSWORD (>= 12 chars) = fixed password for the three demo accounts; unset = random per run.
+Optional: CDP_DEMO_PASSWORD (>= 12 chars) = fixed password for the demo accounts (two by default, three with --with-admin); unset = random per run.
 Customers are written through PUT /api/v1/profiles/{id} (profiles.md 2) with identifiers of every searchable kind
 (PROFILE_ID, EMAIL, PHONE, MEMBER_ID, LINE_USER_ID, DEVICE_ID); identifiers carry the run tag (EMAIL, MEMBER_ID, LINE_USER_ID, DEVICE_ID, and an 8-digit PHONE that maps one-to-one to the tag).
 Journeys are never created with the admin key: each one goes draft -> demo editor submits -> demo admin
