@@ -205,6 +205,8 @@
 - 2026-11-22 uat 第十一輪：驗收條件 2 畫面 PASS，blocker 0、major 0，minor F-62～F-66 進 backlog（#312～#316）；security v0.3.0 PASS（審 6176d44）；README 已更新。等甲方驗收（docs/uat/v0.3.0.md 各輪甲方驗收清單＋ae release designs 的 canvas-ui-ratify 自行決定表），甲方寫「甲方驗收：PASS」後 ae release open v0.3.0
 - 2026-12-08 甲方驗收進行中：uat 重整 docs/uat/v0.3.0.md 的 11 輪甲方驗收清單為最上方單一合併版；甲方已勾第一、三輪部分項目（未提交，須保留）；甲方回饋統一收齊後再分級排修正
 - 2026-12-12 甲方驗收完成：docs/uat/v0.3.0.md 合併版 26 項全勾、甲方驗收：PASS；ae release open v0.3.0
+- 2026-12-12 ae release open v0.3.0 被擋：資安審查（6176d44）後有範本升級與 CI 變更，已派 security 重審到最新 develop；同時進行 v0.4.0 第一輪需求盤問（收件區，DESIGN-04）
+- 工具誤判（2026-12-12 security 重審）：guard_bash.py 把 security 用 Bash 讀 agent-engineering 原始碼判成執行流程指令而擋下；guard_paths.py 擋 security 寫 scratchpad 暫存檔。已改用 Read 完成，請流程維護者檢查
 
 ## 注意事項（踩過的坑）
 
