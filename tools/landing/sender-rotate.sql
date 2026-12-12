@@ -1,6 +1,6 @@
 -- 換送件帳號密碼（landing.md §5）：舊密碼立即失效（新連線）；新密碼只在下方 NOTICE 顯示一次。
 --   psql -X -v ON_ERROR_STOP=1 -v sender=etl_crm -d <資料庫> -f tools/landing/sender-rotate.sql
--- 既有連線不中斷；懷疑外洩請先執行 sender-revoke.sql。已撤銷（NOLOGIN）的帳號不會被重新啟用。
+-- 帳號名稱須是 cdp_landing_sender 的成員，否則失敗。既有連線不中斷；懷疑外洩請先執行 sender-revoke.sql。已撤銷（NOLOGIN）的帳號不會被重新啟用。
 \set ON_ERROR_STOP on
 SELECT set_config('landing.sender', :'sender', false) \gset
 
