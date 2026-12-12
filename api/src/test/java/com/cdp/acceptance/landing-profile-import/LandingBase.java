@@ -45,7 +45,7 @@ import tools.jackson.databind.json.JsonMapper;
             "cdp.engine.poll-interval=PT1H",
             "cdp.relay.poll-interval=PT1H",
             "spring.rabbitmq.listener.simple.auto-startup=false",
-            "cdp.trace.plain-keys=email,member_id,name,tier,city",
+            "cdp.trace.plain-keys=email,member_id,name,tier,city,note",
             "cdp.landing.poll-interval=PT0.2S",
             "cdp.landing.batch-size=50",
             "cdp.landing.retry-interval=PT0S",
