@@ -4,7 +4,9 @@ that was seeded by seed.py (run `make demo-seed` first, with the same CDP_DEMO_P
 
 Env: API_PORT, CDP_ADMIN_API_KEY, CDP_INGEST_API_KEY, CDP_DEMO_PASSWORD. Secrets are never printed.
 Cookies are handled by hand (the session cookie is Secure and urllib would not send it over http).
-Usage: python3 tools/demo-seed/verify.py
+Usage: python3 tools/demo-seed/verify.py [--with-admin]
+The admin checks (login, role matrix, admin key) only run with --with-admin, matching make demo-seed WITH_ADMIN=1;
+the journey/enrollment checks need the full demo, so run it against a batch seeded with WITH_ADMIN=1.
 """
 import json
 import os
@@ -19,6 +21,8 @@ INGEST_KEY = os.environ["CDP_INGEST_API_KEY"]
 PASSWORD = os.environ.get("CDP_DEMO_PASSWORD") or sys.exit("verify: set CDP_DEMO_PASSWORD (same value used for make demo-seed)")
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 FAILS = []
+WITH_ADMIN = "--with-admin" in sys.argv[1:]
+ROLES = ("viewer", "editor", "admin") if WITH_ADMIN else ("viewer", "editor")
 
 
 class Session:
@@ -75,7 +79,7 @@ def mask_note(profile):
 def main():
     sessions = {}
     print("1. login per role (auth.md 3) and /auth/me")
-    for role in ("viewer", "editor", "admin"):
+    for role in ROLES:
         s = Session()
         me = s.login("demo-%s@example.com" % role)
         check("login %s" % role, me["role"] == role.upper(), "-> /auth/me role=%s" % me["role"])
@@ -103,6 +107,8 @@ def main():
     ]
     for m, p, b, exp in matrix:
         for role, want in exp.items():
+            if role not in sessions:
+                continue
             st, _ = sessions[role].call(m, p, b)
             check("%-6s %-40s %-6s -> %s" % (m, p.split("?")[0], role, want), st == want, "got %s" % st)
     st, js = sessions["viewer"].call("POST", "/api/v1/users", {"email": "x@example.com"}, csrf=False)
