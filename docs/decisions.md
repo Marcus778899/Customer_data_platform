@@ -17,6 +17,12 @@
 
 ## 已決定
 
+### D-094 develop 的 push 不跑 CI，改由每個 PR 與發版 PR 把關（修改 D-075）
+- 決定：甲方指示（2026-12-04 同意，2026-12-12 追認）。push 到 develop 不再跑 CI（測試與資安掃描都不跑）；每個 PR 照跑 Security，只改文件的 PR 跳過測試；發版 PR 跑完整 `make check` 與 gitleaks、osv-scanner、semgrep；`deps_audit.yml` 每天在 develop 跑 osv-scanner
+- 理由：減少重複的 CI 執行；直接推上 develop 的 commit 只有甲方與流程工具，發版 PR 前會被完整掃描
+- 影響：`.github/workflows/ci.yml`（48c8839）；資安 v0.3.0 L-3（#317）以本決策記錄，殘留風險：直推 develop 的 commit 到發版 PR 才被掃
+- 日期：2026-12-12
+
 ### D-093 picomatch advisory 已被 GitHub 撤回：拿掉忽略條目、#240 結案
 - 決定：A. 開 chore 刪掉 `osv-scanner.toml` 這一條，security 依撤回理由追認，關 #240，D-089／D-092 視同結案
 - 理由：GitHub Advisory DB 2026-11-18 把 GHSA-fc5q-39xc-vjpf 標成 withdrawn（micromatch/picomatch#235），忽略已無作用；advisory 若重新發佈，沒有忽略 CI 才會立刻抓到
