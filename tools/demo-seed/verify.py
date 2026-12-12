@@ -129,7 +129,7 @@ def main():
         for e in enr["items"][:6]:
             by_profile.setdefault(e["profile_id"], []).append(e)
         pid = next((p for p, es in by_profile.items() if len(es) == 2), None)
-        check("newest batch has a customer with 2 enrollments", pid is not None, "run make demo-seed first and wait for the short wait to finish")
+        check("newest batch has a customer with 2 enrollments", pid is not None, "run make demo-seed WITH_ADMIN=1 first and wait for the short wait to finish")
         if pid is not None:
             st, prof = v.call("GET", "/api/v1/profiles/" + pid)
             check("GET /profiles/{id} 200 with masked identifiers", st == 200 and all(i["masked"] for i in prof["identifiers"] if i["type"] in ("EMAIL", "PHONE")),
