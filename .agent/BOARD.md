@@ -171,6 +171,7 @@
 - 2026-12-13 landing-design 已核可合併（PR #322）。第一批：landing-profile-import、auth-password-limit-api（qa A 寫測試中）、backlog-ui-spec（designer）。待開：demo-seed-safety、user-audit-design（D-098 B）、landing-event-import、landing-e2e（先實測 dbt 欄位級 INSERT）、backlog-ui-fix；landing.md 自行決定表第一列格式殘缺，下次 architect 單順手修；#270 待甲方手動關
 - 工具誤判（2026-12-13）：guard_bash.py 擋 docker compose --env-file .env -f .worktrees/<id>/compose.yaml run --rm test，訊息「compose 的 test 服務 碰得到 docker socket（等於能控制整台電腦，唯讀也一樣）」。CLAUDE.md 規定這是後端全部測試指令，Testcontainers 本來就需要 socket；qa、worker、manager 都跑不了，後端 Docker 驗收暫以 PR CI 為準。另 sandbox 內 mvnw 因 jansi Operation not permitted 無法編譯
 - 工具摩擦（2026-12-13）：D-076「lock 後程式不用改補空 commit」但 worker 的 ae wt commit 建不了空 commit，landing-profile-import 改一行註解交件。偶發測試：EnrollmentEndedAcceptanceTest.naturalCompletion_doesNotWriteCancelledRecord 在 PR #330（只改 tools）CI 失敗，重跑
+- 2026-12-13 landing-profile-import（PR #327）、demo-seed-safety（PR #330）已合併；README 示範資料已更新。待甲方補 .env 7 個 CDP_LANDING_* 並在 sandbox 外跑 ae check-env，之後開 user-audit-design（草稿在 .agent/reports/drafts/）、landing-event-import；backlog-ui-spec 第 2 輪視覺評審中
 
 ## 注意事項（踩過的坑）
 
