@@ -363,6 +363,7 @@ PRIMARY KEY (event_id)
 | V11 | `V11__journey_soft_delete.sql` | §12「V11」：`journey.deleted_at`、`deleted_by`（刪除未發佈的旅程；v0.3.0，journey-delete-api） |
 | V12 | `V12__landing.sql` | §12「V12」：收件區 schema `landing`（`profile_upsert`、`event_import`、三個 view）、群組角色 `cdp_landing_sender` 與欄位級授權、`event.backfill` 與 `dispatch_outcome` 加 `BACKFILL`（v0.4.0，landing-design） |
 | V13 | `V13__app_user_audit.sql` | §12「V13」：`app_user_audit`（使用者帳號稽核紀錄，不動既有表；v0.4.0，user-audit-api） |
+| V14 | `V14__landing_event_failures.sql` | §12「V14」：`landing.event_import.failures`（連續處理失敗次數，與等客戶分開計；v0.4.0，landing-retry-api） |
 
 ### 鐵則
 
@@ -445,7 +446,7 @@ DDL 正本為 `api/src/main/resources/db/migration/` 的 V3、V4；實作：FIX-
 
 ---
 
-## 12. v0.2.0 起新增（V5～V13；設計見 `docs/design/DESIGN-03.md`、`DESIGN-05.md`、`landing.md`、`user-audit.md`）
+## 12. v0.2.0 起新增（V5～V14；設計見 `docs/design/DESIGN-03.md`、`DESIGN-05.md`、`landing.md`、`user-audit.md`）
 
 DDL 正本為各支 migration；這裡只記語意。全部時間取注入的 `Clock`。
 
@@ -550,6 +551,16 @@ DDL 正本為各支 migration；這裡只記語意。全部時間取注入的 `C
 | 寫入 | 只 `INSERT`，與 `app_user` 的寫入同一交易；一次 `PATCH` 依 `ROLE_CHANGED`、`STATUS_CHANGED`、`PASSWORD_RESET` 的順序寫入；不更新、不刪除、不清理 |
 | 讀取 | `ORDER BY at DESC, seq DESC` 鍵集分頁 |
 | 相容與 down | expand，只加表、不回填；舊版程式可並存（但不會寫紀錄）。`DROP TABLE app_user_audit;`（寫在 migration 檔頭；會失去全部稽核紀錄，執行前先匯出） |
+
+### V14：事件列的連續處理失敗次數（`docs/contracts/landing.md` §3；設計 `docs/design/landing.md` 做法 #8）
+
+| 項目 | 規則 |
+|---|---|
+| 欄位 | `landing.event_import.failures` INT NOT NULL DEFAULT 0；`ck_event_import_failures`：`failures >= 0`。只加在事件列：客戶列沒有等待，`attempts` 就是失敗次數 |
+| 寫入 | 等客戶：`attempts + 1`、`failures = 0`；處理失敗：`attempts + 1`、`failures + 1` 並回傳 `failures`，與 `CDP_LANDING_MAX_ATTEMPTS` 比；進入終態不改這兩欄 |
+| 既有列 | 不回填、不改 `attempts`：升級時還在 `PENDING` 的列 `failures` = 0，從完整的重試次數起算；等待期限仍依 `submitted_at`，不重新計時 |
+| 權限與 view | 不授權給送件角色（欄位級 `INSERT` 不含新欄位）；不加進結果 view |
+| 相容與 down | expand，舊版程式不讀此欄、可並存（並存期間舊版仍以 `attempts` 判斷）。`ALTER TABLE landing.event_import DROP CONSTRAINT ck_event_import_failures; ALTER TABLE landing.event_import DROP COLUMN failures;`（寫在 migration 檔頭；只失去失敗次數） |
 
 ### relay（`effect_outbox`，不需 migration）
 
