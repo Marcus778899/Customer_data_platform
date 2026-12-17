@@ -71,7 +71,7 @@ describe('事件篩選：型別不明欄位（手動輸入 amount）列出全部
     const g = await open('加入購物車')
     const row = await manualRow(g, 'amount')
     expect(opValues(row)).toEqual([...OPS_ALL].sort())
-    const groups = [...row.querySelectorAll('optgroup')]
+    const groups = [...within(row).getByLabelText('比較').querySelectorAll('optgroup')]
     expect(groups.map((o) => o.label)).toEqual(['數字比大小', '比對內容', '有沒有填'])
     expect([...groups[0].querySelectorAll('option')].map((o) => o.value)).toEqual(['GT', 'GTE', 'LT', 'LTE'])
   })
@@ -245,7 +245,7 @@ describe('條件節點同一套（欄位根 trigger.properties.）', () => {
     const { sel, row } = await condRow()
     await userEvent.selectOptions(sel, 'trigger.properties.cart_id')
     expect(opValues(row)).toEqual([...OPS_ALL].sort())
-    expect([...row.querySelectorAll('optgroup')].map((o) => o.label)).toEqual(['數字比大小', '比對內容', '有沒有填'])
+    expect([...within(row).getByLabelText('比較').querySelectorAll('optgroup')].map((o) => o.label)).toEqual(['數字比大小', '比對內容', '有沒有填'])
   })
 
   it('已知數字欄 trigger.properties.cart_total 不列 CONTAINS／IN／NOT_IN', async () => {

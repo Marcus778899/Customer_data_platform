@@ -72,12 +72,12 @@ describe('時間軸', () => {
     expect(s).not.toMatch(/旅程被停止|客戶中途結束/)
   })
 
-  it('時間「進入時間 → 取消時間 取消」：進入 10/20（二）10:00、取消 10/21（三）11:30，分隔符「→」', async () => {
+  it('時間「進入時間 → 取消時間 取消」：進入 10/20（二）10:00、取消 10/21 11:30（現在是 10/22，顯示『昨天 11:30』），分隔符「→」', async () => {
     freezeNow(NOW_LATE)
     openTrace({}, doneCancelled({ attempted_at: '2026-10-21T03:30:00Z' }))
     await heading()
     const time = ((await sendStep()).querySelector('.stime')!.textContent ?? '').replace(/\s+/g, ' ')
-    expect(time).toMatch(/10\/20（二）10:00 → 10\/21（三）11:30 取消$/)
+    expect(time).toMatch(/10\/20（二）10:00 → 昨天 11:30 取消$/)
   })
 
   it('取不到旅程定義：時間軸仍標「已取消」（只靠 delivery_history）', async () => {
