@@ -343,14 +343,50 @@ abstract class LandingEventBase {
                 node("end_1", "EndNode", Map.of(), Map.of())));
     }
 
-    /** 事件 A → 等事件 B（逾時 1 小時）→ 結束。等到 B 時 WAITING 變 COMPLETED。 */
+    /**
+     * 事件 A → 等事件 B（逾時 1 小時）→ 結束。等到 B 時 WAITING 變 COMPLETED。
+     * POST /journeys 只收 v0.1.0 五種節點，等事件節點只能走草稿流程（EDITOR 存草稿送審、ADMIN 核准）發佈；
+     * 發佈後讀回版本 1，確認真的含 WaitForEventNode。
+     */
     protected String createWaitForEventJourney(String startEvent, String waitEvent) throws Exception {
-        return postJourney(List.of(
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("name", "landing-event-" + uniq());
+        d.put("description", null);
+        d.put("settings", Map.of());
+        d.put("entry_node", "start_1");
+        d.put("nodes", new ArrayList<>(List.of(
                 node("start_1", "StartNode", Map.of(), Map.of("next", "src_1")),
                 node("src_1", "EventSourceNode", Map.of("event_name", startEvent), Map.of("next", "wait_1")),
                 node("wait_1", "WaitForEventNode", Map.of("event_name", waitEvent, "timeout", "PT1H"),
                         Map.of("occurred", "end_1", "timeout", "end_2")),
                 node("end_1", "EndNode", Map.of(), Map.of()),
-                node("end_2", "EndNode", Map.of(), Map.of())));
+                node("end_2", "EndNode", Map.of(), Map.of()))));
+
+        String editor = AuthHttp.loginNewUser(port, "EDITOR");
+        String admin = AuthHttp.loginNewUser(port, "ADMIN");
+        String id = okSession("POST", "/api/v1/journeys/drafts", editor, json(Map.of("name", d.get("name"))), 201)
+                .path("journey_id").asString();
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("revision", 1);
+        body.put("definition", d);
+        body.put("layout", null);
+        int rev = okSession("PUT", "/api/v1/journeys/" + id + "/draft", editor, json(body), 200)
+                .path("revision").asInt();
+        String reviewId = okSession("POST", "/api/v1/journeys/" + id + "/draft/submit", editor,
+                json(Map.of("revision", rev)), 201).path("review_id").asString();
+        okSession("POST", "/api/v1/journeys/" + id + "/reviews/" + reviewId + "/approve", admin, "{}", 200);
+
+        boolean hasWait = false;
+        for (JsonNode n : getOk("/api/v1/journeys/" + id + "/versions/1").path("nodes")) {
+            if ("WaitForEventNode".equals(n.path("type").asString())) hasWait = true;
+        }
+        assertThat(hasWait).as("發佈的旅程應含 WaitForEventNode").isTrue();
+        return id;
+    }
+
+    private JsonNode okSession(String method, String path, String cookie, String body, int status) throws Exception {
+        Resp r = AuthHttp.session(port, method, path, cookie, body);
+        assertThat(r.status()).as("%s %s -> %s", method, path, r.body()).isEqualTo(status);
+        return r.json();
     }
 }
