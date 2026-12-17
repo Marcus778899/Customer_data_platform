@@ -18,7 +18,7 @@ spring:
   task:
     scheduling:
       pool:
-        size: 4
+        size: 5
 server:
   port: 0
   servlet:
@@ -43,6 +43,15 @@ cdp:
     lease: PT30S
   loop:
     max-drain: PT10S
+  landing:
+    poll-interval: PT0.2S
+    batch-size: 100
+    retry-interval: PT1S
+    profile-wait: PT1H
+    max-attempts: 5
+    # D-096：成功列 7 天、失敗列 30 天
+    retention: P7D
+    failed-retention: P30D
   delivery:
     requeue-delay: PT0.2S
     shutdown-timeout: PT5S

@@ -14,6 +14,8 @@ services:
       - ./api:/src/api:ro
       # EnvExampleNoTenantIdAcceptanceTest 從 user.dir 往上找 .env.example
       - ./.env.example:/workspace/.env.example:ro
+      # SenderScriptsAcceptanceTest 從 user.dir 往上找 tools/landing 的送件帳號腳本
+      - ./tools/landing:/workspace/tools/landing:ro
       # Maven 相依與 wrapper 下載的快取；固定名稱，所有 worktree 共用
       - m2:/root/.m2
     environment:
