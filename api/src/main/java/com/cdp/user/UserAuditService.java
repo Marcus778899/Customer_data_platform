@@ -27,6 +27,7 @@ public class UserAuditService {
         this.store = store;
     }
 
+    /** 篩選條件同時給 = 都要符合；查無（含不存在的 ID）回空頁，不是 404。 */
     @Transactional(readOnly = true)
     public Page<UserAuditEntry> list(String userId, String actorId, String cursor, Integer limit) {
         List<FieldError> errors = new ArrayList<>();
