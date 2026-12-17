@@ -249,7 +249,9 @@ class UserAuditRecordingAcceptanceTest extends AuditBase {
         assertThat(text).doesNotContain(u.path("email").asString().toLowerCase());
         assertThat(text).doesNotContain(admin.email().toLowerCase());
         assertThat(text).doesNotContain(NEW_PASSWORD).doesNotContain(PASSWORD);
-        assertThat(text).doesNotContain("password").doesNotContain("hash").doesNotContain("email");
+        // action 值 PASSWORD_RESET 是契約規定的合法內容，先移除再檢查其餘文字
+        String withoutAction = text.replace("password_reset", "");
+        assertThat(withoutAction).doesNotContain("password").doesNotContain("hash").doesNotContain("email");
     }
 
     @Test
