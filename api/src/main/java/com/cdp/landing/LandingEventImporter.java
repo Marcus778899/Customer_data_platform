@@ -104,6 +104,7 @@ public class LandingEventImporter implements EventImportProcessor {
             return LandingOutcome.pending();
         }
         String profileId = owners.first();
+        // backfill 由 EventStore 一併標已派發，EventDispatcher 不會取到、也不會喚醒等待中的旅程進度
         NormalizedEvent event =
                 new NormalizedEvent(
                         eventId,
