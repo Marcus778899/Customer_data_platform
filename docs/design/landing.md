@@ -14,7 +14,7 @@
 | 8 | 非預期例外：該列交易回滾，另一交易 `record*Failure(now + RETRY_INTERVAL)`，達 `MAX_ATTEMPTS` → `PROCESSING_FAILED`＋`log.error`；`PROFILE_NOT_FOUND` 記 `log.warn landing_rejected reason= source_id= batch_id= seq=`（不記識別碼） | 同 `EventDispatcher.onFailure`；告警不外洩個資 |
 | 9 | 清理：每個 tick 結尾 `deleteExpired(now − RETENTION, now − FAILED_RETENTION, 1000)` | 不再多一條迴圈 |
 | 10 | 送件帳號：`tools/landing/sender-create.sql`、`sender-revoke.sql`、`sender-rotate.sql`（psql `-v sender=…`），密碼由 `gen_random_uuid()` 兩個串接產生、`RAISE NOTICE` 顯示一次；建立時 `CONNECTION LIMIT 5`、`ALTER ROLE … SET statement_timeout = '5min'`；撤銷 = `NOLOGIN`＋`pg_terminate_backend` | 維運操作，不給核心 `CREATEROLE` 以外的權限、不開 API；做法屬待決定 2 |
-| 11 | #155：`LoginRateLimiter` 加以 `user_id` 為鍵的改密碼計數（同門檻、同鎖定時間，與登入計數分開），`UserService` 改密碼前檢查、錯誤時計數。#156／#311：`seed.py` 加 `if __name__ == "__main__"`；預設不建也不重新啟用 ADMIN 示範帳號，`make demo-seed WITH_ADMIN=1`（傳 `--with-admin`）才建；`verify.py` 同步 | 照資安 v0.2.0 L-2 修法；沿用既有設定不新增變數 |；照資安 L-3 修法；uat 需要管理員時明確加旗標 |
+| 11 | #155：`LoginRateLimiter` 加以 `user_id` 為鍵的改密碼計數（同門檻、同鎖定時間，與登入計數分開），`UserService` 改密碼前檢查、錯誤時計數。#156／#311：`seed.py` 加 `if __name__ == "__main__"`；預設不建也不重新啟用 ADMIN 示範帳號，`make demo-seed WITH_ADMIN=1`（傳 `--with-admin`）才建；`verify.py` 同步 | 照資安 v0.2.0 L-2 修法；沿用既有設定不新增變數；照資安 L-3 修法；uat 需要管理員時明確加旗標 |
 | 12 | #270：已由 48c8839 修掉（`ci.yml` 第 76–83 行 AE_TOKEN checkout 在第 118 行 `make ci-setup` 前，且 `persist-credentials: false`；資安 v0.3.0 重點二同判），manager 直接關閉，不開單 | 已查證 |
 ## 業務規則與術語：`rules.md` 新增「收件區」9 條、「登入限速」加 1 條；`glossary.md` 加 7 個術語；`README.md` 核心規則加 4 行
 ## 設定（寫進 .env.example，這裡不寫值）
@@ -49,7 +49,7 @@
 ## 自行決定
 | 項目 | 決定 |
 |---|---|
-| 建議值；`LOOP_COUNT` | 取件 `PT2S`、每輪 500 列、再認 `PT1M`、等客戶 `PT1H`、處理錯誤重試 5 次 |；維持 3（只是下限檢查）；只改 `.env.example` 建議值為 5，避免既有 `.env` 與三個 relay 驗收（pool = 4）啟動失敗 |
+| 建議值；`LOOP_COUNT` | 取件 `PT2S`、每輪 500 列、再認 `PT1M`、等客戶 `PT1H`、處理錯誤重試 5 次；`LOOP_COUNT` 維持 3（只是下限檢查）；只改 `.env.example` 建議值為 5，避免既有 `.env` 與三個 relay 驗收（pool = 4）啟動失敗 |
 | 吸收細節 | 等客戶以總等待時間計（放棄後可重送，資料不失，不屬 ④）；客戶列內容沒變仍 `APPLIED`；每列識別碼 1–20 個、`properties` ≤ 32 KB（D-023 只管 HTTP）；撤銷後已送的列照常吸收 |
 | 回填；#155 鎖定 | 回填完全不派發（做法 #7）；改密碼鎖定不登出 session |
 ## 待甲方決定／需要調查
