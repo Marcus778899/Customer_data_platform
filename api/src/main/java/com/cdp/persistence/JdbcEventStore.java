@@ -36,14 +36,32 @@ public class JdbcEventStore implements EventStore {
 
     @Override
     public boolean insertIfAbsent(NormalizedEvent event) {
+        return insertIfAbsent(event, false);
+    }
+
+    @Override
+    public boolean exists(String eventId) {
+        return jdbc.sql("select exists (select 1 from event where event_id = :id)")
+                .param("id", eventId)
+                .query(Boolean.class)
+                .single();
+    }
+
+    @Override
+    public boolean insertIfAbsent(NormalizedEvent event, boolean backfill) {
         int rows =
                 jdbc.sql(
                                 "insert into event (event_id, source_type, source_id, name,"
-                                        + " occurred_at, received_at, identity, properties, context)"
+                                        + " occurred_at, received_at, identity, properties, context,"
+                                        + " backfill, dispatched_at, dispatch_outcome)"
                                         + " values (:eventId, :sourceType, :sourceId, :name,"
                                         + " :occurredAt, :receivedAt, cast(:identity as jsonb),"
-                                        + " cast(:properties as jsonb), cast(:context as jsonb))"
+                                        + " cast(:properties as jsonb), cast(:context as jsonb),"
+                                        + " :backfill, :dispatchedAt, :outcome)"
                                         + " on conflict (event_id) do nothing")
+                        .param("backfill", backfill)
+                        .param("dispatchedAt", backfill ? ts(event.receivedAt()) : null, java.sql.Types.TIMESTAMP_WITH_TIMEZONE)
+                        .param("outcome", backfill ? "BACKFILL" : null, java.sql.Types.VARCHAR)
                         .param("eventId", event.eventId())
                         .param("sourceType", event.sourceType().name())
                         .param("sourceId", event.sourceId())
