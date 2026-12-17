@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>設計稿：v0.4.0 UI 小問題（backlog-ui-spec）</title>
+<link rel="icon" href="../../../web/public/favicon.svg" type="image/svg+xml">
+<!-- 樣式＝上線中的 app.css ＋ 本單新增的 delta.css；token 唯一來源 tokens.css -->
+<link rel="stylesheet" href="../../../web/src/styles/tokens.css">
+<link rel="stylesheet" href="../../../web/src/styles/app.css">
+<link rel="stylesheet" href="delta.css">
+<style>
+  /* 只給設計稿文件本身（目錄、區塊標籤、對照框），不是產品樣式 */
+  .dz-doc { max-width: 1440px; margin: 0 auto; padding: var(--space-6) var(--space-5) var(--space-4); }
+  .dz-doc h1 { font-size: 2rem; line-height: 1.25; letter-spacing: -0.01em; margin: 0 0 var(--space-2); }
+  .dz-doc .lead { max-width: 64ch; color: var(--color-text-muted); margin: 0 0 var(--space-4); }
+  .dz-toc { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-2); }
+  .dz-toc a { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); text-decoration: none; color: var(--color-text); }
+  .dz-toc a:hover { border-color: var(--color-primary); }
+  .dz-toc b { font-family: var(--font-mono); color: var(--color-primary); }
+  .dz-toc small { display: block; color: var(--color-text-muted); font-size: var(--text-xs); }
+  .dz-sec { border-top: 2px solid var(--color-text); margin-top: var(--space-6); }
+  .dz-bar { max-width: 1440px; margin: 0 auto; padding: var(--space-4) var(--space-5) var(--space-3); display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); }
+  .dz-bar h2 { margin: 0; font-size: var(--text-xl); line-height: 1.3; }
+  .dz-bar code { font-size: var(--text-xs); color: var(--color-text-muted); }
+  .dz-bar p { flex-basis: 100%; margin: 0; max-width: 72ch; color: var(--color-text-muted); }
+  .dz-state { border-top: 1px dashed var(--color-border-strong); }
+  .dz-state > .dz-tag { max-width: 1440px; margin: 0 auto; padding: var(--space-2) var(--space-5); font: 600 var(--text-xs)/1.4 var(--font-mono); color: var(--color-text-muted); }
+  .dz-pad { max-width: 1440px; margin: 0 auto; padding: 0 var(--space-5) var(--space-5); }
+  .dz-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--space-4); align-items: start; }
+  .dz-cap { font-size: var(--text-sm); font-weight: 600; margin: 0 0 var(--space-2); display: flex; align-items: center; gap: var(--space-2); }
+  .dz-cap .badge { font-size: var(--text-xs); }
+  .dz-was { font-size: var(--text-sm); color: var(--color-text-muted); border-left: 3px solid var(--color-danger-fg); padding-left: var(--space-3); margin: 0 0 var(--space-3); }
+  .dz-was s { color: var(--color-danger-fg); }
+  .dz-frame { position: relative; min-height: 600px; border: 1px solid var(--color-border); border-radius: var(--radius-md); overflow: hidden; background: var(--color-bg); }
+  .dz-frame .dlg-overlay { position: absolute; }
+  .dz-frame .ghost-page { padding: var(--space-4); color: var(--color-text-muted); }
+  .dz-frame .ghost-page .skel { width: 60%; } .dz-frame .ghost-page .skel + .skel { width: 85%; }
+  .dz-shell .shell { min-height: 0; }
+  .dz-shell .side { height: auto; min-height: 640px; position: static; }
+  .dz-shell .top { position: static; }
+  table.dz-vocab td:first-child, table.dz-vocab th:first-child { white-space: nowrap; }
+  .dz-listbox { width: 100%; max-width: 360px; font-size: var(--text-md); }
+  .dz-note { font-size: var(--text-sm); color: var(--color-text-muted); margin: var(--space-2) 0 0; }
+  .dz-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-4); padding: var(--space-4); }
+  .dz-gallery .node { height: 144px; width: 100%; }
+  .dz-n { position: absolute; width: 200px; height: 144px; }
+  .dz-n .node { width: 200px; }
+  .dz-steps .step:last-child { padding-bottom: 0; }
+  @media (max-width: 640px) { .dz-doc, .dz-bar, .dz-pad, .dz-state > .dz-tag { padding-left: var(--space-4); padding-right: var(--space-4); } .dz-doc h1 { font-size: var(--text-xl); } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+  <!-- 圖示：沿用前端 trace/Icons.tsx 的 Lucide 線條路徑；新增 mail-x、ban、circle-stop、circle-alert、check、circle-dot（Lucide 0.460 原始路徑，ISC） -->
+  <symbol id="i-in" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
+  <symbol id="i-wait" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></symbol>
+  <symbol id="i-end" viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h13l-3 4 3 4H5"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></symbol>
+  <symbol id="i-mailx" viewBox="0 0 24 24"><path d="M22 13V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v12c0 1.1.9 2 2 2h9"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/><path d="m17 17 4 4"/><path d="m21 17-4 4"/></symbol>
+  <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><rect x="9" y="9" width="6" height="6" rx="1"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="1"/></symbol>
+</defs></svg>
+
+<header class="dz-doc">
+  <h1>v0.4.0 UI 小問題</h1>
+  <p class="lead">甲方 v0.3.0 驗收看過的四項（C1、C6、D2 與條件用語）。畫面用的是上線中的樣式，只多了本單新增的 <code>delta.css</code>；看起來跟現在不同的地方，就是要改的地方。規格：<code>docs/ui/backlog-ui.md</code>。</p>
+  <ul class="dz-toc" aria-label="目錄">
+    <li><a href="#list"><b>1</b><span>旅程列表顯示審核狀態<small>#312 F-62（含 F-63 表頭）</small></span></a></li>
+    <li><a href="#submit"><b>2</b><span>送審對話框文案<small>#263 F-22</small></span></a></li>
+    <li><a href="#terms"><b>3</b><span>條件欄位與比較用語一致<small>#263 F-32</small></span></a></li>
+    <li><a href="#trace"><b>4</b><span>被取消的發送步驟<small>#264 F-36、F-58</small></span></a></li>
+  </ul>
+</header>
+
+<!-- ======================= 1 旅程列表 ======================= -->
+<section class="dz-sec" id="list" aria-labelledby="h-list">
+  <div class="dz-bar">
+    <h2 id="h-list">1 旅程列表：每個檢視都看得到審核狀態</h2><code>list-all · list-draft · list-narrow</code>
+    <p>「審核」欄從只在「待審核／已退回」出現，改成每個檢視都有。沒有草稿的旅程顯示「—」；手機卡片直接省略那一行。</p>
+  </div>
+
+  <div class="dz-state" id="list-all">
+    <div class="dz-tag">list-all ・「全部」檢視，有資料（含最長名稱、四種審核情況）</div>
+    <div class="dz-shell">
+      <div class="shell">
+        <aside class="side">
+          <div class="brand">客戶旅程平台</div>
+          <nav class="nav" aria-label="主要導覽"><ul>
+            <li><a href="#list" aria-current="page"><span class="nl-text">旅程</span></a></li>
+            <li><a href="#list"><span class="nl-text">客戶</span></a></li>
+            <li><a href="#list"><span class="nl-text">受眾</span><span class="tag">規劃中</span></a></li>
+          </ul></nav>
+          <div class="who-side"><span>已登入：<strong>陳柏翰</strong></span><span class="role">角色：管理員</span><a href="#list">修改密碼</a><button class="btn ghost sm" type="button">登出</button></div>
+        </aside>
+        <div class="stage">
+          <header class="top"><strong>客戶旅程平台</strong><details class="menu"><summary>選單</summary></details></header>
+          <main class="page">
+            <nav class="crumbs" aria-label="麵包屑"><ol><li><a href="#list">旅程</a></li><li aria-current="page">旅程清單</li></ol></nav>
+            <div class="pagehead"><div><h1>旅程</h1></div><div class="head-act row"><a class="btn" href="#list">新增旅程</a><a href="#list">最近的旅程進度</a></div></div>
+            <div class="toolbar">
+              <div class="field" style="flex:1 1 280px"><label for="jq">搜尋旅程名稱</label><input id="jq" type="search" placeholder="例：棄單"></div>
+              <fieldset class="chips"><legend>狀態</legend>
+                <button class="chip" type="button" aria-pressed="true">全部</button><button class="chip" type="button" aria-pressed="false">草稿</button><button class="chip" type="button" aria-pressed="false">進行中</button><button class="chip" type="button" aria-pressed="false">待審核</button><button class="chip" type="button" aria-pressed="false">已退回</button><button class="chip" type="button" aria-pressed="false">已停止</button>
+              </fieldset>
+            </div>
+            <div class="card scroll">
+              <table class="stack jlist">
+                <caption>已顯示 7 筆，依最後更新新到舊</caption>
+                <thead><tr><th scope="col">名稱</th><th scope="col">狀態</th><th scope="col">版本</th><th scope="col">審核</th><th scope="col">最後更新</th><th scope="col">最近發佈</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td data-label="名稱"><a class="tap" href="#list">購物車放棄提醒：30 分鐘內未結帳且金額超過 500 元的會員，加碼送免運券</a></td>
+                    <td data-label="狀態"><span class="badge b-neutral">草稿</span></td>
+                    <td data-label="版本" class="nw">—</td>
+                    <td data-label="審核" class="rv-td"><span class="rv-cell"><span class="badge b-info">審核中</span><span class="rv-ver">草稿 v1</span></span></td>
+                    <td data-label="最後更新" class="nw">2026-12-13 14:20</td>
+                    <td data-label="最近發佈" class="nw">—</td>
+                  </tr>
+                  <tr>
+                    <td data-label="名稱"><a class="tap" href="#list">新會員歡迎旅程</a></td>
+                    <td data-label="狀態"><span class="badge b-success">進行中</span></td>
+                    <td data-label="版本" class="nw">v3</td>
+                    <td data-label="審核" class="rv-td"><span class="rv-cell"><span class="badge b-warning">已退回</span><span class="rv-ver">草稿 v4</span></span></td>
+                    <td data-label="最後更新" class="nw">2026-12-13 11:02</td>
+                    <td data-label="最近發佈" class="nw">2026-11-28 16:45</td>
+                  </tr>
+                  <tr>
+                    <td data-label="名稱"><a class="tap" href="#list">生日當月優惠</a></td>
+                    <td data-label="狀態"><span class="badge b-success">進行中</span></td>
+                    <td data-label="版本" class="nw">v5</td>
+                    <td data-label="審核" class="rv-td"><span class="rv-cell"><span class="rv-quiet">未送審</span><span class="rv-ver">草稿 v6</span></span></td>
+                    <td data-label="最後更新" class="nw">2026-12-12 18:30</td>
+                    <td data-label="最近發佈" class="nw">2026-12-01 10:00</td>
+                  </tr>
+                  <tr>
+                    <td data-label="名稱"><a class="tap" href="#list">VIP 回購提醒</a></td>
+                    <td data-label="狀態"><span class="badge b-success">進行中</span></td>
+                    <td data-label="版本" class="nw">v2</td>
+                    <td data-label="審核" class="rv-td"><span class="rv-cell"><span class="badge b-info">審核中</span><span class="rv-ver">草稿 v3</span></span></td>
+                    <td data-label="最後更新" class="nw">2026-12-12 09:15</td>
+                    <td data-label="最近發佈" class="nw">2026-10-30 14:12</td>
+                  </tr>
+                  <tr>
+                    <td data-label="名稱"><a class="tap" href="#list">退貨後滿意度調查</a></td>
+                    <td data-label="狀態"><span class="badge b-neutral">草稿</span></td>
+                    <td data-label="版本" class="nw">—</td>
+                    <td data-label="審核" class="rv-td"><span class="rv-cell"><span class="rv-quiet">未送審</span><span class="rv-ver">草稿 v1</span></span></td>
+                    <td data-label="最後更新" class="nw">2026-12-10 17:48</td>
+                    <td data-label="最近發佈" class="nw">—</td>
+                  </tr>
+                  <tr>
+                    <td data-label="名稱"><a class="tap" href="#list">沉睡客戶喚回（90 天未購買）</a></td>
+                    <td data-label="狀態"><span class="badge b-success">進行中</span></td>
+                    <td data-label="版本" class="nw">v7</td>
+                    <td data-label="審核" class="rv-none"><span aria-hidden="true">—</span><span class="sr">沒有草稿</span></td>
+                    <td data-label="最後更新" class="nw">2026-12-08 08:00</td>
+                    <td data-label="最近發佈" class="nw">2026-12-08 08:00</td>
+                  </tr>
+                  <tr>
+                    <td data-label="名稱"><a class="tap" href="#list">雙十一預熱名單</a></td>
+                    <td data-label="狀態"><span class="badge b-danger">已停止</span></td>
+                    <td data-label="版本" class="nw">v1</td>
+                    <td data-label="審核" class="rv-none"><span aria-hidden="true">—</span><span class="sr">沒有草稿</span></td>
+                    <td data-label="最後更新" class="nw">2026-11-12 23:59</td>
+                    <td data-label="最近發佈" class="nw">2026-11-01 09:00</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </main>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="dz-state" id="list-draft">
+    <div class="dz-tag">list-draft ・「草稿」檢視：同一欄、同一套字；「待審核／已退回」檢視維持原樣（多一欄送審者或退回者）</div>
+    <div class="dz-pad">
+      <div class="card scroll">
+        <table class="stack jlist">
+          <caption>已顯示 2 筆，依最後更新新到舊</caption>
+          <thead><tr><th scope="col">名稱</th><th scope="col">狀態</th><th scope="col">版本</th><th scope="col">審核</th><th scope="col">最後更新</th><th scope="col">最近發佈</th></tr></thead>
+          <tbody>
+            <tr>
+              <td data-label="名稱"><a class="tap" href="#list-draft">購物車放棄提醒：30 分鐘內未結帳且金額超過 500 元的會員，加碼送免運券</a></td>
+              <td data-label="狀態"><span class="badge b-neutral">草稿</span></td>
+              <td data-label="版本" class="nw">—</td>
+              <td data-label="審核" class="rv-td"><span class="rv-cell"><span class="badge b-info">審核中</span><span class="rv-ver">草稿 v1</span></span></td>
+              <td data-label="最後更新" class="nw">2026-12-13 14:20</td>
+              <td data-label="最近發佈" class="nw">—</td>
+            </tr>
+            <tr>
+              <td data-label="名稱"><a class="tap" href="#list-draft">退貨後滿意度調查</a></td>
+              <td data-label="狀態"><span class="badge b-neutral">草稿</span></td>
+              <td data-label="版本" class="nw">—</td>
+              <td data-label="審核" class="rv-td"><span class="rv-cell"><span class="rv-quiet">未送審</span><span class="rv-ver">草稿 v1</span></span></td>
+              <td data-label="最後更新" class="nw">2026-12-10 17:48</td>
+              <td data-label="最近發佈" class="nw">—</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="dz-note">載入中（骨架）、錯誤、空、篩選無結果四種狀態不變，見 <code>docs/ui/journey-platform/index.html</code>。窄於 640px 時表格轉卡片：把視窗縮到 375 看本頁第 1 區，「沉睡客戶喚回」「雙十一預熱名單」兩張卡沒有「審核」那一行。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 2 送審對話框 ======================= -->
+<section class="dz-sec" id="submit" aria-labelledby="h-submit">
+  <div class="dz-bar">
+    <h2 id="h-submit">2 送審對話框：每一點都是完整的句子</h2><code>submit-published · submit-first · submit-busy</code>
+    <p>原本把「鎖定」和「線上版本」擠在同一點，沒上線過的旅程讀起來像句子被切掉。拆成三點：送什麼、送審後會怎樣、核准前線上是什麼。</p>
+  </div>
+  <div class="dz-pad">
+    <p class="dz-was">原文：送審後草稿鎖定；管理員核准前，<s>還沒有上線的版本</s></p>
+    <div class="dz-grid">
+      <div id="submit-published">
+        <p class="dz-cap"><span class="badge b-success">已上線過</span>線上是 v3，送審草稿 v4</p>
+        <div class="dz-frame">
+          <div class="ghost-page" aria-hidden="true"><span class="skel"></span><span class="skel"></span></div>
+          <div class="dlg-overlay">
+            <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="t1">
+              <h2 id="t1" class="dlg-title">把「新會員歡迎旅程」送審？</h2>
+              <ul class="dlg-list">
+                <li>會以草稿 v4 的目前內容送審。</li>
+                <li>送審後草稿會鎖定；要再修改，請先撤回送審。</li>
+                <li>管理員核准前，線上仍是 v3，新客戶照 v3 走。</li>
+              </ul>
+              <div class="field dlg-field"><label for="n1">給審核者的說明（選填）</label><textarea id="n1" rows="3" maxlength="200">把歡迎信改成兩封，第二封延後 3 天發。</textarea><span class="hint">18 / 200</span></div>
+              <div class="dlg-actions"><button class="btn secondary" type="button">取消</button><button class="btn" type="button">送審</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="submit-first">
+        <p class="dz-cap"><span class="badge b-neutral">還沒上線過</span>第一次送審，草稿 v1</p>
+        <div class="dz-frame">
+          <div class="ghost-page" aria-hidden="true"><span class="skel"></span><span class="skel"></span></div>
+          <div class="dlg-overlay">
+            <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="t2">
+              <h2 id="t2" class="dlg-title">把「購物車放棄提醒：30 分鐘內未結帳且金額超過 500 元的會員，加碼送免運券」送審？</h2>
+              <ul class="dlg-list">
+                <li>會以草稿 v1 的目前內容送審。</li>
+                <li>送審後草稿會鎖定；要再修改，請先撤回送審。</li>
+                <li>這個旅程還沒上線過，管理員核准後才會開始讓客戶進入。</li>
+              </ul>
+              <div class="field dlg-field"><label for="n2">給審核者的說明（選填）</label><textarea id="n2" rows="3" maxlength="200"></textarea><span class="hint">0 / 200</span></div>
+              <div class="dlg-actions"><button class="btn secondary" type="button">取消</button><button class="btn" type="button">送審</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="submit-busy">
+        <p class="dz-cap"><span class="badge b-info">送出中</span>按鈕停用、文字不跳動</p>
+        <div class="dz-frame">
+          <div class="ghost-page" aria-hidden="true"><span class="skel"></span><span class="skel"></span></div>
+          <div class="dlg-overlay">
+            <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="t3" aria-busy="true">
+              <h2 id="t3" class="dlg-title">把「新會員歡迎旅程」送審？</h2>
+              <ul class="dlg-list">
+                <li>會以草稿 v4 的目前內容送審。</li>
+                <li>送審後草稿會鎖定；要再修改，請先撤回送審。</li>
+                <li>管理員核准前，線上仍是 v3，新客戶照 v3 走。</li>
+              </ul>
+              <div class="field dlg-field"><label for="n3">給審核者的說明（選填）</label><textarea id="n3" rows="3" maxlength="200" readonly>把歡迎信改成兩封，第二封延後 3 天發。</textarea><span class="hint">18 / 200</span></div>
+              <div class="dlg-actions"><button class="btn secondary" type="button">取消</button><button class="btn" type="button" aria-disabled="true">處理中…</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 3 條件用語 ======================= -->
+<section class="dz-sec" id="terms" aria-labelledby="h-terms">
+  <div class="dz-bar">
+    <h2 id="h-terms">3 條件節點與事件篩選：同一套欄位寫法、同一套比較用語</h2><code>terms-field · terms-vocab</code>
+    <p>比較用語已在 condition-compare-ux 統一，本區把它寫成定稿；剩下的不一致在「欄位」下拉：同一份清單混著白話名與代碼，看起來像重複。改成分組，有白話名的一律附代碼。</p>
+  </div>
+  <div class="dz-pad">
+    <p class="dz-was">原本的條件節點欄位下拉：<s>member_tier、name、會員等級、事件屬性 cart_id、事件屬性 email、手動輸入…</s></p>
+    <div class="dz-grid" id="terms-field">
+      <div class="card">
+        <p class="dz-cap">條件節點「欄位」（選單展開時的內容）</p>
+        <label class="sr" for="f1">欄位</label>
+        <select id="f1" class="dz-listbox" size="11">
+          <option value="">（選擇欄位）</option>
+          <optgroup label="客戶資料">
+            <option selected>會員等級（tier）</option>
+            <option>居住城市（city）</option>
+            <option>member_tier</option>
+            <option>name</option>
+          </optgroup>
+          <optgroup label="這個事件的屬性">
+            <option>購物車金額（cart_total）</option>
+            <option>cart_id</option>
+            <option>email</option>
+          </optgroup>
+          <option>手動輸入欄位代碼…</option>
+        </select>
+        <p class="dz-note">「會員等級（tier）」跟「member_tier」並列時，看得出是兩個不同欄位，不是重複。</p>
+      </div>
+      <div class="card">
+        <p class="dz-cap">事件篩選「欄位」（只有事件屬性）</p>
+        <label class="sr" for="f2">欄位</label>
+        <select id="f2" class="dz-listbox" size="6">
+          <option value="">（選擇欄位）</option>
+          <optgroup label="這個事件的屬性">
+            <option selected>購物車金額（cart_total）</option>
+            <option>cart_id</option>
+            <option>email</option>
+          </optgroup>
+          <option>手動輸入欄位代碼…</option>
+        </select>
+        <p class="dz-note">原本寫「事件屬性 cart_id」，改由分組標題說明來源，選項只寫欄位本身。</p>
+      </div>
+    </div>
+
+    <div class="card scroll" id="terms-vocab" style="margin-top:var(--space-4)">
+      <table class="plain dz-vocab">
+        <caption><strong>比較用語定稿</strong>（兩個編輯器、句子預覽、試算、審核頁比較都用這一套）</caption>
+        <thead><tr><th scope="col">代碼</th><th scope="col">選單文字</th><th scope="col">句子裡</th><th scope="col">不要再出現</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">GT／GTE／LT／LTE</td><td>大於（&gt;）、至少（≥）、小於（&lt;）、至多（≤）</td><td>大於 500</td><td>—</td></tr>
+          <tr><td class="mono">EQ／NEQ／CONTAINS</td><td>等於、不等於、包含</td><td>等於 gold</td><td>—</td></tr>
+          <tr><td class="mono">IN</td><td>是其中之一</td><td>是其中之一：line、email</td><td>屬於其中之一</td></tr>
+          <tr><td class="mono">NOT_IN</td><td>不是其中任何一個</td><td>不是其中任何一個：sms</td><td>不屬於…</td></tr>
+          <tr><td class="mono">IS_NOT_NULL</td><td>有填</td><td>有填</td><td>有值</td></tr>
+          <tr><td class="mono">IS_NULL</td><td>沒填</td><td>沒填</td><td>沒有值</td></tr>
+          <tr><td>手動輸入</td><td>手動輸入欄位代碼…</td><td>—</td><td>手動輸入…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 4 軌跡頁 ======================= -->
+<section class="dz-sec" id="trace" aria-labelledby="h-trace">
+  <div class="dz-bar">
+    <h2 id="h-trace">4 被取消的發送步驟：不再是綠色「已完成」</h2><code>trace-stopped · trace-variants · trace-states</code>
+    <p>訊息被取消時，那一步改成灰色「已取消」、圖示換成信封打叉；流程圖的節點跟時間軸用同一個字；進階資訊在原因文字下面補「發送結果」「取消原因」「取消時間」。</p>
+  </div>
+
+  <div class="dz-state" id="trace-stopped">
+    <div class="dz-tag">trace-stopped ・ 旅程被停止：發送步驟已經過、訊息還在排隊就被取消；客戶停在「等 1 天」（1440 桌面）</div>
+    <div class="dz-shell">
+      <div class="shell">
+        <aside class="side">
+          <div class="brand">客戶旅程平台</div>
+          <nav class="nav" aria-label="主要導覽（軌跡）"><ul>
+            <li><a href="#trace"><span class="nl-text">旅程</span></a></li>
+            <li><a href="#trace" aria-current="page"><span class="nl-text">客戶</span></a></li>
+            <li><a href="#trace"><span class="nl-text">受眾</span><span class="tag">規劃中</span></a></li>
+          </ul></nav>
+          <div class="who-side"><span>已登入：<strong>周品妤</strong></span><span class="role">角色：檢視者</span><a href="#trace">修改密碼</a><button class="btn ghost sm" type="button">登出</button></div>
+        </aside>
+        <div class="stage">
+          <header class="top"><strong>客戶旅程平台</strong><details class="menu"><summary>選單</summary></details></header>
+          <main class="page">
+            <div class="trace-page">
+              <nav class="crumbs" aria-label="麵包屑"><ol><li><a href="#trace">客戶</a></li><li><a href="#trace">林雅婷</a></li><li aria-current="page">旅程進度</li></ol></nav>
+              <header class="pagehead">
+                <div><h1>「購物車放棄提醒」旅程的進度</h1><p class="muted">客戶：林雅婷 · 今天 09:12 加入</p></div>
+                <div class="head-act"><span class="badge b-neutral"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-stop"/></svg>已中止</span><button class="btn secondary sm" type="button"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-refresh"/></svg>重新整理</button><span class="muted">今天 10:30 更新</span></div>
+              </header>
+
+              <section class="psum t-neutral" role="status" aria-label="目前進度摘要">
+                <div class="srow"><span class="sicon"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-pin"/></svg></span><div><h3 class="q">這位客戶現在在哪？</h3><p class="a"><strong>進度已中止。</strong>旅程在今天 10:05 被停止，停在「等 1 天」。</p></div></div>
+                <div class="srow"><span class="sicon"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-next"/></svg></span><div><h3 class="q">接下來會發生什麼？</h3><p class="a"><strong>不會再有任何步驟。</strong></p></div></div>
+                <div class="srow"><span class="sicon"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-mail"/></svg></span><div><h3 class="q">訊息有送出嗎？</h3><p class="a"><strong>沒有送出。</strong>因為旅程被停止，1 則訊息已取消、沒有送出。</p></div></div>
+              </section>
+
+              <h2 class="sec">走過的步驟</h2>
+              <ol class="steps2" aria-label="這位客戶在旅程中的步驟，由舊到新">
+                <li class="step done"><span class="dot"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-in"/></svg></span><div class="sbody"><div class="stitle"><strong>加入購物車，進入旅程</strong><span class="slab">已完成</span></div><p class="sdesc">客戶完成了「加入購物車」，因此進入這個旅程。</p><p class="stime muted">今天 09:12</p></div></li>
+                <li class="step done"><span class="dot"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-wait"/></svg></span><div class="sbody"><div class="stitle"><strong>等 30 分鐘</strong><span class="slab">已完成</span></div><p class="sdesc">等了 30 分鐘，時間到了就自動繼續。</p><p class="stime muted">今天 09:12</p></div></li>
+                <li class="step cancel"><span class="dot"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-mailx"/></svg></span><div class="sbody"><div class="stitle"><strong>發送訊息：購物車還有商品提醒</strong><span class="slab"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-ban"/></svg>已取消</span></div><p class="sdesc">旅程被停止，訊息已取消、沒有送出。</p><p class="stime muted">今天 09:42 → 今天 10:05 取消</p></div></li>
+                <li class="step stopped"><span class="dot"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-wait"/></svg></span><div class="sbody"><div class="stitle"><strong>等 1 天</strong><span class="slab"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-stop"/></svg>已中止</span></div><p class="sdesc">在等待中被中止。</p><p class="stime muted">今天 09:42 → 今天 10:05</p></div></li>
+              </ol>
+
+              <details class="card flow-wrap" open>
+                <summary>查看流程圖（圖形軌跡）</summary>
+                <ul class="legend" aria-label="圖例">
+                                                                                          <li><span class="sw v"></span>已經過</li>
+                  <li><span class="sw x"></span>已取消</li>
+                  <li><span class="sw s"></span>已中止</li>
+                  <li><span class="sw u"></span>未經過（虛線）</li>
+                  <li>藍粗線：實際走的路徑</li>
+                </ul>
+                <div class="graphbox">
+                  <div class="graph" role="group" aria-label="客戶的旅程軌跡圖（已中止）（可橫向捲動；文字版見下方清單）">
+                    <div class="inner" style="width:1408px;height:224px">
+                      <svg width="1408" height="224" aria-hidden="true">
+                        <defs>
+                          <marker id="mk" class="mk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 10 5 0 10z"/></marker>
+                          <marker id="mkt" class="mk taken" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 10 5 0 10z"/></marker>
+                        </defs>
+                        <path class="react-flow__edge-path e taken" d="M224 112H254" marker-end="url(#mkt)"/>
+                        <path class="react-flow__edge-path e taken" d="M456 112H486" marker-end="url(#mkt)"/>
+                        <path class="react-flow__edge-path e taken" d="M688 112H718" marker-end="url(#mkt)"/>
+                        <path class="react-flow__edge-path e skipped" d="M920 112H950" marker-end="url(#mk)"/>
+                        <path class="react-flow__edge-path e skipped" d="M1152 112H1182" marker-end="url(#mk)"/>
+                      </svg>
+                      <div class="dz-n" style="left:24px;top:40px"><button type="button" class="node cat-source visited" aria-pressed="false" aria-label="加入購物車，進入節點，事件來源，已經過"><span class="n-head"><span class="n-cat">進入</span><span class="n-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-check"/></svg>已經過</span></span><span class="n-name">加入購物車</span><span class="n-type">事件來源</span></button></div>
+                      <div class="dz-n" style="left:256px;top:40px"><button type="button" class="node cat-wait visited" aria-pressed="false" aria-label="等 30 分鐘，等待節點，已經過"><span class="n-head"><span class="n-cat">等待</span><span class="n-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-check"/></svg>已經過</span></span><span class="n-name">等 30 分鐘</span><span class="n-type">等一段時間</span></button></div>
+                      <div class="dz-n" style="left:488px;top:40px"><button type="button" class="node cat-send cancelled" aria-pressed="false" aria-label="購物車還有商品提醒，發送節點，已取消（旅程被停止）"><span class="n-head"><span class="n-cat">發送</span><span class="n-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-ban"/></svg>已取消</span></span><span class="n-name">購物車還有商品提醒</span><span class="n-type">旅程被停止</span></button></div>
+                      <div class="dz-n" style="left:720px;top:40px"><button type="button" class="node cat-wait stopped" aria-pressed="false" aria-label="等 1 天，等待節點，已中止"><span class="n-head"><span class="n-cat">等待</span><span class="n-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-stop"/></svg>已中止</span></span><span class="n-name">等 1 天</span><span class="n-type">等一段時間</span></button></div>
+                      <div class="dz-n" style="left:952px;top:40px"><button type="button" class="node cat-send unvisited" aria-pressed="false" aria-label="加碼免運券，發送節點，未經過"><span class="n-head"><span class="n-cat">發送</span><span class="sr">未經過</span></span><span class="n-name">加碼免運券</span><span class="n-type">發送訊息</span></button></div>
+                      <div class="dz-n" style="left:1184px;top:40px"><button type="button" class="node cat-end unvisited" aria-pressed="false" aria-label="結束，結束節點，未經過"><span class="n-head"><span class="n-cat">結束</span><span class="sr">未經過</span></span><span class="n-name">結束</span><span class="n-type">旅程結束</span></button></div>
+                    </div>
+                  </div>
+                  <div class="cvfade" aria-hidden="true"></div>
+                </div>
+                <div class="zrow"><p class="zhint-ro muted">右邊還有 2 個節點，左右滑動或按「看全圖」</p></div>
+                <details><summary>節點清單（文字版，供讀屏與鍵盤瀏覽）</summary><ol><li>加入購物車 → 等 30 分鐘 → 購物車還有商品提醒 → 等 1 天 → 加碼免運券 → 結束</li></ol><p class="muted">已完成 2 個、已取消 1 個、已中止 1 個、接下來 2 個</p></details>
+              </details>
+
+              <h2 class="sec">訊息發送紀錄</h2>
+              <div class="card scroll">
+                <table class="stack">
+                  <caption class="sr">這位客戶的訊息發送紀錄（新到舊，已載入 1 筆）</caption>
+                  <thead><tr><th scope="col">時間</th><th scope="col">哪一步</th><th scope="col">管道</th><th scope="col">結果</th></tr></thead>
+                  <tbody><tr><td data-label="時間" class="nw">今天 10:05</td><td data-label="哪一步">發送訊息：購物車還有商品提醒</td><td data-label="管道">測試管道（不會真的送出）</td><td data-label="結果" class="res-td"><span class="res-cell"><span class="badge b-neutral">已取消</span><span class="muted res-why">旅程被停止</span></span></td></tr></tbody>
+                </table>
+              </div>
+
+              <details class="card adv" open>
+                <summary>進階資訊（給技術人員排查問題用）</summary>
+                <p class="muted">一般使用不需要看這一區。時間以你的瀏覽器時區（UTC+08:00）顯示，括號內為 UTC 原值。</p>
+                <h4>每一步的技術細節</h4>
+                <div class="tech-step">
+                  <p><strong>3. <span class="mono">SendMessageNode · send_reminder</span></strong></p>
+                  <dl class="kv">
+                    <dt>進入時間</dt><dd>2026-12-13 09:42:00（UTC 2026-12-13T01:42:00Z）</dd>
+                    <dt>離開時間</dt><dd>2026-12-13 09:42:00（UTC 2026-12-13T01:42:00Z）</dd>
+                    <dt>出口</dt><dd><span class="mono">sent</span></dd>
+                    <dt>系統原因文字</dt><dd>已將模板 tpl_cart_reminder 經通道 ch_demo_mock 的發送排入管線。</dd>
+                    <dt>發送結果</dt><dd class="cancel-row">已取消（<span class="mono">CANCELLED</span>）</dd>
+                    <dt>取消原因</dt><dd class="cancel-row">旅程被停止（<span class="mono">JOURNEY_STOPPED</span>）</dd>
+                    <dt>取消時間</dt><dd>2026-12-13 10:05:12（UTC 2026-12-13T02:05:12Z）</dd>
+                  </dl>
+                </div>
+                <div class="tech-step">
+                  <p><strong>4. <span class="mono">WaitDelayNode · wait_1d</span></strong></p>
+                  <dl class="kv">
+                    <dt>進入時間</dt><dd>2026-12-13 09:42:00（UTC 2026-12-13T01:42:00Z）</dd>
+                    <dt>離開時間</dt><dd>尚未離開</dd>
+                    <dt>出口</dt><dd><span class="mono">—</span></dd>
+                    <dt>系統原因文字</dt><dd>等待 P1D，預計 2026-12-14 09:42:00 繼續。</dd>
+                  </dl>
+                </div>
+              </details>
+            </div>
+          </main>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="dz-state" id="trace-variants">
+    <div class="dz-tag">trace-variants ・ 其他取消情況：時間軸那一步＋進階資訊「取消原因」</div>
+    <div class="dz-pad trace-page">
+      <div class="dz-grid">
+        <div class="card">
+          <p class="dz-cap">客戶中途結束（<span class="mono">ENROLLMENT_ENDED</span>）</p>
+          <ol class="steps2 dz-steps"><li class="step cancel"><span class="dot"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-mailx"/></svg></span><div class="sbody"><div class="stitle"><strong>發送訊息：結帳後滿意度問卷</strong><span class="slab"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-ban"/></svg>已取消</span></div><p class="sdesc">客戶中途結束，訊息已取消、沒有送出。</p><p class="stime muted">昨天 21:03 → 昨天 21:04 取消</p></div></li></ol>
+          <p class="dz-note">進階資訊：取消原因「客戶中途結束（ENROLLMENT_ENDED）」</p>
+        </div>
+        <div class="card">
+          <p class="dz-cap">舊紀錄沒有原因（<span class="mono">cancel_reason</span> = null）</p>
+          <ol class="steps2 dz-steps"><li class="step cancel"><span class="dot"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-mailx"/></svg></span><div class="sbody"><div class="stitle"><strong>發送訊息：會員日折價券</strong><span class="slab"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-ban"/></svg>已取消</span></div><p class="sdesc">訊息已取消，沒有送出。</p><p class="stime muted">11 月 2 日 10:00 → 11 月 2 日 10:20 取消</p></div></li></ol>
+          <p class="dz-note">進階資訊：取消原因「未記錄（v0.3.0 前的紀錄）」</p>
+        </div>
+        <div class="card">
+          <p class="dz-cap">迴圈：同一步第一次送出、第二次被取消</p>
+          <ol class="steps2 dz-steps">
+            <li class="step done"><span class="dot"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-send"/></svg></span><div class="sbody"><div class="stitle"><strong>發送訊息：每週新品通知</strong><span class="slab">已完成</span><span class="svisit">第 1 次經過</span></div><p class="sdesc">訊息已送出。</p><p class="stime muted">12 月 6 日 10:00</p></div></li>
+            <li class="step cancel"><span class="dot"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-mailx"/></svg></span><div class="sbody"><div class="stitle"><strong>發送訊息：每週新品通知</strong><span class="slab"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-ban"/></svg>已取消</span><span class="svisit">第 2 次經過</span></div><p class="sdesc">旅程被停止，訊息已取消、沒有送出。</p><p class="stime muted">今天 10:00 → 今天 10:05 取消</p></div></li>
+          </ol>
+          <p class="dz-note">流程圖只畫一張卡：以最後一次經過為準 →「已取消・第 2 次經過」。</p>
+        </div>
+        <div class="card">
+          <p class="dz-cap">停在發送那一步時就被停止（維持現行）</p>
+          <ol class="steps2 dz-steps"><li class="step stopped"><span class="dot"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-send"/></svg></span><div class="sbody"><div class="stitle"><strong>發送訊息：購物車還有商品提醒</strong><span class="slab"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-stop"/></svg>已中止</span></div><p class="sdesc">在這一步被中止：旅程被停止，訊息已取消、沒有送出。</p><p class="stime muted">今天 09:42 → 今天 10:05</p></div></li></ol>
+          <p class="dz-note">「已中止」優先於「已取消」：旅程停在哪裡最重要。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="dz-state" id="trace-states">
+    <div class="dz-tag">trace-states ・ 流程圖節點六種狀態（跟時間軸同一套字）</div>
+    <div class="dz-pad">
+      <div class="card graph" style="cursor:default">
+        <div class="dz-gallery">
+          <button type="button" class="node cat-wait visited" aria-label="等 30 分鐘，已經過"><span class="n-head"><span class="n-cat">等待</span><span class="n-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-check"/></svg>已經過</span></span><span class="n-name">等 30 分鐘</span><span class="n-type">第 2 次經過</span></button>
+          <button type="button" class="node cat-wait current" aria-label="等 1 天，目前位置"><span class="n-head"><span class="n-cat">等待</span><span class="n-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-dot"/></svg>目前位置</span></span><span class="n-name">等 1 天</span><span class="n-type">等一段時間</span></button>
+          <button type="button" class="node cat-send cancelled" aria-label="購物車還有商品提醒，已取消"><span class="n-head"><span class="n-cat">發送</span><span class="n-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-ban"/></svg>已取消</span></span><span class="n-name">購物車還有商品提醒</span><span class="n-type">客戶中途結束</span></button>
+          <button type="button" class="node cat-wait stopped" aria-label="等 1 天，已中止"><span class="n-head"><span class="n-cat">等待</span><span class="n-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-stop"/></svg>已中止</span></span><span class="n-name">等 1 天</span><span class="n-type">等一段時間</span></button>
+          <button type="button" class="node cat-send failed" aria-label="加碼免運券，發生問題"><span class="n-head"><span class="n-cat">發送</span><span class="n-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-alert"/></svg>發生問題</span></span><span class="n-name">加碼免運券（7 日內有效，限一次）</span><span class="n-type">發送訊息</span></button>
+          <button type="button" class="node cat-end unvisited" aria-label="結束，未經過"><span class="n-head"><span class="n-cat">結束</span><span class="sr">未經過</span></span><span class="n-name">結束</span><span class="n-type">旅程結束</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+</body>
+</html>
