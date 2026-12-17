@@ -182,9 +182,12 @@ export function useDraftEditor(journeyId: string) {
       setDef(d)
       setLayout(l)
       setDirty(true)
-      // 內容改了，舊的驗證結果（錯誤數、節點紅框）已過時：清掉，要再按「驗證」才有新結果（F-34）
-      setReport(null)
-      setReportOpen(false)
+      // 旅程內容改了，舊的驗證結果（錯誤數、節點紅框）已過時：清掉，要再按「驗證」才有新結果（F-34）。
+      // 只移動節點位置（定義沒變）不影響驗證結果，面板留著
+      if (d !== prevDef) {
+        setReport(null)
+        setReportOpen(false)
+      }
     },
     [],
   )
