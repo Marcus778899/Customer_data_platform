@@ -41,6 +41,7 @@ public class UserService {
     private final Clock clock;
     private final TransactionTemplate tx;
     private final LoginRateLimiter limiter;
+    private final UserAuditStore audit;
 
     public UserService(
             AppUserStore store,
@@ -48,7 +49,9 @@ public class UserService {
             IdGenerator ids,
             Clock clock,
             TransactionTemplate tx,
-            LoginRateLimiter limiter) {
+            LoginRateLimiter limiter,
+            UserAuditStore audit) {
+        this.audit = audit;
         this.limiter = limiter;
         this.store = store;
         this.hasher = hasher;
@@ -71,7 +74,8 @@ public class UserService {
         return store.findAllByEmail().stream().map(UserResponse::of).toList();
     }
 
-    public UserResponse create(CreateUserRequest req) {
+    /** actorId = 操作者的 user_id；管理金鑰為 null（auth.md §4.1）。 */
+    public UserResponse create(CreateUserRequest req, String actorId) {
         List<FieldError> errors = new ArrayList<>();
         String email = req.email() == null ? null : normalizeEmail(req.email());
         if (email == null || email.length() > EMAIL_MAX || !EMAIL.matcher(email).matches()) {
@@ -96,14 +100,19 @@ public class UserService {
                 now,
                 0);
         try {
-            store.insert(user);
+            tx.execute(status -> {
+                store.insert(user);
+                audit.insert(new UserAuditRecord(
+                        ids.newId(), now, UserAuditAction.USER_CREATED, user.userId(), actorId, null, role.name()));
+                return null;
+            });
         } catch (DuplicateKeyException e) {
             throw new ApiException(ErrorCode.EMAIL_TAKEN, "這個 email 已被使用。");
         }
         return UserResponse.of(user);
     }
 
-    public UserResponse update(String userId, UpdateUserRequest req) {
+    public UserResponse update(String userId, UpdateUserRequest req, String actorId) {
         List<FieldError> errors = new ArrayList<>();
         validateName(req.displayName(), false, errors);
         UserRole newRole = parseRole(req.role(), false, errors);
@@ -125,6 +134,7 @@ public class UserService {
             if (isActiveAdmin && !staysActiveAdmin && activeAdmins.size() <= 1) {
                 throw new ApiException(ErrorCode.LAST_ADMIN, "至少要保留一位啟用中的管理員。");
             }
+            Instant at = now();
             store.update(
                     userId,
                     req.displayName() != null ? req.displayName() : current.displayName(),
@@ -132,10 +142,25 @@ public class UserService {
                     st,
                     newHash != null ? newHash : current.passwordHash(),
                     newHash != null,
-                    now());
+                    at);
+            // 順序固定：ROLE_CHANGED、STATUS_CHANGED、PASSWORD_RESET（只記實際有變的）
+            if (role != current.role()) {
+                record(UserAuditAction.ROLE_CHANGED, userId, actorId, current.role().name(), role.name(), at);
+            }
+            if (st != current.status()) {
+                record(UserAuditAction.STATUS_CHANGED, userId, actorId, current.status().name(), st.name(), at);
+            }
+            if (newHash != null) {
+                record(UserAuditAction.PASSWORD_RESET, userId, actorId, null, null, at);
+            }
             return store.findById(userId).orElseThrow();
         });
         return UserResponse.of(updated);
+    }
+
+    private void record(
+            UserAuditAction action, String userId, String actorId, String oldValue, String newValue, Instant at) {
+        audit.insert(new UserAuditRecord(ids.newId(), at, action, userId, actorId, oldValue, newValue));
     }
 
     /** 使用者自己改密碼（auth.md §3）：舊密碼錯 → 401 INVALID_CREDENTIALS；其他 session 不登出。 */
