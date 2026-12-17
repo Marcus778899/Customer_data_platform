@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { listJourneys } from '../api/client'
+import type { JourneySummary } from '../api/types'
 import { AppLink } from '../components/AppLink'
 import { FlashBar } from '../components/Flash'
 import { Crumbs } from '../components/Shell'
@@ -19,6 +20,31 @@ const STATUS_CHIPS: [string, string][] = [
   ['review_status=REJECTED', '已退回'],
   ['status=ABORTED', '已停止'],
 ]
+
+/** 審核欄：審核中／已退回徽章、未送審灰字、沒有草稿「—」；草稿版號＝最新版本＋1（規格 backlog-ui「審核欄」） */
+function ReviewCell({ j }: { j: JourneySummary }) {
+  const draft = `草稿 v${(j.latest_version ?? 0) + 1}`
+  if (!j.review_status && !j.has_draft) {
+    return (
+      <td data-label="審核" className="rv-none">
+        <span aria-hidden="true">—</span>
+        <span className="sr">沒有草稿</span>
+      </td>
+    )
+  }
+  return (
+    <td data-label="審核" className="rv-td">
+      <span className="rv-cell">
+        {!j.review_status ? (
+          <span className="rv-quiet">未送審</span>
+        ) : (
+          <Badge tone={j.review_status === 'PENDING' ? 'info' : 'warning'}>{j.review_status === 'PENDING' ? '審核中' : '已退回'}</Badge>
+        )}
+        <span className="rv-ver">{draft}</span>
+      </span>
+    </td>
+  )
+}
 
 /** 旅程列表（唯讀）：欄位依 JourneySummary；不顯示人數（D-050） */
 export function JourneyListPage({ loc }: { loc: Loc }) {
@@ -140,7 +166,7 @@ export function JourneyListPage({ loc }: { loc: Loc }) {
       {data && items.length > 0 && (
         <>
           <div className="card scroll">
-            <table className="stack">
+            <table className="stack jlist">
               <caption>
                 {reviewStatus
                   ? `${reviewStatus === 'PENDING' ? '待審核' : '已退回'}的旅程，${next ? '已顯示' : '共'} ${items.length} 個（新到舊）`
@@ -151,7 +177,7 @@ export function JourneyListPage({ loc }: { loc: Loc }) {
                   <th scope="col">名稱</th>
                   <th scope="col">狀態</th>
                   <th scope="col">版本</th>
-                  {reviewStatus && <th scope="col">審核</th>}
+                  <th scope="col">審核</th>
                   {reviewStatus && <th scope="col">{reviewStatus === 'PENDING' ? '送審者與等待時間' : '退回者與時間'}</th>}
                   <th scope="col">最後更新</th>
                   <th scope="col">最近發佈</th>
@@ -173,14 +199,7 @@ export function JourneyListPage({ loc }: { loc: Loc }) {
                       <td data-label="版本" className="nw">
                         {j.latest_version === null ? '—' : `v${j.latest_version}`}
                       </td>
-                      {reviewStatus && (
-                        <td data-label="審核">
-                          <Badge tone={reviewStatus === 'PENDING' ? 'info' : 'warning'}>
-                            {reviewStatus === 'PENDING' ? '審核中' : '已退回'}
-                          </Badge>{' '}
-                          <span className="nw">草稿 v{(j.latest_version ?? 0) + 1}</span>
-                        </td>
-                      )}
+                      <ReviewCell j={j} />
                       {reviewStatus && (
                         <td data-label={reviewStatus === 'PENDING' ? '送審者與等待時間' : '退回者與時間'}>
                           {j.latest_review ? (

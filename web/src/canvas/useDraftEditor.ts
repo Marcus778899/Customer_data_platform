@@ -182,6 +182,9 @@ export function useDraftEditor(journeyId: string) {
       setDef(d)
       setLayout(l)
       setDirty(true)
+      // 內容改了，舊的驗證結果（錯誤數、節點紅框）已過時：清掉，要再按「驗證」才有新結果（F-34）
+      setReport(null)
+      setReportOpen(false)
     },
     [],
   )

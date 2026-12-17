@@ -1,11 +1,11 @@
 import type { Delivery, EnrollmentDetail, JourneyNode, JourneyVersion, ProfileDetail, TraceEntry } from '../../api/types'
 import { formatDuration, formatPlainTime, TERMINAL } from '../../format'
-import { channelText, isoDurationText, nodeTypeText, skipReasonText, stepTitle } from '../../plain'
+import { cancelWhy, channelText, isoDurationText, nodeTypeText, skipReasonText, stepTitle } from '../../plain'
 
 /** 旅程定義的可用程度：ok = 可列「接下來」；其餘一律降級為只列已走過的步驟 */
 export type DefState = 'ok' | 'loading' | 'failed' | 'mismatch'
 
-export type StepKind = 'done' | 'now' | 'next' | 'err' | 'stopped'
+export type StepKind = 'done' | 'now' | 'next' | 'err' | 'stopped' | 'cancel'
 export interface StepVM {
   key: string
   kind: StepKind
@@ -107,9 +107,6 @@ export function upcomingSteps(d: EnrollmentDetail, def: JourneyVersion | null): 
     .filter((u): u is Upcoming => u.title !== null)
 }
 
-/** 取消原因白話；null／未知回空字串（用中性說法） */
-const cancelWhy = (r: string | null | undefined) => (r === 'JOURNEY_STOPPED' ? '旅程被停止' : r === 'ENROLLMENT_ENDED' ? '客戶中途結束' : '')
-
 /** 一組被取消的發送：「因旅程被停止而」「因客戶中途結束而」或中性 */
 function cancelNote(list: Delivery[]): string {
   const reasons = [...new Set(list.map((x) => cancelWhy(x.cancel_reason)).filter(Boolean))]
@@ -188,6 +185,9 @@ export function buildSteps(d: EnrollmentDetail, def: JourneyVersion | null, now:
       } else {
         out.push({ ...base, kind: 'now', label: '目前在這裡', desc: '這一步正在處理中，通常幾秒內會到下一步。', time: `${entered} 開始` })
       }
+    } else if (t.node_type === 'SendMessageNode' && deliveriesOf(d, t.seq)[0]?.status === 'CANCELLED') {
+      const at = deliveriesOf(d, t.seq)[0].attempted_at
+      out.push({ ...base, kind: 'cancel', label: '已取消', desc: doneDesc(t, d, def), time: `${entered} → ${plainAt(at, now)} 取消` })
     } else {
       out.push({ ...base, kind: 'done', label: '已完成', desc: doneDesc(t, d, def), time: entered })
     }
