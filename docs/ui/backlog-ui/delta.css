@@ -1,0 +1,64 @@
+/* backlog-ui-spec：本單「新增」到 web/src/styles/app.css 的樣式（frontend 照抄到對應段落；只用 tokens.css 的 token）。
+   設計稿先載 app.css 再載這份，所以畫面＝上線後的樣子。規格見 docs/ui/backlog-ui.md */
+
+/* ---------- 1 旅程列表：每個檢視都有「審核」欄（#312 F-62） ---------- */
+/* 表頭不斷字（F-63 順手：多一欄後 768、1024 更容易把「版本」折成兩行） */
+table.jlist th { white-space: nowrap; }
+/* 審核欄：徽章＋草稿版本同一排，放不下才換行；不寫死高度 */
+.rv-cell { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
+/* 每種寬度、每種狀態都是「狀態在上、草稿 vN 在下」，列高一致（視覺評審 #4） */
+.rv-ver { font-size: var(--text-sm); color: var(--color-text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rv-quiet { font-size: var(--text-sm); color: var(--color-text-muted); }
+@media (max-width: 640px) {
+  /* 卡片模式：沒有草稿的列不顯示「審核：—」，少一行雜訊 */
+  table.stack td.rv-none { display: none; }
+  /* 卡片模式：欄名與徽章同一排 */
+  /* 卡片模式：欄名、狀態、草稿 vN 同一排；值的左緣跟其他行一樣緊接冒號（不加 gap） */
+  table.stack td.rv-td { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) 0; min-height: calc(var(--text-md) * var(--line-height) + 2 * var(--space-1)); }
+  table.stack td.rv-td .rv-cell { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+}
+
+/* ---------- 2 送審等對話框（視覺評審 #5、#8） ---------- */
+/* 說明欄不要被 .field 的 flex: 1 1 220px 撐高，按鈕緊接欄位 */
+.dlg-field { flex: 0 0 auto; }
+/* 長標題兩行平均分，避免末行只剩「審？」 */
+.dlg-title { text-wrap: balance; }
+
+/* ---------- 3 軌跡頁：被取消的發送步驟（#264 F-36、F-58） ---------- */
+/* 時間軸：灰色實線圓點＋「信封打叉」圖示；不用綠色 */
+.trace-page .step.cancel .dot { background: var(--color-neutral-bg); color: var(--color-neutral-fg); border: 2px solid var(--color-trace-unvisited); }
+.trace-page .step.cancel .slab { background: var(--color-neutral-bg); color: var(--color-neutral-fg); box-shadow: inset 0 0 0 1px var(--color-border-strong); }
+/* 狀態字前的小圖示（已取消、已中止） */
+.trace-page .slab { display: inline-flex; align-items: center; gap: var(--space-1); }
+.trace-page .slab svg { flex-shrink: 0; }
+
+/* 流程圖節點：狀態跟時間軸同一套字（已經過／目前位置／已取消／已中止／發生問題／未經過） */
+.node .n-state { display: inline-flex; align-items: center; gap: var(--space-1); }
+.node .n-state svg { width: 1em; height: 1em; flex-shrink: 0; }
+.node.cancelled { border-color: var(--color-trace-unvisited); border-width: 2px; border-left-width: 6px; }
+.node.cancelled .n-state { color: var(--color-neutral-fg); }
+.node.stopped { border-color: var(--color-neutral-fg); border-width: 3px; border-left-width: 6px; background: var(--color-neutral-bg); }
+.node.stopped .n-state { color: var(--color-neutral-fg); }
+.node.failed { border-color: var(--color-danger-fg); border-width: 3px; border-left-width: 6px; background: var(--color-danger-bg); }
+.node.failed .n-state { color: var(--color-danger-fg); }
+/* 圖例色塊 */
+.sw.x { border-color: var(--color-trace-unvisited); }
+.sw.s { border-color: var(--color-neutral-fg); border-width: 3px; background: var(--color-neutral-bg); }
+.sw.f { border-color: var(--color-danger-fg); border-width: 3px; background: var(--color-danger-bg); }
+/* 進階資訊：取消原因列 */
+.trace-page .tech-step .cancel-row { color: var(--color-neutral-fg); font-weight: 600; }
+
+/* 修正（本單發現）：時間軸「已中止」原本用 class "skip"，撞到全站跳到主要內容連結的 .skip（position:absolute; left:-9999px），
+   整步被移出畫面。改用 "stopped"，並刪掉 app.css 第 281 行 .step.skip 規則 */
+.trace-page .step.stopped .dot { background: var(--color-neutral-bg); color: var(--color-neutral-fg); border: 3px solid var(--color-neutral-fg); }
+
+/* 視覺評審 #1：發送紀錄結果格，徽章＋原因同一排，原因放不下整段換行；時間不斷行 */
+.trace-page .res-cell { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.trace-page .res-why { white-space: nowrap; }
+.trace-page td.nw { white-space: nowrap; }
+@media (max-width: 640px) { table.stack td.res-td { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) 0; min-height: calc(var(--text-md) * var(--line-height) + 2 * var(--space-1)); } }
+/* 視覺評審 #7：節點名兩行平均分，不留孤字 */
+.node .n-name { text-wrap: balance; }
+/* 視覺評審 #9：標頭狀態徽章前置同一個圖示 */
+.trace-page .head-act .badge { display: inline-flex; align-items: center; gap: var(--space-1); }
+.trace-page .head-act .badge svg { width: 1em; height: 1em; flex-shrink: 0; }
