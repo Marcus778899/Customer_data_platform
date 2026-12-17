@@ -28,8 +28,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 事件列吸收（landing.md §1、§4 #3～#8；設計做法 #6、#7）：檢查 external_key → 推導 event_id → 已有則 DUPLICATE →
- * 其餘欄位驗證 → 認人（0 位等待或放棄、1 位落地、2 位以上 CONFLICT）。落地的 received_at = submitted_at，等客戶期間
+ * 事件列吸收（landing.md §1、§4 #3～#8；設計做法 #6、#7）：檢查 external_key → 推導 event_id → 其餘欄位驗證 →
+ * 已有則 DUPLICATE（先驗證、後去重，同 EventIngestionService）→ 認人（0 位等待或放棄、1 位落地、2 位以上 CONFLICT）。落地的 received_at = submitted_at，等客戶期間
  * 不會變成遲到；回填事件落地即標已派發（不建旅程進度、不喚醒）。事件列不建客戶、不新增識別碼。
  */
 @Component
@@ -66,14 +66,11 @@ public class LandingEventImporter implements EventImportProcessor {
     @Override
     public LandingOutcome process(EventImportRow row, Instant now) {
         String key = row.externalKey();
-        if (key == null || key.isBlank() || key.length() > MAX_EXTERNAL_KEY) {
+        if (key == null || key.isBlank() || key.codePointCount(0, key.length()) > MAX_EXTERNAL_KEY) {
             return LandingOutcome.rejected(
                     List.of(new FieldError("external_key", "須為 1 到 " + MAX_EXTERNAL_KEY + " 字且不可全空白")));
         }
         String eventId = EventIdDeriver.derive(row.sourceId(), key);
-        if (events.exists(eventId)) {
-            return LandingOutcome.duplicate(eventId, null);
-        }
 
         List<FieldError> errors = new ArrayList<>();
         List<LandingIdentifier> identifiers = identifierParser.parseIdentifiers(row.identifiers(), errors);
@@ -86,6 +83,9 @@ public class LandingEventImporter implements EventImportProcessor {
         }
         if (!errors.isEmpty()) {
             return LandingOutcome.rejected(errors);
+        }
+        if (events.exists(eventId)) {
+            return LandingOutcome.duplicate(eventId, null);
         }
 
         SortedSet<String> owners = resolver.owners(identifiers);
@@ -156,10 +156,6 @@ public class LandingEventImporter implements EventImportProcessor {
         if (raw == null) {
             return null;
         }
-        if (raw.getBytes(StandardCharsets.UTF_8).length > MAX_PROPERTIES_BYTES) {
-            errors.add(new FieldError("properties", "不可超過 32 KB"));
-            return null;
-        }
         try {
             JsonNode node = json.readTree(raw);
             if (node.isNull()) {
@@ -167,6 +163,11 @@ public class LandingEventImporter implements EventImportProcessor {
             }
             if (!node.isObject()) {
                 errors.add(new FieldError("properties", "須為物件"));
+                return null;
+            }
+            // 量緊湊序列化的大小（同 ProfileWriter），不是 jsonb 轉出、帶空白的文字
+            if (json.writeValueAsString(node).getBytes(StandardCharsets.UTF_8).length > MAX_PROPERTIES_BYTES) {
+                errors.add(new FieldError("properties", "不可超過 32 KB"));
                 return null;
             }
             return json.readValue(raw, MAP);

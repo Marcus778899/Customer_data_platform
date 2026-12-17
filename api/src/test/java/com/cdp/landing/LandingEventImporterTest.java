@@ -30,6 +30,7 @@ class LandingEventImporterTest {
 
     private SortedSet<String> owners = new TreeSet<>();
     private boolean exists;
+    private int ownerCalls;
     private boolean insertResult = true;
     private final List<NormalizedEvent> inserted = new ArrayList<>();
     private final List<Boolean> backfills = new ArrayList<>();
@@ -67,6 +68,7 @@ class LandingEventImporterTest {
             new ProfileResolver(null) {
                 @Override
                 public SortedSet<String> owners(List<LandingIdentifier> identifiers) {
+                    ownerCalls++;
                     return owners;
                 }
             };
@@ -124,12 +126,44 @@ class LandingEventImporterTest {
     }
 
     @Test
-    void existingEvent_isDuplicate_beforeAnyOtherCheck() {
+    void existingValidEvent_isDuplicate_withoutResolvingOwner() {
         exists = true;
-        LandingOutcome o = run(row("K1", "Bad Name", SUBMITTED, "nonsense", null, false), SUBMITTED);
+        owners.add("P1");
+        LandingOutcome o = run(ok(), SUBMITTED);
         assertThat(o.status()).isEqualTo(LandingStatus.DUPLICATE);
         assertThat(o.eventId()).isEqualTo(EventIdDeriver.derive("etl", "K1"));
+        assertThat(ownerCalls).isZero();
         assertThat(inserted).isEmpty();
+    }
+
+    @Test
+    void existingButInvalidEvent_isRejected_notDuplicate() {
+        exists = true;
+        LandingOutcome o = run(row("K1", "Bad Name", SUBMITTED, "nonsense", null, false), SUBMITTED);
+        assertThat(o.status()).isEqualTo(LandingStatus.REJECTED);
+        assertThat(o.errors().stream().map(e -> e.field()).toList()).contains("name", "identifiers");
+    }
+
+    @Test
+    void externalKey_countsCodePoints_notUtf16Units() {
+        owners.add("P1");
+        String emoji = "\uD83D\uDE00".repeat(200); // 200 個字元、400 個 UTF-16 單位
+        assertThat(run(row(emoji, "order", SUBMITTED.minusSeconds(1), IDS, null, false), SUBMITTED).status())
+                .isEqualTo(LandingStatus.APPLIED);
+        assertThat(run(row(emoji + "a", "order", SUBMITTED.minusSeconds(1), IDS, null, false), SUBMITTED).status())
+                .isEqualTo(LandingStatus.REJECTED);
+    }
+
+    @Test
+    void propertiesSize_isMeasuredOnCompactSerialization() {
+        owners.add("P1");
+        // 緊湊序列化剛好 32768 位元組（{"a":"…"} 共 8 位元組外框）；jsonb 文字帶空白會超過，但仍須通過
+        String atLimit = "{\"a\": \"" + "x".repeat(32 * 1024 - 8) + "\"}";
+        assertThat(run(row("K", "order", SUBMITTED, IDS, atLimit, false), SUBMITTED).status())
+                .isEqualTo(LandingStatus.APPLIED);
+        String over = "{\"a\": \"" + "x".repeat(32 * 1024 - 7) + "\"}";
+        assertThat(run(row("K2", "order", SUBMITTED, IDS, over, false), SUBMITTED).errors().get(0).field())
+                .isEqualTo("properties");
     }
 
     @Test
