@@ -177,9 +177,12 @@ function LeafRow({ leaf, ctx }: { leaf: FLeaf; ctx: Ctx }) {
           <FieldOptions
             groups={[{ label: '這個事件的屬性', choices: keys.keys.map((k) => ({ value: `${FIELD_PREFIX}${k}`, code: k, label: keyLabel(k) })) }]}
             extra={
-              field && !custom && !known.has(field) ? (
-                <option value={field}>{keyLabel(field.startsWith(FIELD_PREFIX) ? field.slice(FIELD_PREFIX.length) : field)}</option>
-              ) : null
+              field && !custom && !known.has(field)
+                ? (() => {
+                    const code = field.startsWith(FIELD_PREFIX) ? field.slice(FIELD_PREFIX.length) : field
+                    return { value: field, code, label: keyLabel(code) }
+                  })()
+                : null
             }
           />
         </select>

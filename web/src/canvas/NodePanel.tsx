@@ -155,6 +155,13 @@ interface RowDraft {
   written: string
 }
 
+/** 不在建議清單的既有欄位：事件屬性去掉 trigger.properties. 前綴當代碼 */
+const EVENT_PREFIX = 'trigger.properties.'
+export const unknownChoice = (field: string) =>
+  field.startsWith(EVENT_PREFIX)
+    ? { value: field, code: field.slice(EVENT_PREFIX.length), label: eventFieldLabel(field.slice(EVENT_PREFIX.length)) }
+    : { value: field, code: field, label: fieldLabel(field) }
+
 function LeafRow({
   leaf,
   keys,
@@ -228,7 +235,7 @@ function LeafRow({
                 choices: (keys?.event_properties ?? []).map((k) => ({ value: `trigger.properties.${k}`, code: k, label: eventFieldLabel(k) })),
               },
             ]}
-            extra={leaf.field && !custom && !known.has(leaf.field) ? <option value={leaf.field}>{fieldLabel(leaf.field)}</option> : null}
+            extra={leaf.field && !custom && !known.has(leaf.field) ? unknownChoice(leaf.field) : null}
           />
         </select>
         <select className="cond-cmp" aria-label="比較" value={view.op} disabled={locked} onChange={(e) => edit({ op: e.target.value })}>

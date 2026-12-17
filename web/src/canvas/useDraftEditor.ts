@@ -187,6 +187,7 @@ export function useDraftEditor(journeyId: string) {
       if (d !== prevDef) {
         setReport(null)
         setReportOpen(false)
+        setBanner((b) => (b?.kind === 'submitBlocked' ? null : b))
       }
     },
     [],
@@ -202,6 +203,8 @@ export function useDraftEditor(journeyId: string) {
   const loadLatest = useCallback(async () => {
     try {
       apply(await getDraft(journeyId))
+      setReport(null)
+      setReportOpen(false)
     } catch (e) {
       setBanner({ kind: 'requestFailed', what: 'load', requestId: asError(e).requestId })
     }
@@ -226,7 +229,10 @@ export function useDraftEditor(journeyId: string) {
     setValidating(true)
     try {
       if (!(await flush())) return
+      const checked = defRef.current
       const r = await validateDraft(journeyId)
+      // 驗證途中內容又改了：這份結果已過時，不顯示
+      if (defRef.current !== checked) return
       setReport(r)
       setReportOpen(true)
     } catch (e) {

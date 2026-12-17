@@ -17,11 +17,11 @@ function toggleOnEnter(e: KeyboardEvent<HTMLElement>) {
   }
 }
 
-function Row({ k, children }: { k: string; children: ReactNode }) {
+function Row({ k, children, className }: { k: string; children: ReactNode; className?: string }) {
   return (
     <>
       <dt>{k}</dt>
-      <dd>{children}</dd>
+      <dd className={className}>{children}</dd>
     </>
   )
 }
@@ -91,10 +91,16 @@ export function Advanced({ d }: { d: EnrollmentDetail }) {
               <span className="mono">{s.out_port ?? '—'}</span>
             </Row>
             <Row k="系統原因文字">{localizeIsoInText(s.decision_reason)}</Row>
-            {delivery && <Row k="發送結果">{resultText(delivery)}</Row>}
+            {delivery && (
+              <Row k="發送結果" className={delivery.status === 'CANCELLED' ? 'cancel-row' : undefined}>
+                {resultText(delivery)}
+              </Row>
+            )}
             {delivery?.status === 'CANCELLED' && (
               <>
-                <Row k="取消原因">{cancelReasonText(delivery)}</Row>
+                <Row k="取消原因" className="cancel-row">
+                  {cancelReasonText(delivery)}
+                </Row>
                 <Row k="取消時間">{both(delivery.attempted_at)}</Row>
               </>
             )}

@@ -1,5 +1,4 @@
 // 欄位下拉的選項（條件節點與事件篩選共用）：分組＋「白話名（代碼）」，最後一項手動輸入（規格 backlog-ui「欄位下拉」）。
-import type { ReactNode } from 'react'
 
 export interface FieldChoice {
   /** 選項的 value（完整欄位路徑） */
@@ -26,11 +25,12 @@ export function sortChoices(list: FieldChoice[]): FieldChoice[] {
   return [...named, ...plain]
 }
 
-export function FieldOptions({ groups, extra }: { groups: FieldGroup[]; extra?: ReactNode }) {
+/** extra：目前已選、但不在建議清單的欄位，放在分組之前，文字同樣是「白話名（代碼）」 */
+export function FieldOptions({ groups, extra }: { groups: FieldGroup[]; extra?: FieldChoice | null }) {
   return (
     <>
       <option value="">（選擇欄位）</option>
-      {extra}
+      {extra && <option value={extra.value}>{choiceText(extra)}</option>}
       {groups
         .filter((g) => g.choices.length > 0)
         .map((g) => (
