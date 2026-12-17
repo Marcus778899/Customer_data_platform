@@ -133,7 +133,10 @@
 - 紀錄與帳號變更同一交易：兩者一起成功或一起不生效。`/users` 的請求、回應、錯誤碼與 `journeys.md` §3.3 的核准規則都不變
 - 不含 `email`、密碼與雜湊；沒有新增、修改、刪除紀錄的 API；紀錄一直保留，帳號停用後照常查得到
 - 本功能上線前的操作沒有紀錄、不回填
-- 查某次核准的送審者由誰建立或升權：從 `Review`（`journeys.md` §3.2）取 `submitted_by.user_id`，查 `?user_id=<送審者>`；再加 `&actor_id=<decided_by.user_id>` 有結果 = 核准者操作過送審者的帳號，以 `at` 對照 `submitted_at`／`decided_at` 判斷先後。操作者本身也可能是分身時，以 `actor.user_id` 再查一層
+- 追查某次核准是否用了分身：從 `Review`（`journeys.md` §3.2）取送審者 S = `submitted_by.user_id`、核准者 D = `decided_by.user_id`（任一為 `null` = 管理金鑰建立的版本，不適用），三步都要查；以 `at` 對照 `submitted_at`／`decided_at` 判斷先後
+  1. 分身送審、本人核准：`?user_id=S&actor_id=D` 有結果
+  2. 本人送審、分身核准：`?user_id=D&actor_id=S` 有結果
+  3. 兩個都是同一人的分身，或中間隔了別的帳號：分別查 `?user_id=S` 與 `?user_id=D`，看各筆的 `actor`，再以 `actor.user_id` 當 `user_id` 往上查，直到 `actor` 為 `null`、查無紀錄或遇到已查過的帳號；兩邊出現同一個操作者，或一方出現在另一方的往上鏈中 = 兩個帳號有關係（是否為繞過由人判斷）
 
 ## §5 範例
 
