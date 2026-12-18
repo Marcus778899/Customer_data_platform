@@ -52,7 +52,11 @@ let unauthorizedTimer: number | null = null
 export function setUnauthorizedHandler(fn: (() => void) | null) {
   onUnauthorized = fn
 }
-/** 同時到達的多個 401 合併成一次導向（延到下一個工作週期處理） */
+/**
+ * 同時到達的多個 401 合併成一次導向（延到下一個工作週期處理）。
+ * 登入後任何請求仍回 401 都會再導回登入頁（契約 §3）：這是設計，不是競態；
+ * 測試的模擬必須讓登入後的所有請求都帶 session（login-return-flaky-fix 根因）。
+ */
 function notifyUnauthorized() {
   if (unauthorizedTimer !== null) return
   unauthorizedTimer = window.setTimeout(() => {
