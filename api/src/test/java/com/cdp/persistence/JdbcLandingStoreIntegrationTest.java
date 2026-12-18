@@ -166,4 +166,35 @@ class JdbcLandingStoreIntegrationTest {
     private boolean exists(String table, long seq) {
         return jdbc.sql("select count(*) from landing." + table + " where seq = :s").param("s", seq).query(Integer.class).single() > 0;
     }
+
+    private com.cdp.ingest.NormalizedEvent coreEvent(String id) {
+        return new com.cdp.ingest.NormalizedEvent(
+                id, com.cdp.ingest.SourceType.EXTERNAL_SYSTEM, "etl", "order", NOW.minusSeconds(60), NOW,
+                new com.cdp.ingest.EventIdentity("P1", List.of()), java.util.Map.of("a", 1),
+                new com.cdp.ingest.EventContext(null, null, "VERIFIED", null, null, null));
+    }
+
+    @Test
+    void eventStore_insertsNormalAndBackfillEvents_andReportsExistence() {
+        JdbcEventStore events = new JdbcEventStore(jdbc, new JsonMapper());
+        String normal = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+        String back = "01ARZ3NDEKTSV4RRFFQ69G5FAW";
+        assertThat(events.exists(normal)).isFalse();
+        assertThat(events.insertIfAbsent(coreEvent(normal))).isTrue();
+        assertThat(events.insertIfAbsent(coreEvent(normal))).isFalse();
+        assertThat(events.insertIfAbsent(coreEvent(back), true)).isTrue();
+        assertThat(events.insertIfAbsent(coreEvent(back), true)).isFalse();
+        assertThat(events.exists(normal)).isTrue();
+
+        assertThat(jdbc.sql("select dispatch_outcome from event where event_id = :i").param("i", normal)
+                .query(String.class).optional()).isEmpty();
+        assertThat(jdbc.sql("select dispatch_outcome from event where event_id = :i").param("i", back)
+                .query(String.class).single()).isEqualTo("BACKFILL");
+        assertThat(jdbc.sql("select backfill and dispatched_at = received_at from event where event_id = :i")
+                .param("i", back).query(Boolean.class).single()).isTrue();
+        assertThat(jdbc.sql("select count(*) from event where dispatched_at is null and event_id = :i")
+                .param("i", normal).query(Long.class).single()).isEqualTo(1L);
+        assertThat(events.lockUndispatched(10, NOW.plusSeconds(1)).stream().map(e -> e.eventId()).toList())
+                .doesNotContain(back);
+    }
 }

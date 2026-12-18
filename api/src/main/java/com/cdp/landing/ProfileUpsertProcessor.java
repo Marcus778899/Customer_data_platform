@@ -118,7 +118,8 @@ public class ProfileUpsertProcessor {
         return out;
     }
 
-    private List<LandingIdentifier> parseIdentifiers(String raw, List<FieldError> errors) {
+    /** 解析並正規化識別碼（欄位路徑用契約的 identifiers[i]）；事件列吸收共用。 */
+    List<LandingIdentifier> parseIdentifiers(String raw, List<FieldError> errors) {
         JsonNode node = readTree(raw);
         if (node == null || !node.isArray()) {
             errors.add(new FieldError("identifiers", "須為陣列"));

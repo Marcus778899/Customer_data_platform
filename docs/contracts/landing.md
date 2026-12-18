@@ -1,6 +1,6 @@
 # 契約：收件區（landing，v1，v0.4.0）
 
-<!-- 送件方（ETL／轉接器）與核心之間唯一的真相：介面是 PostgreSQL 的表與 view，不是 HTTP。設計取捨見 docs/design/landing.md；DDL 正本 V12__landing.sql，語意 spec 07 §12「V12」；規則 docs/domain/rules.md「收件區」 -->
+<!-- 送件方（ETL／轉接器）與核心之間唯一的真相：介面是 PostgreSQL 的表與 view，不是 HTTP。設計取捨見 docs/design/landing.md；DDL 正本 V12__landing.sql、V14__landing_event_failures.sql，語意 spec 07 §12「V12」「V14」；規則 docs/domain/rules.md「收件區」 -->
 
 - 連線：核心同一個 PostgreSQL 資料庫（主機、port、資料庫名由代管方給送件方；連線方式見設計「需調查」3）；schema `landing`
 - 認證：每個送件方一個 DB 登入帳號（送件帳號），為群組角色 `cdp_landing_sender` 的成員；帳號名稱 = `source_id`（符合 `^[a-z][a-z0-9_]{2,62}$`）。建立與撤銷見 §5
@@ -49,10 +49,10 @@
 
 | `status` | 意義 | `reason` | 其他欄位 |
 |---|---|---|---|
-| `PENDING` | 尚未吸收，或事件列等客戶中 | null | `attempts` = 已嘗試次數 |
+| `PENDING` | 尚未吸收，或事件列等客戶中 | null | `attempts` = 已嘗試次數（等客戶與處理失敗合計，只供參考，不拿來判斷放棄） |
 | `APPLIED` | 已寫入核心 | null | `profile_id`；事件列另有 `event_id` |
 | `DUPLICATE` | 事件列：同一事件已存在，未重複寫入 | null | `event_id`（`profile_id` 可為 null） |
-| `REJECTED` | 未寫入 | `VALIDATION_FAILED`：欄位不合 §1；`PROFILE_NOT_FOUND`：事件列等滿 `CDP_LANDING_PROFILE_WAIT` 仍認不到客戶；`PROCESSING_FAILED`：核心處理錯誤重試 `CDP_LANDING_MAX_ATTEMPTS` 次仍失敗 | `errors` |
+| `REJECTED` | 未寫入 | `VALIDATION_FAILED`：欄位不合 §1；`PROFILE_NOT_FOUND`：事件列等滿 `CDP_LANDING_PROFILE_WAIT` 仍認不到客戶；`PROCESSING_FAILED`：核心處理錯誤**連續**失敗達 `CDP_LANDING_MAX_ATTEMPTS` 次（含第一次；間隔 `CDP_LANDING_RETRY_INTERVAL`）。等客戶不算失敗，等多久都不減少可重試次數 | `errors` |
 | `CONFLICT` | 未寫入：識別碼分屬兩位以上客戶，不合併 | `IDENTIFIER_CONFLICT` | `errors` |
 
 - `errors`：`FieldError[]`（`[{"field","message"}]`，同 journey-engine §5）；`field` 用本契約欄位路徑（例 `identifiers[1].value`、`attributes.Name`、`occurred_at`、`properties`）；`message` 不含輸入值、不含其他客戶的 ID；`PROFILE_NOT_FOUND`、`PROCESSING_FAILED` 為 `[]`
@@ -67,11 +67,21 @@
 | 3 | 客戶列或事件列：識別碼分屬兩位以上客戶 | `CONFLICT`，核心不寫入任何東西 |
 | 4 | 事件列：同一 `source_id` ＋ `external_key` 的事件已存在 | `DUPLICATE`（先於認人判斷；`occurred_at`、內容不同也算重複） |
 | 5 | 事件列：識別碼屬於一位客戶（其他識別碼不屬於任何人） | 寫入事件（不新增識別碼）→ `APPLIED`；`source_type = EXTERNAL_SYSTEM`、`context.trust_level = VERIFIED`、`received_at = submitted_at` |
-| 6 | 事件列：識別碼都不屬於任何客戶 | 留 `PENDING`，每 `CDP_LANDING_RETRY_INTERVAL` 再認；自 `submitted_at` 起滿 `CDP_LANDING_PROFILE_WAIT` 仍認不到 → `REJECTED`（`PROFILE_NOT_FOUND`）。事件列不建客戶 |
+| 6 | 事件列：識別碼都不屬於任何客戶 | 留 `PENDING`，每 `CDP_LANDING_RETRY_INTERVAL` 再認；自 `submitted_at` 起滿 `CDP_LANDING_PROFILE_WAIT` 仍認不到 → `REJECTED`（`PROFILE_NOT_FOUND`）。期間遇到處理錯誤另計（§3），等滿時仍在重試就先重試完。事件列不建客戶 |
 | 7 | 事件列 `backfill = false` 寫入後 | 同 HTTP 攝取：照常觸發旅程；`occurred_at` 早於 `received_at` 超過 24 小時 = 遲到，只喚醒既有等待、不建旅程進度（spec 01 §6） |
 | 8 | 事件列 `backfill = true` 寫入後 | 不建旅程進度、不喚醒等待中的旅程進度、不觸發目標與提前離開；事件留在資料層（客戶頁、之後的受眾） |
 
-- 事件 ID：`event_id` = ULID 編碼（Crockford Base32、26 字、首字 0–7）的 SHA-256(UTF-8(`source_id` ＋ U+0000 ＋ `external_key`)) 前 16 位元組（大端序 128 位元整數）。與 HTTP 攝取共用去重（journey-engine §3.2）
+- 事件 ID：`event_id` = ULID 編碼（Crockford Base32、26 字、首字 0–7）的 SHA-256(UTF-8(`source_id` ＋ U+0000 ＋ `external_key`)) 前 16 位元組（大端序 128 位元整數）。與 HTTP 攝取共用去重（journey-engine §3.2）。向量（`source_id` = `etl_vector`）：
+
+| `external_key` | `event_id` | 驗證 |
+|---|---|---|
+| `ORD-1001` | `473ETG24R77FPK9RRYNWSV353N` | 基本 |
+| `ord-1001` | `1CRBMTQ0ZR8EK81DF4J76Z5Y78` | 區分大小寫 |
+| U+0020 ＋ `ORD-1001`（前有一個空白） | `4QJT18QYMC4HHDJ2S74D3V4JTW` | 不 trim |
+| `訂單-001` | `4YJF90AZ50PY9TSYGM6QBVTH9Q` | UTF-8 |
+| `x` | `1P2QM7KMQRP8FBY2W3CEEWDA0V` | 最短 |
+| `a` 重複 200 次 | `3MHZFB109HTKSJ0T25F2D6XHA5` | 長度上限 |
+
 - 同一位客戶的寫入照 `seq` 生效；同批內同一客戶出現多列，後列覆寫前列的同名屬性
 
 ## §5 送件帳號（代管方維運操作，不提供 API 或畫面）
