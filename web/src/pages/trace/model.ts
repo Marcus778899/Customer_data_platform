@@ -218,7 +218,7 @@ export function customerName(d: EnrollmentDetail): { name: string | null; masked
   return { name, masked }
 }
 
-/** 詳情本身帶的姓名（契約 EnrollmentDetail.profile_name，明文才有）；軌跡快照的姓名優先 */
+/** 詳情本身帶的姓名（契約 EnrollmentDetail.profile_name，明文才有）；軌跡快照的姓名優先；有值就不必再請求客戶資料（F-6） */
 export function detailName(d: EnrollmentDetail): string | null {
   return customerName(d).name ?? (typeof d.profile_name === 'string' && d.profile_name.trim() !== '' ? d.profile_name : null)
 }
