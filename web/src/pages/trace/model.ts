@@ -1,6 +1,6 @@
 import type { Delivery, EnrollmentDetail, JourneyNode, JourneyVersion, ProfileDetail, TraceEntry } from '../../api/types'
 import { formatDuration, formatPlainTime, TERMINAL } from '../../format'
-import { cancelWhy, channelText, isoDurationText, nodeTypeText, skipReasonText, stepTitle } from '../../plain'
+import { cancelWhy, foldStopped, channelText, isoDurationText, nodeTypeText, skipReasonText, stepTitle } from '../../plain'
 
 /** 旅程定義的可用程度：ok = 可列「接下來」；其餘一律降級為只列已走過的步驟 */
 export type DefState = 'ok' | 'loading' | 'failed' | 'mismatch'
@@ -147,23 +147,23 @@ function doneDesc(t: TraceEntry, d: EnrollmentDetail, def: JourneyVersion | null
 /** 走過的步驟＋接下來的步驟（依 seq 由舊到新） */
 export function buildSteps(d: EnrollmentDetail, def: JourneyVersion | null, now: Date): StepVM[] {
   const terminal = TERMINAL.has(d.status)
-  const open = [...d.trace].reverse().find((t) => t.exited_at === null)
-  // 終態時停下的那一步：未離開的最後一筆；沒有就最後一筆（FAILED、ABORTED 才標示）
-  const stopAt = d.status === 'FAILED' || d.status === 'ABORTED' ? (open ?? d.trace[d.trace.length - 1]) : undefined
+  const { trace, stopAt, folded } = foldStopped(d.trace, d.status)
+  const open = [...trace].reverse().find((t) => t.exited_at === null)
   const out: StepVM[] = []
   const total = new Map<string, number>()
-  for (const t of d.trace) total.set(t.node_id, (total.get(t.node_id) ?? 0) + 1)
-  for (const t of d.trace) {
+  for (const t of trace) total.set(t.node_id, (total.get(t.node_id) ?? 0) + 1)
+  for (const t of trace) {
     const title = entryTitle(t, def)
     if (title === null) continue
-    const visit = (total.get(t.node_id) ?? 0) >= 2 ? 1 + d.trace.filter((x) => x.node_id === t.node_id && x.seq < t.seq).length : undefined
+    const visit = (total.get(t.node_id) ?? 0) >= 2 ? 1 + trace.filter((x) => x.node_id === t.node_id && x.seq < t.seq).length : undefined
     const base = { key: `t${t.seq}`, title, icon: iconOf(t.node_type), visit }
     const entered = plainAt(t.entered_at, now)
     if (t === stopAt && d.status === 'FAILED') {
       out.push({ ...base, kind: 'err', label: '發生問題', desc: '這一步發生錯誤，旅程停在這裡，不會自動繼續。', time: entered })
     } else if (t === stopAt) {
       const end = d.terminated_at ? ` → ${plainAt(d.terminated_at, now)}` : ''
-      const cancelledHere = t.node_type === 'SendMessageNode' ? deliveriesOf(d, t.seq).find((x) => x.status === 'CANCELLED') : undefined
+      const seqs = [t.seq, ...(folded.get(t.seq) ?? [])]
+      const cancelledHere = t.node_type === 'SendMessageNode' ? d.delivery_history.find((x) => seqs.includes(x.trace_seq) && x.status === 'CANCELLED') : undefined
       const why = cancelledHere ? cancelWhy(cancelledHere.cancel_reason) : ''
       const desc = cancelledHere
         ? `在這一步被中止：${why ? `${why}，` : ''}訊息已取消、沒有送出。`

@@ -1,7 +1,7 @@
 import { Graph, layout } from '@dagrejs/dagre'
 import type { Delivery, EnrollmentStatus, JourneyVersion, NodeStat, TraceEntry } from '../api/types'
 import { TERMINAL } from '../format'
-import { cancelWhy, nodeTypeText } from '../plain'
+import { cancelWhy, foldStopped, nodeTypeText } from '../plain'
 import { CARD_H, CARD_H_STAT, CARD_W } from './card'
 
 export const RANK_SEP = 32
@@ -99,6 +99,8 @@ export function deriveOverlay(
 ): TraceOverlay | null {
   const byId = new Map(def.nodes.map((n) => [n.id, n]))
   if (trace.some((t) => !byId.has(t.node_id))) return null
+  const folded = foldStopped(trace, status)
+  trace = folded.trace
   const visited = new Set(trace.map((t) => t.node_id))
   const taken = new Set<string>()
   if (trace.length > 0 && byId.has(def.entry_node)) {
@@ -120,8 +122,7 @@ export function deriveOverlay(
   const passes = new Map<string, number>()
   for (const t of trace) passes.set(t.node_id, (passes.get(t.node_id) ?? 0) + 1)
   // 各節點最後一次經過的結局：停下的那一步（FAILED／ABORTED）優先，其次被取消的發送步驟
-  const open = [...trace].reverse().find((t) => t.exited_at === null)
-  const stopAt = status === 'FAILED' || status === 'ABORTED' ? (open ?? trace[trace.length - 1]) : undefined
+  const stopAt = folded.stopAt
   const ends = new Map<string, { state: 'cancelled' | 'stopped' | 'failed'; note?: string }>()
   for (const t of trace) {
     ends.delete(t.node_id)
