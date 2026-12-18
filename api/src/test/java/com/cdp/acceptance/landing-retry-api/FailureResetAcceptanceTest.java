@@ -45,7 +45,7 @@ class FailureResetAcceptanceTest extends RetryBase {
         assertThat(fault.calls()).as("等客戶那輪沒寫 event").isEqualTo(1);
 
         // 之後識別碼回來，連續失敗從 0 起算：第 1、2 次仍 PENDING，第 3 次放棄
-        jdbc.update("insert into profile_identifier (id_type, id_value, profile_id) values (?, ?, ?)",
+        jdbc.update("insert into profile_identifier (id_type, id_value, profile_id, created_at) values (?, ?, ?, now())",
                 idRow.get("id_type"), idRow.get("id_value"), idRow.get("profile_id"));
         for (int n = 1; n < MAX_ATTEMPTS; n++) {
             int b = attempts(seq);
