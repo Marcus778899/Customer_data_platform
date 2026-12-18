@@ -269,14 +269,15 @@ describe('編輯畫布：送審對話框與草稿鎖定', () => {
   const REVIEW = review()
   const pendingDraft = () => draftBody({ revision: 4, latest_review: REVIEW })
 
-  it('按「送審」開對話框「把「棄單挽回」送審？」：說明草稿鎖定、核准前上線的仍是 v3；說明選填（上限 200 字）；取消不送請求', async () => {
+  it('按「送審」開對話框「把「棄單挽回」送審？」：說明草稿鎖定、核准前線上仍是 v3；說明選填（上限 200 字）；取消不送請求', async () => {
     const ed = editorBackend()
     await openEditor()
     const trigger = screen.getByRole('button', { name: '送審' })
     await userEvent.click(trigger)
     const d = await dialog('把「棄單挽回」送審？')
-    expect(d.textContent).toContain('送審後草稿鎖定')
-    expect(d.textContent).toContain('上線的仍是 v3')
+    // backlog-ui-fix（docs/ui/backlog-ui.md「送審對話框」）：三點各一句完整的話
+    expect(d.textContent).toContain('送審後草稿會鎖定；要再修改，請先撤回送審。')
+    expect(d.textContent).toContain('管理員核准前，線上仍是 v3，新客戶照 v3 走。')
     const note = field(d, /給審核者的說明（選填）/)
     expect(note.getAttribute('maxlength')).toBe('200')
     expect(d.contains(document.activeElement)).toBe(true)

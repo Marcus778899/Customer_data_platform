@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /**
  * journey-canvas-ui 追加測試（qa 問題 1、3a）：
- *  - 條件節點欄位下拉顯示白話欄位名，原始代碼收進該條件的「進階資訊」（docs/ui/journey-builder.md ed-condition；
+ *  - 條件節點欄位下拉顯示「白話名（代碼）」（docs/ui/backlog-ui.md 欄位下拉），原始代碼也收進該條件的「進階資訊」（docs/ui/journey-builder.md ed-condition；
  *    白話對照採設計稿 ed-condition：tier=會員等級、city=居住城市、trigger.properties.cart_total=購物車金額；
- *    沒有對照的欄位（cart_id）顯示原代碼）。option 的 value 仍是原始代碼。
+ *    沒有對照的欄位（cart_id）只顯示代碼）。option 的 value 仍是原始代碼。
  *  - 圖上有多個迴圈時逐一提醒，各自有「定位」。
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -25,11 +25,10 @@ describe('條件節點欄位白話名（ed-condition）', () => {
     await selectNode('是 VIP？')
     const sel = await screen.findByLabelText('欄位')
     await waitFor(() => expect(optionsOf(sel).some((o) => o.value === 'city')).toBe(true))
-    expect(optText(sel, 'tier')).toBe('會員等級')
-    expect(optText(sel, 'city')).toBe('居住城市')
-    expect(optText(sel, 'trigger.properties.cart_total')).toContain('購物車金額')
-    expect(optText(sel, 'trigger.properties.cart_total')).not.toContain('cart_total')
-    expect(optText(sel, 'trigger.properties.cart_id')).toContain('cart_id')
+    expect(optText(sel, 'tier')).toBe('會員等級（tier）')
+    expect(optText(sel, 'city')).toBe('居住城市（city）')
+    expect(optText(sel, 'trigger.properties.cart_total')).toBe('購物車金額（cart_total）')
+    expect(optText(sel, 'trigger.properties.cart_id')).toBe('cart_id')
   })
 
   it('已選欄位 tier 的那一行顯示「會員等級」，原始代碼不在可見欄位文字，只在預設收合的「進階資訊」裡', async () => {
@@ -38,7 +37,7 @@ describe('條件節點欄位白話名（ed-condition）', () => {
     await selectNode('是 VIP？')
     const sel = (await screen.findByLabelText('欄位')) as HTMLSelectElement
     expect(sel.value).toBe('tier')
-    expect(sel.selectedOptions[0].textContent?.trim()).toBe('會員等級')
+    expect(sel.selectedOptions[0].textContent?.trim()).toBe('會員等級（tier）')
     const panel = sel.closest('aside, [role="complementary"]') as HTMLElement
     const details = [...panel.querySelectorAll('details')].find((d) => d.querySelector('summary')?.textContent?.includes('進階資訊'))
     expect(details, '條件那一行找不到「進階資訊」').toBeTruthy()
@@ -61,7 +60,7 @@ describe('條件節點欄位白話名（ed-condition）', () => {
     await userEvent.selectOptions(sel, 'city')
     const put = await waitForPut((b) => JSON.stringify(b.definition).includes('"field":"city"'), ed)
     expect(JSON.stringify(put.definition)).not.toContain('居住城市')
-    expect((sel as HTMLSelectElement).selectedOptions[0].textContent?.trim()).toBe('居住城市')
+    expect((sel as HTMLSelectElement).selectedOptions[0].textContent?.trim()).toBe('居住城市（city）')
     const details = (sel as HTMLElement).closest('li, .cond-row')!.querySelector('details')!
     expect(details.textContent).toContain('city')
   })

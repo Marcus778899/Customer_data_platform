@@ -115,10 +115,12 @@ export function SubmitDialog({
   return (
     <Dialog title={`把「${name}」送審？`} onClose={onClose}>
       <ul className="dlg-list">
-        <li>會以草稿 v{draftVersion} 的目前內容送審</li>
+        <li>會以草稿 v{draftVersion} 的目前內容送審。</li>
+        <li>送審後草稿會鎖定；要再修改，請先撤回送審。</li>
         <li>
-          送審後草稿鎖定；管理員核准前，
-          {publishedVersion !== null ? `上線的仍是 v${publishedVersion}` : '還沒有上線的版本'}
+          {publishedVersion !== null
+            ? `管理員核准前，線上仍是 v${publishedVersion}，新客戶照 v${publishedVersion} 走。`
+            : '這個旅程還沒上線過，管理員核准後才會開始讓客戶進入。'}
         </li>
       </ul>
       <TextField label="給審核者的說明（選填）" value={note} onChange={setNote} autoFocus />
