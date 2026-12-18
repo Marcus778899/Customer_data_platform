@@ -126,6 +126,9 @@
 | demo-seed-safety | backend | done | 0 | PR #330 |
 | user-audit-design | architect | done | 0 | PR #333 |
 | landing-event-import | backend | qa-fail | 1 |  |
+| user-audit-api | backend | qa-fail | 1 |  |
+| backlog-ui-fix | frontend | qa-fail | 0 |  |
+| landing-retry-design | architect | done | 0 | PR #339 |
 
 ## 卡住／待甲方決定
 
@@ -177,6 +180,8 @@
 - 2026-12-14 backlog-ui-spec（PR #329）qa、視覺評審 PASS，程式判定改到引用 D-050 的段落要甲方核可（實際只擴充軌跡圖節點狀態，迴圈不限圈數不變），等甲方核可；.env 待甲方補 CDP_LANDING_* 並在 sandbox 外跑 ae check-env
 - 2026-12-17 甲方已確認 .env 齊全；user-audit-design 已派 architect、landing-event-import 已開單（#332）並派 qa A 寫驗收測試；backlog-ui-spec（PR #329）仍等甲方核可，核可後 ae pr approve → merge → 開 backlog-ui-fix；landing-e2e 等 landing-event-import 合併且 dbt 欄位級 INSERT 實測
 - 工具摩擦（2026-12-17）：ae docs commit 在 sandbox 內執行（不在 sandbox.excludedCommands），origin 用 SSH 別名 github-personal，git fetch 被擋（github-personal:22 not in allowed_domains），allowed_domains 也不接受沒有點的主機名；暫由甲方在自己的終端機跑 ae docs commit，請流程維護者處理。user-audit-api 草稿在 .agent/reports/drafts/，提交後即可開單
+- 待開單 landing-retry-api（backend，等 landing-event-import 與 user-audit-api 都合併；V14）：驗收重點照 .agent/reports/landing-retry-design.review.md 建議 2——主案例為等待超過上限次數 → 客戶到 → 寫 event 失敗一次 → 仍 PENDING → 重試 APPLIED；「失敗後又等一次重新計」放 JdbcLandingStoreIntegrationTest 或暫時移除客戶識別碼。下張 architect 單順手修：contracts/landing.md §3「attempts 不拿來判斷放棄」限定事件列；design/landing.md 待決定 1、2 改引用 D-096、D-097
+- 2026-12-17 CI 共同阻塞：advanced-states.test.tsx「深層連結 401 → 登入 → 回原軌跡頁」在 #334、#337 都失敗（後端 PR，後端測試全過）；修正單草稿 login-return-flaky-fix，優先合併，其他單照做到 merge 前再各自 sync
 
 ## 注意事項（踩過的坑）
 
