@@ -36,7 +36,12 @@ class SqlExamplesAcceptanceTest extends LandingE2eBase {
         List<String> found = searchProfileIds(email);
         assertThat(found).hasSize(1);
         assertThat(resultProfileIds(sender)).containsExactly(found.get(0));
-        assertThat(profile(found.get(0)).toString()).contains(email.toLowerCase());
+        // profiles.md：EMAIL 識別碼在回應中遮罩（masked=true），不回明文
+        var detail = profile(found.get(0));
+        assertThat(detail.path("profile_id").asString()).isEqualTo(found.get(0));
+        assertThat(detail.path("identifiers")).hasSize(1);
+        assertThat(detail.path("identifiers").get(0).path("type").asString()).isEqualTo("EMAIL");
+        assertThat(detail.path("identifiers").get(0).path("masked").asBoolean()).isTrue();
 
         // 事件已落地：兩筆（金額 1580、300），都不是回填
         List<Map<String, Object>> events = coreEvents(sender);
