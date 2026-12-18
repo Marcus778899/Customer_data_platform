@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   DETAIL, EID, FORBIDDEN, JID, NOW_EARLY, NOW_LATE, PID, aborted, advanced, advancedText, completed, delivery, failed,
   freezeNow, heading, json, mainText, norm, openTrace, problem, problemWithId, resetEnv, start, teardown,
-  unfreeze, waiting, VER, deferred,
+  unfreeze, waiting, VER, deferred, journeyVersion, installPolyfills,
 } from './fixtures'
 
 // 負載下 jsdom 慢（登入後還要 me、資料、頁面渲染）：放寬測試與等待逾時，斷言不變
@@ -223,16 +223,17 @@ describe('麵包屑、重新整理、無障礙', () => {
 describe('從客戶頁進入仍可用（整合）', () => {
   it('深層連結 401 → 登入 → 回原軌跡頁並顯示白話畫面', async () => {
     freezeNow(NOW_EARLY)
-    let loggedIn = false
-    const { mockApi, AMY } = await import('../shell/helpers')
-    mockApi({
+    const { mockApi } = await import('../shell/helpers')
+    // 登入狀態只有一份（api.me）：登入後軌跡頁連帶要的旅程版本、客戶資料也都要有 session，
+    // 否則這些請求回 401，App 會依契約 §3 把使用者送回登入頁（舊寫法的競態）
+    const api = mockApi({
       me: null,
       routes: {
-        'GET /api/v1/auth/me': () => (loggedIn ? json(AMY) : problem(401, 'UNAUTHENTICATED')),
-        'POST /api/v1/auth/login': () => { loggedIn = true; return new Response(null, { status: 204 }) },
-        [`GET ${DETAIL}`]: () => (loggedIn ? json(waiting()) : problem(401, 'UNAUTHENTICATED')),
+        [`GET ${DETAIL}`]: () => (api.me ? json(waiting()) : problem(401, 'UNAUTHENTICATED')),
+        [`GET ${VER}`]: () => (api.me ? json(journeyVersion()) : problem(401, 'UNAUTHENTICATED')),
       },
     })
+    installPolyfills()
     const user = userEvent.setup()
     start(`/enrollments/${EID}`)
     // 覆蓋率模式下登入後的多段請求與渲染偶爾超過 5 秒：這段兩次等待放寬到 15 秒（斷言不變）
