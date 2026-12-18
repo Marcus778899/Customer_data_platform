@@ -118,6 +118,8 @@ public class SecurityConfig {
                                 V1 + "/journeys/*/reviews/*/approve", V1 + "/journeys/*/reviews/*/reject")
                         .access(adminSession)
                         .requestMatchers(V1 + "/users", V1 + "/users/**").access(admin)
+                        // 帳號稽核紀錄（auth.md §4.1）：ADMIN（含管理金鑰），只讀
+                        .requestMatchers(HttpMethod.GET, V1 + "/user-audit").access(admin)
                         // 預設拒絕：契約未列的路徑只有 ADMIN 放行（落到 MVC 回 404／405）；其他角色 403、未認證 401
                         .anyRequest().access(admin))
                 .exceptionHandling(e -> e
