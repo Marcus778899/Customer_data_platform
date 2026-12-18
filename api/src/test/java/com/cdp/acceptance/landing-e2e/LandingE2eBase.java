@@ -225,7 +225,9 @@ abstract class LandingE2eBase {
                 throw new AssertionError("dbt build failed:\n" + safeLogs(dbt), e);
             }
             String logs = dbt.getLogs();
-            assertThat(logs).as("dbt build output").doesNotContain("ERROR").contains("Completed successfully");
+            assertThat(logs).as("dbt build output")
+                    .contains("Completed successfully")
+                    .doesNotContainPattern("ERROR=[1-9]");
             return logs;
         }
     }
