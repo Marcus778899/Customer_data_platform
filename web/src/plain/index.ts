@@ -23,6 +23,9 @@ export const deliveryStatusText = lookup({
   SKIPPED: '未發送',
 })
 
+/** 取消原因白話；null／未知回空字串（呼叫端用中性說法） */
+export const cancelWhy = (r: string | null | undefined) => (r === 'JOURNEY_STOPPED' ? '旅程被停止' : r === 'ENROLLMENT_ENDED' ? '客戶中途結束' : '')
+
 export const skipReasonText = lookup({
   CONSENT: '客戶未同意接收',
   FREQUENCY_CAP: '超過發送次數上限',

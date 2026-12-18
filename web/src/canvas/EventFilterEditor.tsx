@@ -33,6 +33,7 @@ import {
   type FNode,
   type FUnsup,
 } from './eventFilter'
+import { CUSTOM_FIELD as CUSTOM, FieldOptions } from './FieldOptions'
 import { useLocked } from './lock'
 import { KindToggle, OperatorOptions } from './ValueControls'
 
@@ -73,7 +74,6 @@ export function useEventKeys(event: string): KeysState & { retry: () => void } {
 }
 
 // ---------- 小元件 ----------
-const CUSTOM = '__custom__'
 
 function Icon({ d }: { d: string }) {
   return (
@@ -174,14 +174,17 @@ function LeafRow({ leaf, ctx }: { leaf: FLeaf; ctx: Ctx }) {
             else set({ customKey: null, field: v, operator: '', text: '', num: isNumericField(v) })
           }}
         >
-          <option value="">（選擇欄位）</option>
-          {field && !custom && !known.has(field) && <option value={field}>{keyLabel(field.startsWith(FIELD_PREFIX) ? field.slice(FIELD_PREFIX.length) : field)}</option>}
-          {keys.keys.map((k) => (
-            <option key={k} value={`${FIELD_PREFIX}${k}`}>
-              {keyLabel(k)}
-            </option>
-          ))}
-          <option value={CUSTOM}>手動輸入欄位代碼…</option>
+          <FieldOptions
+            groups={[{ label: '這個事件的屬性', choices: keys.keys.map((k) => ({ value: `${FIELD_PREFIX}${k}`, code: k, label: keyLabel(k) })) }]}
+            extra={
+              field && !custom && !known.has(field)
+                ? (() => {
+                    const code = field.startsWith(FIELD_PREFIX) ? field.slice(FIELD_PREFIX.length) : field
+                    return { value: field, code, label: keyLabel(code) }
+                  })()
+                : null
+            }
+          />
         </select>
       ) : null}
       {showManual ? manualInput : null}

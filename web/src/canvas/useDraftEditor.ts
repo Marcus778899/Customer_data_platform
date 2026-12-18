@@ -182,6 +182,13 @@ export function useDraftEditor(journeyId: string) {
       setDef(d)
       setLayout(l)
       setDirty(true)
+      // 旅程內容改了，舊的驗證結果（錯誤數、節點紅框）已過時：清掉，要再按「驗證」才有新結果（F-34）。
+      // 只移動節點位置（定義沒變）不影響驗證結果，面板留著
+      if (d !== prevDef) {
+        setReport(null)
+        setReportOpen(false)
+        setBanner((b) => (b?.kind === 'submitBlocked' ? null : b))
+      }
     },
     [],
   )
@@ -196,6 +203,8 @@ export function useDraftEditor(journeyId: string) {
   const loadLatest = useCallback(async () => {
     try {
       apply(await getDraft(journeyId))
+      setReport(null)
+      setReportOpen(false)
     } catch (e) {
       setBanner({ kind: 'requestFailed', what: 'load', requestId: asError(e).requestId })
     }
@@ -220,7 +229,10 @@ export function useDraftEditor(journeyId: string) {
     setValidating(true)
     try {
       if (!(await flush())) return
+      const checked = defRef.current
       const r = await validateDraft(journeyId)
+      // 驗證途中內容又改了：這份結果已過時，不顯示
+      if (defRef.current !== checked) return
       setReport(r)
       setReportOpen(true)
     } catch (e) {

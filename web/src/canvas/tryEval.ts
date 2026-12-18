@@ -73,7 +73,7 @@ export function parseSample(text: string, asNumber: boolean): unknown {
 }
 const numberish = (v: unknown) => typeof v === 'number' || (Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'number'))
 
-/** 欄位白話名：常見欄位用對照；事件屬性（trigger.properties.<鍵>）寫「事件屬性 <鍵>」，與欄位下拉一致 */
+/** 欄位白話名：常見欄位用對照；事件屬性（trigger.properties.<鍵>）有白話名寫白話名、沒有就寫代碼 */
 export const nameOf = (field: string): string => {
   const named = fieldLabel(field)
   return named === field && field.startsWith('trigger.properties.') ? eventFieldLabel(field.slice('trigger.properties.'.length)) : named
