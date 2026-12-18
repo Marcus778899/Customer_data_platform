@@ -344,7 +344,8 @@ export function summaryOf(n: DefNode): string {
     case 'WaitForEventNode': {
       const f = cardFilterSummary('wait', c.event_filter, c.timeout ? durationText(c.timeout) : '不設時限')
       if (f) return f
-      return c.timeout ? `事件 ${s(c.event_name, '尚未設定')}，最多 ${durationText(c.timeout)}` : `事件 ${s(c.event_name, '尚未設定')}，不設時限`
+      // 等待上限放最前面：事件名稱很長被單行截斷時，上限仍在截斷點之前
+      return `${c.timeout ? `最多 ${durationText(c.timeout)}` : '不設時限'}，事件 ${s(c.event_name, '尚未設定')}`
     }
     case 'ConditionNode': {
       const k = countLeaves(condOf(n))
