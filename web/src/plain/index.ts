@@ -96,3 +96,15 @@ const ISO_UTC = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z/g
 
 /** 文字內的 ISO UTC 時間換成本地時間 */
 export const localizeIsoInText = (text: string) => text.replace(ISO_UTC, (s) => formatLocal(s))
+
+interface StopTraceRow { node_id: string; exited_at: string | null; out_port: string | null; decision_reason: string | null }
+
+/** 停止旅程時寫入的那一列（已離開、無出口、原因以「旅程已停止」開頭） */
+export const isStopRow = (t: StopTraceRow) => t.exited_at !== null && t.out_port === null && (t.decision_reason ?? '').startsWith('旅程已停止')
+
+/** 已中止的客戶：停止列與它原本未離開的同節點那一列是同一步，只留停止列 */
+export function foldStopped<T extends StopTraceRow>(trace: readonly T[], status: string): T[] {
+  if (status !== 'ABORTED') return [...trace]
+  const stopped = new Set(trace.filter(isStopRow).map((t) => t.node_id))
+  return trace.filter((t) => !(t.exited_at === null && stopped.has(t.node_id)))
+}
