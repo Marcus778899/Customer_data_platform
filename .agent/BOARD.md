@@ -133,6 +133,7 @@
 | landing-e2e | backend | done | 1 | PR #344 |
 | landing-retry-api | backend | done | 1 | PR #346 |
 | coverage-exempt-examples | architect | done | 0 | PR #349 |
+| trace-stopped-wait-fix | frontend | done | 0 | PR #353 |
 
 ## 卡住／待甲方決定
 
@@ -192,6 +193,8 @@
 - 下張 architect 單順手（landing-retry-api review 2）：.env.example CDP_LANDING_MAX_ATTEMPTS 註解補「認人查詢本身出錯也算一次失敗」；連同 contracts/landing.md §3 attempts 限事件列、design/landing.md 待決定 1、2 引用 D-096／D-097、自行決定表歸零措辭、INIT-01 覆蓋率不量的檔補 examples/*
 - 2026-12-18 v0.4.0 實作全部合併：landing-e2e（PR #344）、landing-retry-api（PR #346）、coverage-exempt-examples（PR #349）、login-return-flaky-fix（PR #345）；backlog #347 #350。階段收尾：uat 進行中（docs/uat/v0.4.0.md），範圍內 backlog #155 #156 #263 #264 #269 #270 #311 #312 待 uat 確認後關閉；之後 security、README、甲方驗收
 - 2026-12-18 uat v0.4.0 第一輪（docs/uat/v0.4.0.md）：驗收條件 6 條 PASS；blocker 0、major 1（F-4 停止旅程後軌跡頁多一筆綠色已完成 → trace-stopped-wait-fix，frontend）、minor F-1 #351、F-3 併入 #350。backlog 已驗：#155 #156 #311 #312 #270；部分驗：#263（條件用語、欄位下拉、旅程頁圖右側未測）#264（自然停止路徑見 F-4）#269（逐角色 403 未測）。F-4 修好後 uat 第二輪補測未測項，再關 issue
+- 下張 architect 單（trace-stopped-wait-fix review 建議 2）：JourneyStopSweeper 停止時另接一列軌跡、沒關掉原本未離開的列（exited_at = null，與 journey-engine §4.1「null = 目前節點」衝突）；二選一：後端改成關掉該列，或契約 §4.5 寫明 ABORTED 會多一列停止列
+- 2026-12-18 uat v0.4.0 第二輪：F-4 重測 PASS；累計 blocker 0、major 2（F-6 旅程進度頁客戶名「未具名客戶」→ trace-customer-name-fix；F-9 等事件節點卡等待上限被截斷 → canvas-wait-summary-fix）、minor 6（F-1 #351、F-3 併 #350、F-5 F-7 F-8 F-10 開 backlog）。範圍內 backlog 8 項 uat 判可結案；Airflow 實跑未測（無環境）。待 2 張 major 修完 uat 小範圍重測，再 security
 
 ## 注意事項（踩過的坑）
 
