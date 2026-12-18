@@ -218,17 +218,25 @@ export function customerName(d: EnrollmentDetail): { name: string | null; masked
   return { name, masked }
 }
 
-/** 客戶標示：1 軌跡姓名；2 客戶資料未遮罩的姓名；3 第一個識別碼（後端遮罩值）；4 未具名客戶 */
+/** 詳情本身帶的姓名（契約 EnrollmentDetail.profile_name，明文才有）；軌跡快照的姓名優先；有值就不必再請求客戶資料（F-6） */
+export function detailName(d: EnrollmentDetail): string | null {
+  return customerName(d).name ?? (typeof d.profile_name === 'string' && d.profile_name.trim() !== '' ? d.profile_name : null)
+}
+
+/** 客戶標示：1 軌跡姓名；2 詳情的 profile_name；3 客戶資料未遮罩的姓名；4 詳情的 profile_identifier；5 客戶資料的識別碼；6 未具名客戶 */
 export function customerLabel(d: EnrollmentDetail, profile?: ProfileDetail): { text: string; masked: boolean } {
   const snap = customerName(d)
   if (snap.name) return { text: snap.name, masked: snap.masked }
+  if (d.profile_name && d.profile_name.trim() !== '') return { text: d.profile_name, masked: false }
   if (profile) {
     const raw = profile.attributes?.name
     const nameMasked = (profile.masked_paths ?? []).includes('attributes.name')
     if (typeof raw === 'string' && raw.trim() !== '' && !nameMasked) return { text: raw, masked: false }
-    const id = (profile.identifiers ?? []).find((x) => typeof x.value === 'string' && x.value.trim() !== '')
-    if (id) return { text: id.value, masked: id.masked }
   }
+  const di = d.profile_identifier
+  if (di && typeof di.value === 'string' && di.value.trim() !== '') return { text: di.value, masked: di.masked }
+  const id = (profile?.identifiers ?? []).find((x) => typeof x.value === 'string' && x.value.trim() !== '')
+  if (id) return { text: id.value, masked: id.masked }
   return { text: '未具名客戶', masked: false }
 }
 

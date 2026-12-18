@@ -54,10 +54,10 @@ describe('圖形軌跡：進行中', () => {
     expect(sum).toBeTruthy()
     expect(sum!.textContent).toContain('等 3 天')
     expect(screen.getByRole('button', { name: '重新整理' })).toBeTruthy()
-    // trace-customer-name：snapshot 無姓名，改用 /profiles/{id} 的第一個識別碼（遮罩值）；請求清單容納新增的 /profiles/{id}
+    // 客戶標示（journey-engine §3、#180）：detail 有 profile_name 就顯示姓名
     await waitFor(() => {
       const crumb = screen.getByRole('navigation', { name: '麵包屑' })
-      expect(crumb.textContent).toContain('a***@example.com')
+      expect(crumb.textContent).toContain('陳雅婷')
     })
     const clone = document.querySelector('main')!.cloneNode(true) as HTMLElement
     clone.querySelectorAll('details').forEach((n) => n.remove())
