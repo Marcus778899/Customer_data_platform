@@ -3,7 +3,6 @@ package com.cdp.acceptance.landinge2e;
 import static com.cdp.acceptance.security.AuthHttp.ADMIN_KEY;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
