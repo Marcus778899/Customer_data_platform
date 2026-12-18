@@ -1,0 +1,13 @@
+# 連線資訊一律從環境變數讀（代管方提供）；不要把帳密寫進檔案
+landing_example:
+  target: landing
+  outputs:
+    landing:
+      type: postgres
+      host: "{{ env_var('DBT_HOST') }}"
+      port: "{{ env_var('DBT_PORT') | as_number }}"
+      dbname: "{{ env_var('DBT_DBNAME') }}"
+      user: "{{ env_var('DBT_USER') }}"
+      password: "{{ env_var('DBT_PASSWORD') }}"
+      schema: landing
+      threads: 1

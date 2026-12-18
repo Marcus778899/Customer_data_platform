@@ -1,0 +1,15 @@
+name: landing_example
+version: "1.0.0"
+config-version: 2
+profile: landing_example
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+
+# 容器內專案目錄可能唯讀，產出放到可寫的位置；本機要改路徑直接改這兩行
+target-path: "/tmp/landing-example/target"
+log-path: "/tmp/landing-example/logs"
+
+models:
+  landing_example:
+    +materialized: landing_insert

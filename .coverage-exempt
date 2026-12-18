@@ -8,6 +8,10 @@ web/src/main.tsx
 # 開發工具：make demo-seed／demo-verify／perf 手動對執行中的後端跑，不是產品程式、沒有測試套件
 tools/*
 
+# 送件方參考範例（dbt／SQL／Airflow DAG）：給客戶照抄的樣板，不隨產品部署、不在 api／web 的測試套件；
+# 正確性由 landing-e2e 驗收測試實跑 SQL／dbt、DAG 做內容檢查。整個目錄都是範例，不放產品程式
+examples/*
+
 # 只有型別宣告：TypeScript 型別編譯後沒有程式，v8 報告裡 0 行
 web/src/api/types.ts
 
