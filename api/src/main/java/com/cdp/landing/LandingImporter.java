@@ -18,7 +18,7 @@ import com.cdp.landing.LandingStore.ProfileUpsertRow;
 /**
  * 收件區取件迴圈（設計做法 #3、#8、#9；landing.md §4）：每個 tick 先客戶列、後事件列，各依 seq；滿批續做到
  * CDP_LOOP_MAX_DRAIN；結尾清理過期列。每列一個交易（{@code FOR UPDATE SKIP LOCKED}，多實例安全），失敗不連坐：
- * 非預期例外時該列交易回滾，另一交易記一次失敗並延後重試，達上限寫 REJECTED（PROCESSING_FAILED）。
+ * 非預期例外時該列交易回滾，另一交易記一次失敗並延後重試，連續失敗次數（客戶列 attempts、事件列 failures；等客戶不算）達上限寫 REJECTED（PROCESSING_FAILED）。
  *
  * <p>事件列的吸收由 {@link EventImportProcessor} 的實作承擔（landing-event-import）；沒有實作時不取事件列。
  */
@@ -127,6 +127,7 @@ public class LandingImporter {
             }
             recordFailure(
                     "profile_upsert",
+                    "attempts",
                     row.seq(),
                     row.sourceId(),
                     row.batchId(),
@@ -166,6 +167,7 @@ public class LandingImporter {
             }
             recordFailure(
                     "event_import",
+                    "failures",
                     row.seq(),
                     row.sourceId(),
                     row.batchId(),
@@ -179,6 +181,7 @@ public class LandingImporter {
     /** 該列的交易已回滾：在新的交易記失敗、延後重試；達上限寫 PROCESSING_FAILED。log 只帶 seq、來源、批次，不帶識別碼。 */
     private void recordFailure(
             String table,
+            String countName,
             long seq,
             String sourceId,
             String batchId,
@@ -192,20 +195,22 @@ public class LandingImporter {
                     if (attempts >= properties.maxAttempts()) {
                         completer.complete(seq, LandingOutcome.processingFailed(), now);
                         log.error(
-                                "landing_processing_failed table={} seq={} source_id={} batch_id={} attempts={}",
+                                "landing_processing_failed table={} seq={} source_id={} batch_id={} {}={}",
                                 table,
                                 seq,
                                 sourceId,
                                 batchId,
+                                countName,
                                 attempts,
                                 cause);
                     } else {
                         log.warn(
-                                "landing_row_failed table={} seq={} source_id={} batch_id={} attempts={} error={}",
+                                "landing_row_failed table={} seq={} source_id={} batch_id={} {}={} error={}",
                                 table,
                                 seq,
                                 sourceId,
                                 batchId,
+                                countName,
                                 attempts,
                                 cause.getClass().getSimpleName());
                     }

@@ -113,7 +113,15 @@ class JdbcLandingStoreIntegrationTest {
         assertThat(store.lockNextEventRow(NOW).orElseThrow().seq()).isEqualTo(backfill);
         assertThat(jdbc.sql("select attempts from landing.event_import where seq = :s").param("s", live).query(Integer.class).single())
                 .isEqualTo(1);
+        assertThat(store.recordEventFailure(live, NOW)).as("等了一次，失敗從 1 起算").isEqualTo(1);
         assertThat(store.recordEventFailure(live, NOW)).isEqualTo(2);
+        store.deferEvent(live, NOW);
+        assertThat(jdbc.sql("select failures from landing.event_import where seq = :s").param("s", live).query(Integer.class).single())
+                .as("又等一次，連續失敗重新計").isZero();
+        assertThat(store.recordEventFailure(live, NOW)).isEqualTo(1);
+        assertThat(jdbc.sql("select attempts from landing.event_import where seq = :s").param("s", live).query(Integer.class).single())
+                .as("defer、fail、fail、defer、fail 共 5 次")
+                .isEqualTo(5);
 
         store.completeEvent(live, LandingOutcome.appliedEvent("01PROFILE", "01EVENT"), NOW);
         var m = jdbc.sql("select status, profile_id, event_id from landing.event_import where seq = :s").param("s", live).query().singleRow();

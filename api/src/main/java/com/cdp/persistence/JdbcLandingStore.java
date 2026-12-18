@@ -91,7 +91,7 @@ public class JdbcLandingStore implements LandingStore {
     @Override
     public void deferEvent(long seq, Instant next) {
         jdbc.sql(
-                        "update landing.event_import set attempts = attempts + 1,"
+                        "update landing.event_import set attempts = attempts + 1, failures = 0,"
                                 + " next_attempt_at = :next where seq = :seq and status = 'PENDING'")
                 .param("next", ts(next))
                 .param("seq", seq)
@@ -100,20 +100,24 @@ public class JdbcLandingStore implements LandingStore {
 
     @Override
     public int recordProfileFailure(long seq, Instant next) {
-        return failure("landing.profile_upsert", seq, next);
+        return failure("landing.profile_upsert", "attempts", seq, next);
     }
 
     @Override
     public int recordEventFailure(long seq, Instant next) {
-        return failure("landing.event_import", seq, next);
+        return failure("landing.event_import", "failures", seq, next);
     }
 
-    private int failure(String table, long seq, Instant next) {
+    /** {@code returned}（程式內常數）是回傳並用來和上限比的欄位：客戶列 attempts、事件列 failures。 */
+    private int failure(String table, String returned, long seq, Instant next) {
         return jdbc.sql(
                         "update "
                                 + table
-                                + " set attempts = attempts + 1, next_attempt_at = :next"
-                                + " where seq = :seq and status = 'PENDING' returning attempts")
+                                + " set attempts = attempts + 1,"
+                                + ("failures".equals(returned) ? " failures = failures + 1," : "")
+                                + " next_attempt_at = :next"
+                                + " where seq = :seq and status = 'PENDING' returning "
+                                + returned)
                 .param("next", ts(next))
                 .param("seq", seq)
                 .query(Integer.class)

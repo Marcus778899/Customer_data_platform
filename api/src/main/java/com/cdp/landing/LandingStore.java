@@ -45,12 +45,13 @@ public interface LandingStore {
     /** 同上，另寫 event_id。 */
     void completeEvent(long seq, LandingOutcome outcome, Instant now);
 
-    /** 事件列繼續等客戶：attempts + 1，{@code next} 之前不再取。 */
+    /** 事件列繼續等客戶：attempts + 1、failures 歸零（連續失敗重新計），{@code next} 之前不再取。 */
     void deferEvent(long seq, Instant next);
 
-    /** 處理發生非預期錯誤：attempts + 1、{@code next} 之前不再取，回傳新的 attempts。 */
+    /** 客戶列處理發生非預期錯誤：attempts + 1、{@code next} 之前不再取，回傳新的 attempts（客戶列沒有等待）。 */
     int recordProfileFailure(long seq, Instant next);
 
+    /** 事件列處理發生非預期錯誤：attempts + 1、failures + 1、{@code next} 之前不再取，回傳新的 failures。 */
     int recordEventFailure(long seq, Instant next);
 
     /**
