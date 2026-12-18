@@ -97,14 +97,26 @@ const ISO_UTC = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z/g
 /** 文字內的 ISO UTC 時間換成本地時間 */
 export const localizeIsoInText = (text: string) => text.replace(ISO_UTC, (s) => formatLocal(s))
 
-interface StopTraceRow { node_id: string; exited_at: string | null; out_port: string | null; decision_reason: string | null }
+interface StopTraceRow { seq: number; node_id: string; exited_at: string | null; out_port: string | null }
 
-/** 停止旅程時寫入的那一列（已離開、無出口、原因以「旅程已停止」開頭） */
-export const isStopRow = (t: StopTraceRow) => t.exited_at !== null && t.out_port === null && (t.decision_reason ?? '').startsWith('旅程已停止')
+/** ABORTED 時「已離開、無出口」的列是停止時另寫的停止列（journey-engine §4.1、§4.5；只靠欄位，不比對文字） */
+export const isStopRow = (t: StopTraceRow) => t.exited_at !== null && t.out_port === null
 
-/** 已中止的客戶：停止列與它原本未離開的同節點那一列是同一步，只留停止列 */
-export function foldStopped<T extends StopTraceRow>(trace: readonly T[], status: string): T[] {
-  if (status !== 'ABORTED') return [...trace]
-  const stopped = new Set(trace.filter(isStopRow).map((t) => t.node_id))
-  return trace.filter((t) => !(t.exited_at === null && stopped.has(t.node_id)))
+/**
+ * 已中止的客戶：停止列與它原本未離開的同節點那一列是同一步，只留停止列（不分順序）。
+ * 回傳整理後的軌跡、停下的那一步（ABORTED／FAILED 才有）、以及停止列併掉的原列 seq（找發送紀錄用）。
+ */
+export function foldStopped<T extends StopTraceRow>(trace: readonly T[], status: string): { trace: T[]; stopAt: T | undefined; folded: ReadonlyMap<number, number[]> } {
+  const folded = new Map<number, number[]>()
+  let rows = [...trace]
+  if (status === 'ABORTED') {
+    const stops = new Map<string, T>()
+    for (const t of trace) if (isStopRow(t) && trace.some((o) => o.node_id === t.node_id && o.exited_at === null)) stops.set(t.node_id, t)
+    for (const [id, stop] of stops) folded.set(stop.seq, trace.filter((o) => o.node_id === id && o.exited_at === null).map((o) => o.seq))
+    rows = trace.filter((t) => !(t.exited_at === null && stops.has(t.node_id)))
+  }
+  const open = [...rows].reverse().find((t) => t.exited_at === null)
+  const stopRow = status === 'ABORTED' ? [...rows].reverse().find((t) => folded.has(t.seq)) : undefined
+  const stopAt = status === 'FAILED' || status === 'ABORTED' ? (stopRow ?? open ?? rows[rows.length - 1]) : undefined
+  return { trace: rows, stopAt, folded }
 }
