@@ -161,8 +161,8 @@ describe('白話摘要', () => {
     const wait = { id: 'w', type: 'WaitForEventNode', name: null, config: { event_name: 'x', timeout: 'PT24H', event_filter: GT500 }, outputs: {} }
     expect(summaryOf(wait)).toBe('24 小時・1 項條件')
     expect(summaryOf({ ...wait, config: { event_name: 'x', timeout: null, event_filter: GT500 } })).toBe('不設時限・1 項條件')
-    expect(summaryOf({ ...wait, config: { event_name: 'x', timeout: null } })).toBe('事件 x，不設時限')
-    expect(summaryOf({ ...wait, config: { event_name: 'x', timeout: 'PT2H' } })).toBe('事件 x，最多 2 小時')
+    expect(summaryOf({ ...wait, config: { event_name: 'x', timeout: null } })).toBe('不設時限，事件 x')
+    expect(summaryOf({ ...wait, config: { event_name: 'x', timeout: 'PT2H' } })).toBe('最多 2 小時，事件 x')
   })
   it('blockSummary：入口、等事件（逾時／不設時限）、沒填完提示', () => {
     const base = { event: 'add_to_cart', unlimited: false, incomplete: 0 }
