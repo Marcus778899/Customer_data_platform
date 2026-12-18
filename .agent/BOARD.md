@@ -125,10 +125,14 @@
 | backlog-ui-spec | designer | done | 0 | PR #329 |
 | demo-seed-safety | backend | done | 0 | PR #330 |
 | user-audit-design | architect | done | 0 | PR #333 |
-| landing-event-import | backend | qa-fail | 1 |  |
-| user-audit-api | backend | qa-fail | 1 |  |
-| backlog-ui-fix | frontend | qa-fail | 0 |  |
+| landing-event-import | backend | done | 1 | PR #334 |
+| user-audit-api | backend | done | 1 | PR #337 |
+| backlog-ui-fix | frontend | done | 0 | PR #340 |
 | landing-retry-design | architect | done | 0 | PR #339 |
+| login-return-flaky-fix | frontend | done | 0 | PR #345 |
+| landing-e2e | backend | done | 1 | PR #344 |
+| landing-retry-api | backend | done | 1 | PR #346 |
+| coverage-exempt-examples | architect | done | 0 | PR #349 |
 
 ## 卡住／待甲方決定
 
@@ -182,6 +186,12 @@
 - 工具摩擦（2026-12-17）：ae docs commit 在 sandbox 內執行（不在 sandbox.excludedCommands），origin 用 SSH 別名 github-personal，git fetch 被擋（github-personal:22 not in allowed_domains），allowed_domains 也不接受沒有點的主機名；暫由甲方在自己的終端機跑 ae docs commit，請流程維護者處理。user-audit-api 草稿在 .agent/reports/drafts/，提交後即可開單
 - 待開單 landing-retry-api（backend，等 landing-event-import 與 user-audit-api 都合併；V14）：驗收重點照 .agent/reports/landing-retry-design.review.md 建議 2——主案例為等待超過上限次數 → 客戶到 → 寫 event 失敗一次 → 仍 PENDING → 重試 APPLIED；「失敗後又等一次重新計」放 JdbcLandingStoreIntegrationTest 或暫時移除客戶識別碼。下張 architect 單順手修：contracts/landing.md §3「attempts 不拿來判斷放棄」限定事件列；design/landing.md 待決定 1、2 改引用 D-096、D-097
 - 2026-12-17 CI 共同阻塞：advanced-states.test.tsx「深層連結 401 → 登入 → 回原軌跡頁」在 #334、#337 都失敗（後端 PR，後端測試全過）；修正單草稿 login-return-flaky-fix，優先合併，其他單照做到 merge 前再各自 sync
+- 2026-12-18 login-return-flaky-fix 已合併（PR #345），CI 共同阻塞解除；review 建議開 #347（backlog）。landing-e2e（PR #344）測試全過，覆蓋率檢查擋 examples/ 的 Airflow 範例，另開 coverage-exempt-examples（architect）處理，合併後 #344 sync 再 merge
+- 工具誤判（2026-12-18）：guard_bash.py 擋 architect 執行 ae ci coverage-gate --self-test（coverage-exempt-examples 派工單的驗證指令），連用 Bash grep lib/agent_engineering/*.py 也擋；以 PR CI 的 Coverage 步驟代替。下張 architect 設計單順手在 docs/design/INIT-01.md「覆蓋率」補 examples/*
+- 下張 architect 單順手：landing-retry 設計自行決定表「認人成功執行一次即歸零」有歧義，改清楚為「仍認不到客戶而繼續等時歸零，認到後處理失敗才 +1」（landing-retry-api review）
+- 下張 architect 單順手（landing-retry-api review 2）：.env.example CDP_LANDING_MAX_ATTEMPTS 註解補「認人查詢本身出錯也算一次失敗」；連同 contracts/landing.md §3 attempts 限事件列、design/landing.md 待決定 1、2 引用 D-096／D-097、自行決定表歸零措辭、INIT-01 覆蓋率不量的檔補 examples/*
+- 2026-12-18 v0.4.0 實作全部合併：landing-e2e（PR #344）、landing-retry-api（PR #346）、coverage-exempt-examples（PR #349）、login-return-flaky-fix（PR #345）；backlog #347 #350。階段收尾：uat 進行中（docs/uat/v0.4.0.md），範圍內 backlog #155 #156 #263 #264 #269 #270 #311 #312 待 uat 確認後關閉；之後 security、README、甲方驗收
+- 2026-12-18 uat v0.4.0 第一輪（docs/uat/v0.4.0.md）：驗收條件 6 條 PASS；blocker 0、major 1（F-4 停止旅程後軌跡頁多一筆綠色已完成 → trace-stopped-wait-fix，frontend）、minor F-1 #351、F-3 併入 #350。backlog 已驗：#155 #156 #311 #312 #270；部分驗：#263（條件用語、欄位下拉、旅程頁圖右側未測）#264（自然停止路徑見 F-4）#269（逐角色 403 未測）。F-4 修好後 uat 第二輪補測未測項，再關 issue
 
 ## 注意事項（踩過的坑）
 
