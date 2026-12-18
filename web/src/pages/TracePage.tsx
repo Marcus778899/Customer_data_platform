@@ -12,7 +12,7 @@ import { useFetch } from '../useFetch'
 import { Advanced } from './trace/Advanced'
 import { Deliveries } from './trace/Deliveries'
 import { Icon } from './trace/Icons'
-import { buildSteps, buildSummary, customerLabel, customerName, plainAt, type DefState } from './trace/model'
+import { buildSteps, buildSummary, customerLabel, detailName, plainAt, type DefState } from './trace/model'
 import { SummaryCard } from './trace/Summary'
 import { Timeline } from './trace/Timeline'
 
@@ -147,7 +147,7 @@ function DetailBody({
   const summary = buildSummary(d, okDef, defState, now)
   const steps = buildSteps(d, okDef, now)
   // 客戶資料只在軌跡沒姓名時才取；失敗就退回後面的標示，不影響頁面
-  const needProfile = customerName(d).name === null
+  const needProfile = detailName(d) === null
   const profileId = d.profile_id
   const loadProfile = useMemo(() => (needProfile ? () => getProfile(profileId) : null), [needProfile, profileId])
   const profile = useFetch(loadProfile)
