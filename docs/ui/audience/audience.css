@@ -168,7 +168,8 @@ table.au-list tbody tr:hover { background: var(--color-bg); }
   .cs-p > .ctl > select { min-width: 0; }
   .cs-p > .ctl:not(.wrap) > select:first-child:not(:only-child) { min-width: 76px; }
   .cs-p > .ctl:not(.wrap) > select + select { min-width: 76px; }
-  .cs .ctl:not(.wrap) > input.d + select { flex: 0 0 58px; }
+  .cs .ctl:not(.wrap) > input.d + select { flex: 0 0 74px; padding-left: var(--space-2); }
+  .cs .ctl:not(.wrap) > input.d { min-width: 48px; padding-left: var(--space-1); padding-right: var(--space-2); }
   .cs-p > .ctl.wrap > select { min-width: max-content; }
   .grp .cs-p > .ctl { flex-wrap: wrap; }
   .grp .cs-p > .ctl > select:not(:only-child), .grp .cs input.n { flex: 1 1 76px; width: 76px; }
@@ -283,3 +284,7 @@ dl.kv.paths { grid-template-columns: minmax(0, 1fr); } dl.kv.paths dd { margin-b
 @media (min-width: 641px) { .fm-list .fm-act { flex-wrap: nowrap; } }
 .au-list td .nw { white-space: nowrap; } .nl-tip { text-wrap: pretty; }
 .fm-act .btn { white-space: nowrap; }
+.fm-more { font-weight: 600; } .fm-optrow td { background: var(--color-bg); } .fm-optrow .field { margin: 0; }
+.dlg .two > .field > input, .dlg .two > .field > select { min-height: 44px; }
+@media (max-width: 640px) { .fm-more { display: inline-flex; align-items: center; min-height: 44px; } }
+table.idt th, table.idt td { padding-left: 0; padding-right: var(--space-2); } table.idt th:last-child, table.idt td:last-child { padding-right: 0; }

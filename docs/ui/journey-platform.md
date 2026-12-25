@@ -46,7 +46,7 @@ D-060 畫法：自己送的不可核准（只有一位管理員時須等增設�
 - 1024px 以下側欄改頂列（sticky）；1100px 以下兩欄改單欄；640px 以下表格轉卡片、篩選堆疊、互動元件高 >= 44px（#66）、對話框滿版寬、圖左右捲動並提示改看文字版。畫布編輯建議桌面；窄螢幕保證可檢視與審核，連線可用下拉完成。登入欄位間距已修（#51）
 - 對比：文字 >= 4.5:1、邊框與圖形 >= 3:1；狀態一律有文字。鍵盤：圖卡片是 `<button aria-pressed>`，拖曳皆有替代操作，縮放 + / − / 0；對話框 `role="dialog" aria-modal`，焦點進入並回到觸發鈕，Esc 取消。讀屏：圖 `role="group"`、邊與裝飾 `aria-hidden`、軌跡用 `<ol>` 且目前步驟 `aria-current="step"`、載入 `role="status"`、錯誤 `role="alert"`、429 倒數只在開始時朗讀；尊重 `prefers-reduced-motion`
 ## 待決定與需調查
-- 待決定：無（旅程進度改版 D-079～D-081 已定案；v0.2.0 D-062、D-060／D-061 已定案）；契約已回答、設計稿已依據：`field-keys` 路徑寫法（`journeys.md` §4：事件屬性填 `trigger.properties.<鍵>`，設計稿的客戶屬性鍵暫以純鍵名示意）、審核紀錄「撤回」顯示 `decided_by`（§3.2）、`review_status` 與 `?review_status=PENDING`、審核 API 與 200 字上限、`Retry-After`、顯示名稱鍵 `name`（甲方須把 `name` 列入 `CDP_TRACE_PLAIN_KEYS` 才會顯示姓名）、條件欄位建議清單 `field-keys`（可手動輸入；v0.5.0 起改用欄位管理的下拉，見 `audience.md`）
+- 待決定：無（旅程進度改版 D-079～D-081 已定案；v0.2.0 D-062、D-060／D-061 已定案）；契約已回答、設計稿已依據：`field-keys` 路徑寫法（`journeys.md` §4：事件屬性填 `trigger.properties.<鍵>`，設計稿的客戶屬性鍵暫以純鍵名示意）、審核紀錄「撤回」顯示 `decided_by`（§3.2）、`review_status` 與 `?review_status=PENDING`、審核 API 與 200 字上限、`Retry-After`、顯示名稱鍵 `name`（甲方須把 `name` 列入 `CDP_TRACE_PLAIN_KEYS` 才會顯示姓名）、條件欄位選單（v0.5.0 起由欄位管理提供，見 `audience.md`）
 - 需調查（researcher）：圖形函式庫（React Flow／xyflow、dagre）的授權、鍵盤無障礙、回邊（迴圈）與自動排版；業界迴圈畫法查不到，本稿為自訂，建議用戶測試
 ## 外框撐滿視窗（plain-ux-ui，#158）
 - 問題：外框是有邊框、圓角、`min-height: 640px` 的卡片，外層 body 還留 24px，桌面高於 640px 的視窗下方留白；窄螢幕被 body 留白與外框邊框擠窄，內容有長字串或寬表格時還會把版面撐出橫向捲動（500px 截圖：右側留白＋捲軸；本稿未能在無後端環境重現，改以下列規則並在設計稿 500px、375px 驗證不橫捲）
