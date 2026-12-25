@@ -138,7 +138,7 @@
 | field-registry-api | backend | done | 0 | PR #387 |
 | landing-sender-guard-fix | backend | done | 1 | PR #383 |
 | audience-demo-data | backend | done | 0 | PR #385 |
-| field-registry-ui | frontend | qa | 1 | PR #386；第 3 輪 |
+| field-registry-ui | frontend | done | 1 | PR #386 |
 | audience-surge-ui | designer | in-progress | 0 |  |
 
 ## 卡住／待甲方決定
@@ -226,8 +226,9 @@
 - 注意（2026-12-26）：同時跑 3 個以上會執行 make check 的 agent 會讓本機負載過高、前端測試整批逾時（landing-sender-guard-fix qa 回報環境問題 1 次）。沒改前端的單，qa 的前端結果以 PR CI 為準，本機不跑；同時跑完整 make check 的 agent 最多 2 個
 - 下張 architect 單順手（field-registry-ui review）：audience.md §4 寫明 COUNT、AGGREGATE 含 BETWEEN 與值的格式；fields.md §4 寫明 detail 是整句。開 audience-builder-ui 時註明受眾的 400 錯誤不帶 rule、node_id
 - v0.5.0 部署注意（接在 V15 那條後）：Flyway 帳號不是資料庫擁有者時，換成另一個非超級使用者的擁有者跑 V15 仍會失敗（會回滾、不傷資料）；可行做法是帳號不變、先由擁有者執行 REVOKE TEMPORARY ON DATABASE … FROM PUBLIC 再重啟，或改用超級使用者。收件區維運文件的補充 issue 要在發版前做完（landing-sender-guard-fix review，fast 單）
-- 2026-12-26 v0.5.0 進度：已合併 PR #376 #377 #378 #383 #385 #387（V16）。field-registry-ui（PR #386）第 3 輪 qa B；audience-surge-ui（designer）設計中；audience-core-api 草稿在 .agent/reports/drafts/，等甲方跑 ae check-env 後開單。接著：audience-perf-test、suppression-export-design（audience-core-api 合併後）；#390 收件區維運文件補充（fast，發版前做完）；uat 要接真後端實跑欄位管理並目視全站下拉箭頭
 - 下張 architect 單順手：fields.md §2 補「顯示名稱存檔時去前後空白」、§1 註明回填名稱可超過 50 字。audience-perf-test 加三項：V16 在 10 萬客戶、100 萬事件下的耗時、/values 查客戶屬性、/event-definitions 的 recent_count
+- 開 canvas-dictionary-ui 時順手（field-registry-ui review）：web/src/canvas/ValidationPanel.tsx 的 it.rule !== null 改成 != null（缺席時會顯示「規則 undefined」）；下次動 pages/fields/ 補 useActions.saved() 清提示的測試
+- 2026-12-26 v0.5.0 進度：第一批全部合併（PR #376 #377 #378 #383 #385 #386 #387）。audience-surge-ui（designer）設計中。等甲方填 .env 的 7 個新設定並跑 ae check-env，之後開 audience-core-api 與 audience-builder-ui（草稿都在 .agent/reports/drafts/，可平行）。接著：audience-perf-test、suppression-export-design（audience-core-api 合併後）；#390 收件區維運文件補充（fast，發版前做完）；uat 要接真後端實跑欄位管理並目視全站下拉箭頭
 
 ## 注意事項（踩過的坑）
 
