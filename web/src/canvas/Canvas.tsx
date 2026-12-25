@@ -41,6 +41,7 @@ import {
   typeLabel,
   type Def,
   type Layout,
+  type OutputSpec,
 } from './model'
 
 interface PortView {
@@ -69,6 +70,11 @@ interface CardData extends Record<string, unknown> {
   id: string
 }
 type CardNode = Node<CardData, 'card'>
+
+/** 出口標籤用字：欄距只放得下約 3 字。等事件用領域用語（docs/domain/glossary.md）；A/B 組名是使用者取的，括號也是名字的一部分 */
+const EVENT_TAG: Record<string, string> = { occurred: '發生', timeout: '逾時' }
+const tagText = (type: string, s: OutputSpec) =>
+  type === 'SplitTestNode' ? s.label : type === 'WaitForEventNode' ? EVENT_TAG[s.port] : portName(s)
 
 const CardView = memo(function CardView({ data }: NodeProps<CardNode>) {
   // 拉線中：來源自己與不能被連的節點（進入條件）變淡，其他節點游標移上綠框
@@ -107,7 +113,6 @@ const CardView = memo(function CardView({ data }: NodeProps<CardNode>) {
             className="out-btn"
             data-connected={p.connected ? 'true' : 'false'}
             data-optional={p.optional ? 'true' : undefined}
-            data-label={p.multi ? p.label : undefined}
             aria-label={p.aria}
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => {
@@ -117,6 +122,11 @@ const CardView = memo(function CardView({ data }: NodeProps<CardNode>) {
               data.onPort(data.id, p.port)
             }}
           />
+          {p.multi && (
+            <span className="port-tag" title={p.label} aria-hidden="true">
+              {p.label}
+            </span>
+          )}
         </Handle>
       ))}
     </div>
@@ -124,7 +134,6 @@ const CardView = memo(function CardView({ data }: NodeProps<CardNode>) {
 })
 
 interface LinkData extends Record<string, unknown> {
-  label: string
   route: Route
   selected: boolean
   /** 可見範圍（畫面像素）右緣：面板浮在畫布右側時要扣掉面板寬 */
@@ -163,11 +172,6 @@ function LinkView(props: EdgeProps<Edge<LinkData>>) {
             <path d="M0 0L10 5L0 10z" />
           </marker>
         </defs>
-        {data.label && (
-          <text className="e-label" x={route.mid.x} y={route.mid.y - 6} textAnchor="middle">
-            {data.label}
-          </text>
-        )}
       </g>
       {button && !data.locked && (
         <EdgeLabelRenderer>
@@ -196,8 +200,8 @@ const MINI_STROKE = () => 'var(--color-text-muted)'
 const nodeTypes = { card: CardView }
 const edgeTypes = { link: LinkView }
 
-/** 小地圖尺寸與邊距（右下角） */
-const MINI = { w: 160, h: 100, edge: 15 } as const
+/** 小地圖尺寸（畫布下方底列；.cv-map 160×44 扣掉 1px 框線） */
+const MINI = { w: 158, h: 42 } as const
 const PAD = 24
 /** 自動縮放（載入、新增節點、接線）規則見 graph/card.ts pickZoom：75%～100%，手機最高 125%；只有「看全圖」可以更小 */
 const AUTO_MIN = 0.75
@@ -408,14 +412,27 @@ function RevealSelected({
 function MiniGate({ size, positions }: { size: Size; positions: Positions }) {
   const [x, y, zoom] = useStore((s) => s.transform)
   const b = bounds(positions)
-  if (size.w > 0 && isNarrow(size.w)) return null
   if (b && size.w > 0 && size.h > 0) {
     const seen = size.w
     const l = x + b.minX * zoom
     const t = y + b.minY * zoom
     if (l >= -0.5 && t >= -0.5 && l + b.bw * zoom <= seen + 0.5 && t + b.bh * zoom <= size.h + 0.5) return null
   }
-  return <MiniMap aria-hidden="true" style={{ width: MINI.w, height: MINI.h, margin: MINI.edge }} pannable zoomable nodeStrokeWidth={2} nodeColor={MINI_FILL} nodeStrokeColor={MINI_STROKE} />
+  return (
+    <div className="cv-map">
+      <MiniMap
+        aria-hidden="true"
+        style={{ width: MINI.w, height: MINI.h }}
+        pannable
+        zoomable
+        nodeStrokeWidth={2}
+        nodeColor={MINI_FILL}
+        nodeStrokeColor={MINI_STROKE}
+        bgColor="var(--color-graph-bg)"
+        maskColor="color-mix(in srgb, var(--color-neutral-bg) 60%, transparent)"
+      />
+    </div>
+  )
 }
 
 /** 右緣 48px 漸層：還有節點在畫面右緣之外才顯示（整張放得下、捲到底就消失） */
@@ -426,39 +443,45 @@ function RightFade({ size, positions }: { size: Size; positions: Positions }) {
   return <div className="cvfade" hidden={!more} aria-hidden="true" />
 }
 
-function ZoomBar({ wrap, positions, size }: { wrap: Wrap; positions: Positions; size: Size }) {
+const tooSmall = (zoom: number) => zoom < READABLE - 0.0005
+
+/** 縮放過小的提醒：浮在畫布左下 */
+function ZoomNote({ wrap, positions }: { wrap: Wrap; positions: Positions }) {
+  const rf = useReactFlow()
+  const low = useStore((s) => tooSmall(s.transform[2]))
+  if (!low) return null
+  return (
+    <div className="zfnote">
+      <span>縮小檢視中，文字偏小</span>
+      <button type="button" className="btn secondary sm" onClick={() => place(rf, wrap, positions)}>
+        回到可讀大小
+      </button>
+    </div>
+  )
+}
+
+function ZoomBar({ wrap, positions }: { wrap: Wrap; positions: Positions }) {
   const rf = useReactFlow()
   const zoom = useStore((s) => s.transform[2])
-  if (size.w > 0 && isNarrow(size.w)) return null
-  const low = zoom < READABLE - 0.0005
+  const low = tooSmall(zoom)
   return (
-    <>
-      {low && (
-        <div className="zfnote">
-          <span>縮小檢視中，文字偏小</span>
-          <button type="button" className="btn secondary sm" onClick={() => place(rf, wrap, positions)}>
-            回到可讀大小
-          </button>
-        </div>
-      )}
-      <div className="zoombar" role="group" aria-label="縮放">
-        <button type="button" className="btn secondary sm" aria-label="縮小" onClick={() => void rf.zoomOut()}>
-          −
-        </button>
-        <span className={`pct${low ? ' low' : ''}`} aria-live="off">
-          {Math.round(zoom * 100)}%
-        </span>
-        <button type="button" className="btn secondary sm" aria-label="放大" onClick={() => void rf.zoomIn()}>
-          +
-        </button>
-        <button type="button" className="btn secondary sm" aria-label="看全圖" title="看全圖：整張圖縮進畫布" onClick={() => fitAll(rf, wrap, positions)}>
-          ⤢
-        </button>
-        <button type="button" className="btn secondary sm" aria-label="符合寬度" title="符合寬度：放大到填滿畫布寬（最大 100%）" onClick={() => fitWidth(rf, wrap, positions)}>
-          ⇔
-        </button>
-      </div>
-    </>
+    <div className="zoombar" role="group" aria-label="縮放">
+      <button type="button" className="btn secondary sm" aria-label="縮小" onClick={() => void rf.zoomOut()}>
+        −
+      </button>
+      <span className={`pct${low ? ' low' : ''}`} aria-live="off">
+        {Math.round(zoom * 100)}%
+      </span>
+      <button type="button" className="btn secondary sm" aria-label="放大" onClick={() => void rf.zoomIn()}>
+        +
+      </button>
+      <button type="button" className="btn secondary sm" aria-label="看全圖" title="看全圖：整張圖縮進畫布" onClick={() => fitAll(rf, wrap, positions)}>
+        ⤢
+      </button>
+      <button type="button" className="btn secondary sm" aria-label="符合寬度" title="符合寬度：放大到填滿畫布寬（最大 100%）" onClick={() => fitWidth(rf, wrap, positions)}>
+        ⇔
+      </button>
+    </div>
   )
 }
 
@@ -529,6 +552,8 @@ function CanvasBody({
   }, [full])
   const positions = useCallback(() => fullRef.current.nodes, [])
   const size = useBoxSize(wrap)
+  // 手機沒有底列（縮放列與小地圖）
+  const foot = !(size.w > 0 && isNarrow(size.w))
   const [moved, setMoved] = useState<string | null>(null)
   useEffect(() => {
     if (!moved) return
@@ -559,7 +584,7 @@ function CanvasBody({
           y: outletY(i, specs.length),
           connected: used.has(s.port),
           optional: !!s.optional,
-          label: portName(s),
+          label: tagText(n.type, s),
           multi: specs.length > 1,
           aria: specs.length > 1 ? `從『${name}』的『${portName(s)}』出口拉線到下一步` : `從『${name}』的出口拉線到下一步`,
         }))
@@ -601,7 +626,6 @@ function CanvasBody({
     const out: Edge<LinkData>[] = []
     for (const n of def.nodes) {
       const specs = outputSpecs(n)
-      const multi = specs.length > 1
       for (const t of targetsOf(n)) {
         if (!ids.has(t.target)) continue
         const a = drag[n.id] ?? full.nodes[n.id] ?? { x: 0, y: 0 }
@@ -620,7 +644,6 @@ function CanvasBody({
           focusable: false,
           zIndex: selectedEdge === id ? 10 : 0,
           data: {
-            label: multi && idx >= 0 ? portName(specs[idx]) : '',
             route: routeEdge(from, a, b, cards),
             selected: selectedEdge === id,
             visibleRight: size.w,
@@ -689,107 +712,114 @@ function CanvasBody({
   const acceptsDrop = (e: React.DragEvent) => !locked && [...(e.dataTransfer?.types ?? [])].includes(NODE_MIME)
 
   return (
-    <div
-      className={`canvas-wrap${linking ? ' linking' : ''}${menu ? ' menuopen' : ''}${over ? ' dragover' : ''}`}
-      ref={wrap}
-      onDragOver={(e) => {
-        if (!acceptsDrop(e)) return
-        e.preventDefault()
-        setOver(true)
-      }}
-      onDragLeave={(e) => {
-        if (e.currentTarget === e.target) setOver(false)
-      }}
-      onDrop={(e) => {
-        setOver(false)
-        const type = e.dataTransfer?.getData(NODE_MIME)
-        if (!type || locked) return
-        e.preventDefault()
-        const at = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY })
-        onAddAt(type, { x: Math.round(at.x - CARD_W / 2), y: Math.round(at.y - CARD_H / 2) })
-      }}
-    >
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        defaultViewport={{ x: PAD, y: PAD, zoom: AUTO_MIN }}
-        minZoom={MIN_ZOOM}
-        maxZoom={MAX_ZOOM}
-        nodesConnectable={!locked}
-        nodeDragThreshold={4}
-        connectionRadius={24}
-        isValidConnection={isValidConnection}
-        onConnect={handleConnect}
-        onConnectStart={(e) => {
-          const pt = 'touches' in e ? e.touches[0] : e
-          pressAt.current = pt ? { x: pt.clientX, y: pt.clientY } : null
+    <div className="cv-col">
+      <div
+        className={`canvas-wrap${foot ? ' footed' : ''}${linking ? ' linking' : ''}${menu ? ' menuopen' : ''}${over ? ' dragover' : ''}`}
+        ref={wrap}
+        onDragOver={(e) => {
+          if (!acceptsDrop(e)) return
+          e.preventDefault()
+          setOver(true)
         }}
-        onConnectEnd={handleConnectEnd}
-        onEdgeClick={(_, edge) => onSelectEdge(edge.id)}
-        onPaneClick={() => {
-          onSelectEdge(null)
-          setMenu(null)
+        onDragLeave={(e) => {
+          if (e.currentTarget === e.target) setOver(false)
         }}
-        nodesFocusable={false}
-        edgesFocusable={false}
-        elementsSelectable={false}
-        zoomOnDoubleClick={false}
-        preventScrolling={false}
-        disableKeyboardA11y
-        onNodeDrag={(_, node) => setDrag((d) => ({ ...d, [node.id]: node.position }))}
-        onNodeDragStop={(_, node) => {
-          onMove(node.id, { x: Math.round(node.position.x), y: Math.round(node.position.y) })
-          setDrag({})
+        onDrop={(e) => {
+          setOver(false)
+          const type = e.dataTransfer?.getData(NODE_MIME)
+          if (!type || locked) return
+          e.preventDefault()
+          const at = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY })
+          onAddAt(type, { x: Math.round(at.x - CARD_W / 2), y: Math.round(at.y - CARD_H / 2) })
         }}
       >
-        <MiniGate size={size} positions={positions} />
-      </ReactFlow>
-      <RightFade size={size} positions={positions} />
-      <ZoomBar wrap={wrap} positions={positions} size={size} />
-      <FitOnChange signature={signature} wrap={wrap} positions={positions} panelOpen={panelOpen} />
-      <RevealSelected selectedId={selectedId} panelOpen={panelOpen} boxW={size.w} wrap={wrap} positions={positions} onMoved={setMoved} />
-      {movedNode && !isStacked(size.w) && (
-        <p className="zfhint" aria-live="polite">
-          已移動畫面，讓『{displayName(movedNode)}』露出來
-        </p>
-      )}
-      {over && <div className="dropmsg">放開就新增在這裡</div>}
-      {/* 首次提示：放在畫布容器內、viewport 之外，不跟著平移縮放 */}
-      {hint && !menu && (
-        <div className="coach">
-          <span>從節點右邊的圓點按住、拉到下一個節點就連好了。連錯了？點那條線，按「移除連線」。</span>
-          <button type="button" onClick={dismissHint}>
-            知道了
-          </button>
-        </div>
-      )}
-      {menu && (
-        <>
-          <svg className="menu-line" aria-hidden="true">
-            <path d={`M${menu.start.x} ${menu.start.y} L${menu.drop.x} ${menu.drop.y}`} />
-          </svg>
-          <div className="cmenu" ref={menuRef} role="group" aria-label="接上新節點" style={{ left: menu.x, top: menu.y }}>
-            <h4>接上新節點</h4>
-            {PALETTE.flatMap((g) => g.items).map((it) => (
-              <button
-                key={it.type}
-                type="button"
-                className={`m cat-${categoryOf(it.type).category}`}
-                onClick={() => {
-                  onAddAt(it.type, { x: Math.round(menu.flow.x), y: Math.round(menu.flow.y - CARD_H / 2) }, menu.from)
-                  setMenu(null)
-                }}
-              >
-                {typeLabel(it.type)}
-              </button>
-            ))}
-            <button type="button" className="m cancel" onClick={() => setMenu(null)}>
-              取消
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          defaultViewport={{ x: PAD, y: PAD, zoom: AUTO_MIN }}
+          minZoom={MIN_ZOOM}
+          maxZoom={MAX_ZOOM}
+          nodesConnectable={!locked}
+          nodeDragThreshold={4}
+          connectionRadius={24}
+          isValidConnection={isValidConnection}
+          onConnect={handleConnect}
+          onConnectStart={(e) => {
+            const pt = 'touches' in e ? e.touches[0] : e
+            pressAt.current = pt ? { x: pt.clientX, y: pt.clientY } : null
+          }}
+          onConnectEnd={handleConnectEnd}
+          onEdgeClick={(_, edge) => onSelectEdge(edge.id)}
+          onPaneClick={() => {
+            onSelectEdge(null)
+            setMenu(null)
+          }}
+          nodesFocusable={false}
+          edgesFocusable={false}
+          elementsSelectable={false}
+          zoomOnDoubleClick={false}
+          preventScrolling={false}
+          disableKeyboardA11y
+          onNodeDrag={(_, node) => setDrag((d) => ({ ...d, [node.id]: node.position }))}
+          onNodeDragStop={(_, node) => {
+            onMove(node.id, { x: Math.round(node.position.x), y: Math.round(node.position.y) })
+            setDrag({})
+          }}
+        >
+        </ReactFlow>
+        <RightFade size={size} positions={positions} />
+        {foot && <ZoomNote wrap={wrap} positions={positions} />}
+        <FitOnChange signature={signature} wrap={wrap} positions={positions} panelOpen={panelOpen} />
+        <RevealSelected selectedId={selectedId} panelOpen={panelOpen} boxW={size.w} wrap={wrap} positions={positions} onMoved={setMoved} />
+        {movedNode && !isStacked(size.w) && (
+          <p className="zfhint" aria-live="polite">
+            已移動畫面，讓『{displayName(movedNode)}』露出來
+          </p>
+        )}
+        {over && <div className="dropmsg">放開就新增在這裡</div>}
+        {/* 首次提示：放在畫布容器內、viewport 之外，不跟著平移縮放 */}
+        {hint && !menu && (
+          <div className="coach">
+            <span>從節點右邊的圓點按住、拉到下一個節點就連好了。連錯了？點那條線，按「移除連線」。</span>
+            <button type="button" onClick={dismissHint}>
+              知道了
             </button>
           </div>
-        </>
+        )}
+        {menu && (
+          <>
+            <svg className="menu-line" aria-hidden="true">
+              <path d={`M${menu.start.x} ${menu.start.y} L${menu.drop.x} ${menu.drop.y}`} />
+            </svg>
+            <div className="cmenu" ref={menuRef} role="group" aria-label="接上新節點" style={{ left: menu.x, top: menu.y }}>
+              <h4>接上新節點</h4>
+              {PALETTE.flatMap((g) => g.items).map((it) => (
+                <button
+                  key={it.type}
+                  type="button"
+                  className={`m cat-${categoryOf(it.type).category}`}
+                  onClick={() => {
+                    onAddAt(it.type, { x: Math.round(menu.flow.x), y: Math.round(menu.flow.y - CARD_H / 2) }, menu.from)
+                    setMenu(null)
+                  }}
+                >
+                  {typeLabel(it.type)}
+                </button>
+              ))}
+              <button type="button" className="m cancel" onClick={() => setMenu(null)}>
+                取消
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+      {foot && (
+        <div className="cv-foot">
+          <ZoomBar wrap={wrap} positions={positions} />
+          <MiniGate size={size} positions={positions} />
+        </div>
       )}
     </div>
   )

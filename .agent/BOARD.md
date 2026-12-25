@@ -134,9 +134,10 @@
 | audience-ui | designer | done | 2 | PR #371 |
 | landing-hardening-api | backend | done | 0 | PR #377 |
 | trace-stop-close-api | backend | review | 0 | PR #376；qa PASS |
-| ui-polish-fix | frontend | review | 0 | PR #378；qa PASS |
+| ui-polish-fix | frontend | done | 0 | PR #378 |
 | field-registry-api | backend | in-progress | 0 |  |
-| landing-sender-guard-fix | backend | in-progress | 0 |  |
+| landing-sender-guard-fix | backend | qa | 0 | PR #383 |
+| audience-demo-data | backend | in-progress | 0 |  |
 
 ## 卡住／待甲方決定
 
@@ -207,9 +208,7 @@
 - 2026-12-25 deps-spring-vuln-fix 已合併（PR #368，Spring Boot 4.1.4）；security 重審中 → ae docs commit（sandbox 連不到 origin，由甲方在終端機跑）→ PR #366 CI 綠 → ae release finish v0.4.0。開 v0.5.0 第一張單前先跑 ae check-env setup（會重裝 node_modules，先確認甲方沒開著 make web-dev）。下張 architect 單順手：INIT-01／DESIGN-01 的 Spring Boot 版本過時
 - v0.5.0 後續單：audience-surge-ui（designer，D-108 放行／略過畫面，等兩張設計單合併）；suppression-export-design／-ui（D-102～D-105，audience-core-api 合併後）；條件句、人數、樣本三個元件補進 MASTER.md。後端單在 sandbox 跑 make check 要用 JAVA_TOOL_OPTIONS 指定 tmpdir 與 mockito agent（寫法見 .agent/reports/audience-ui.qa.md）
 - v0.5.0 排程（docs/design/audience.md 派工表）：前端 5 張都改 app.css 必須依序 ui-polish-fix → field-registry-ui → audience-builder-ui → canvas-dictionary-ui → canvas-audience-ui（後者偏大，開單時考慮拆出 D-108 畫面）；後端第 2 批起依序；前後端可平行
-- 開 ui-polish-fix 或 field-registry-ui 時寫進背景：下拉箭頭規則寫在共用 select，既有頁面會一起換，要目視既有下拉；箭頭色寫死成 --color-text-muted 色值（data URI 不能用變數），改 token 要同步
 - 工具誤判（2026-12-25）：ae pr ruling audience-design 印「仲裁提到的測試 web/tests/acceptance、WA/canvas-fit-fix/editor-fit.test.tsx、WA/canvas-zoom-filter-fix/css-rules.test.ts 不在這張單的『驗收測試』範圍：先 ae task amend 寫一行…」；這張是 docs 設計單，仲裁只是在說之後的實作單會受影響，不該加進範圍。未加，直接照仲裁追加
-- 2026-12-25 v0.5.0 進度：兩張設計單甲方已核可並合併（PR #371、#372）。第一批 landing-hardening-api（V15）、trace-stop-close-api、ui-polish-fix 開工，先 qa A 寫驗收測試。接著開 audience-demo-data、audience-surge-ui（designer）、field-registry-api（V16，等 V15）；audience-core-api 合併後開 audience-perf-test（量查詢耗時與 V17 索引，D-038）。派工內容以 docs/design/audience.md 派工表為準
 - 開 journey-audience-api 時：把 A/trace-stop-close-api/TraceStopCloseAcceptanceTest.java 加進驗收測試範圍（準備資料處補啟用事件，斷言不改）；設計的受影響測試表沒有它
 - 下一張 designer 單（audience-surge-ui）追認 ui-polish-fix：KeyValues 一律一行欄名一行值（客戶頁客戶屬性從兩欄變單欄）；審核頁「退回」改紅色樣式、旅程頁標頭的「退回」未改；出口標籤用「發生」「逾時」；縮放列仍是文字符號（圖示要改 components/CanvasIcons.tsx）
 - 下張 architect 單順手：docs/design/audience.md 受影響測試表補 journey-review-ui/queue-history.test.tsx（ui-polish-fix）。下張 designer 單：rv-review-states 舊文字更新、註明 fx-review 標頭以下不變、追認審核頁非管理員提示「你可以查看送審內容；若是你送的，可在旅程頁撤回送審。」
@@ -219,6 +218,8 @@
 - uat 確認後關 issue：#362～#365（PR #377）、#354（PR #376）、#351 #356 #361（PR #378）
 - 開 journey-audience-api 時併入缺陷修正：DefaultEnrollmentAdvancer.terminate 補完軌跡列時清掉 evaluated（達成目標、全域退出、喚醒後結束），修法與驗收條件見 .agent/reports/trace-stop-close-api.review.md
 - 開 audience-entry-engine 時：保留 JourneyStopSweeper 的補完行為，並把 A/trace-stop-close-api/ 列為須維持通過。下張 architect 單：spec 07 §5 補「非喚醒的結束補完該列時保留原 evaluated」。uat 目視一筆新的停止資料（軌跡停在等待節點顯示已中止、進階資訊沒有尚未離開）
+- field-registry-api：驗收條件 2「改型別被擋（FIELD_IN_USE）」要有受眾表才測得到，本單不驗、qa B 不因此判 FAIL；開 audience-core-api 時把它寫進驗收條件
+- 2026-12-25 v0.5.0 進度：已合併 landing-hardening-api（PR #377）、ui-polish-fix（PR #378）。trace-stop-close-api（PR #376）審查過、等 CI 合併；landing-sender-guard-fix（PR #383）等 CI 再派 qa B；field-registry-api（V16）、audience-demo-data 實作中；field-registry-ui 開工（qa A）。接著：audience-core-api（等 V16）、audience-surge-ui（designer）、audience-perf-test。field-registry-api 會改 .env.example，合併後要請甲方跑 ae check-env
 
 ## 注意事項（踩過的坑）
 

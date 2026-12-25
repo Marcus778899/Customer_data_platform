@@ -1,4 +1,5 @@
 // 審核畫面的純邏輯：按鈕可見性（rv-matrix）、錯誤提示、等待時間、節點比對、紀錄列
+import { ROLE_LABEL } from '../../auth'
 import { ApiError } from '../../api/client'
 import type { CurrentUser, DraftDefinition, JourneyDetail, JourneyNode, Review } from '../../api/types'
 import { displayName, summaryOf } from '../../canvas/model'
@@ -20,7 +21,7 @@ export const NOT_PUBLISHED = '尚未發佈的旅程不能停止或刪除草稿�
 export const LOCKED = '草稿送審中，內容已鎖定。要修改或刪除，請先撤回送審。'
 export const OWN_APPROVE = '不能核准自己送審的版本，請另一位管理員審核。'
 export const NOT_OWNER = '只有送審者或管理員可以撤回。'
-export const ADMIN_ONLY = '只有管理員可以處理審核。'
+export const adminOnly = (role: CurrentUser['role']) => `只有管理員可以核准或退回。你的角色是${ROLE_LABEL[role]}。`
 
 type Submitter = { submitted_by: { user_id: string } | null } | null | undefined
 
@@ -83,13 +84,14 @@ export function headerReason(specs: ActionSpec[]): string | null {
 /** 審核頁的兩顆鈕：非管理員停用；自己送的核准停用 */
 export function reviewPageActions(review: Review, user: CurrentUser): ActionSpec[] {
   const admin = user.role === 'ADMIN'
+  const blocked = admin ? undefined : adminOnly(user.role)
   return [
-    { key: 'reject', label: '退回', kind: 'secondary', disabled: admin ? undefined : ADMIN_ONLY },
+    { key: 'reject', label: '退回', kind: 'danger', disabled: blocked },
     {
       key: 'approve',
       label: '核准並發佈',
       kind: 'primary',
-      disabled: !admin ? ADMIN_ONLY : isMine(review, user) ? OWN_APPROVE : undefined,
+      disabled: blocked ?? (isMine(review, user) ? OWN_APPROVE : undefined),
     },
   ]
 }
