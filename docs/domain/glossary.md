@@ -37,6 +37,8 @@
 | 欄位管理 | `field_definition`、`event_definition` | 欄位管理 | 管理員確認欄位與事件的顯示名稱、型別、敏感等級後啟用；啟用的才出現在下拉 | D-101、`fields.md` |
 | 敏感等級 | `sensitivity`（`PUBLIC`／`INTERNAL`／`PII`／`RESTRICTED`） | 一般／內部／個資／高度敏感 | 決定誰能用這個欄位當條件、受眾樣本看不看得到值 | `fields.md` §3 |
 | 進入受眾就觸發 | `AudienceSourceNode` | 進入受眾就觸發 | 發佈後才變成受眾成員的人自動進旅程；發佈時已在內的人不進 | D-100、`journeys.md` §4.2 |
+| 入口暫停 | `entry hold`（放行 `release`、略過 `skip`） | （由 audience-surge-ui 定） | 單次進入受眾的人數超過門檻時先不建旅程進度，等管理員決定 | D-108、`journeys.md` §4.3 |
+| 平台時區 | `CDP_TIME_ZONE`、`time_zone` | （由 designer 定） | 受眾條件的日期與日期區間用的時區，全平台一個；跟顯示時間用的瀏覽器時區（D-016）不同 | `audience.md` §3.1 |
 | 抖動抑制 | `debounce` | （由 designer 定） | 一段時間內反覆進出受眾只觸發一次 | spec 03 §5 |
 | 歸戶 | `resolve` | （無畫面） | 依識別碼認出資料屬於哪位客戶；客戶資料認不到就建新客戶，事件資料認不到就等 | spec 01 §5、rules.md「收件區」 |
 | 外部鍵 | `external_key` | （無畫面） | 來源系統自己的事件代號（例訂單編號）；同一送件方送兩次視為同一事件 | `landing.md` §4 |

@@ -39,6 +39,7 @@
 | POST | `/api/v1/audiences/estimate` | `definition`、`segment_id`?（編輯中的受眾，供循環檢查） | `200` `Estimate`；不存檔 | `400`、`409` `AUDIENCE_CYCLE`、`503` |
 | POST | `/api/v1/audiences/sample` | 同上 | `200` `Sample` | 同上 |
 
+- `GET /api/v1/settings`（角色 `VIEWER` 以上）→ `200` `{ "time_zone": "Asia/Taipei" }`；只放前端需要的非機密設定
 - 列表不帶人數（每格由前端各自呼叫 `/estimate`，同時最多 2 個）
 - `Estimate`：`{ "count", "matched", "excluded", "total", "as_of" }`；`matched` = 符合條件樹、`excluded` = 其中被排除的、`count` = `matched` − `excluded`、`total` = 全部客戶數；是 `as_of` 當下的精確計數、不抽樣
 - `Sample`：`{ "items": SampleRow[], "columns": Column[], "as_of" }`；每次呼叫重新隨機挑，最多 20 位、不重複；成員不足 20 位時全部回
@@ -68,14 +69,16 @@
 | | `WITHIN_LAST` `MORE_THAN_AGO` `WITHIN_NEXT` | 期間（§3.1） |
 | `DATE` | `ANNIVERSARY_WITHIN_NEXT`（每年的這一天在未來 N 天內，生日用；2/29 在平年算 2/28） | `P<n>D`，1–366 天 |
 | `ENUM` | `EQ` `NEQ`；`IN` `NOT_IN` | `allowed_values` 之一；1 個以上 |
-| `ARRAY` | `CONTAINS_ANY` `CONTAINS_ALL`；`NOT_CONTAINS`；`IS_EMPTY` | 1–100 個 string 或 number；單一值；無 |
+| `ARRAY` | `CONTAINS_ANY` `CONTAINS_ALL`；`NOT_CONTAINS`；`IS_EMPTY` | string[]（1–100 個）；一個 string；不帶。元素是數字也送字串，見下 |
 | 全部 | `IS_NULL` `IS_NOT_NULL` | 不帶 `value` |
 
 - 缺值（沒有這個鍵或 `null`）與型別不符的資料：只有 `IS_NULL`／`IS_NOT_NULL`、`IS_EMPTY`（缺值或 `[]` 成立）會判斷，其他運算子**一律不成立**（含 `NEQ`、`NOT_IN`、`NOT_CONTAINS`）；`IS_NULL` 只看有沒有值，型別不符算有值。包在 `NOT` 群組裡則翻成成立。與 `journeys.md` §4 同一套語意，§4.1 的測試向量中同名運算子結果必須相同
+- `ARRAY` 的元素比對：`value` 一律是字串；元素是字串時要完全相同，元素是 number 時把 `value` 當數字比（`"5"` 符合 `5`、`5.0`；`value` 不是數字寫法就不符合），其他型別的元素不符合
 - 文字比對分大小寫、不去空白；`%`、`_` 是一般字元
 
 ### §3.1 時間
 
+- 平台時區 = `CDP_TIME_ZONE`（IANA 名稱），由 `GET /api/v1/settings` 提供（§2）。使用者在畫面選的日期或日期時間（`DATETIME` 屬性的 `value`、`ABSOLUTE` 的 `from`／`to`）一律由前端以**平台時區**換成帶時區的字串，不用瀏覽器時區：同一個受眾不因誰編輯而不同。畫面顯示「某件事何時發生」仍用瀏覽器時區（D-016）
 - 期間：`P<n>D`（1–3650）或 `PT<n>H`（1–8760），一天固定 24 小時；`DATE` 只收 `P<n>D`。沒有月、年：前端提供這些單位時換算成 30、365 天，說明文字寫天數
 - 「現在」= 同一次計算共用的後端時間（`as_of`）。`DATETIME` 與事件：`WITHIN_LAST` = `[現在 − 期間, 現在]`、`MORE_THAN_AGO` = 早於 `現在 − 期間`（不含）、`WITHIN_NEXT` = `[現在, 現在 + 期間]`
 - `DATE` 以時區 `CDP_TIME_ZONE` 的今天計，單位為日，邊界規則相同（`P7D` 的 `WITHIN_NEXT` = 今天到第 7 天，都含）

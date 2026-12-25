@@ -25,7 +25,7 @@
 | | `status` | `DefinitionStatus` | |
 | | `needs_review` | bool | `true` = 升級時自動啟用、管理員還沒確認過（§5）；任何一次成功的 `PATCH` 後為 `false` |
 | | `operators` | string[] | 這個型別在**受眾**可用的運算子（`audience.md` §3） |
-| | `journey_operators` | string[] | 在**旅程**條件可用的運算子（`journeys.md` §4 的子集） |
+| | `journey_operators` | string[] | 在**旅程**條件（條件節點、`event_filter`、`global_exit`）可用的運算子，逐型別見下表；前端照這個欄位列選項 |
 | | `used_by_count` | `{ "audiences": int, "journeys": int }` | 引用它的受眾（最新版本）數、`ACTIVE` 旅程（最新版本）數；沒有為 0 |
 | | `first_seen_at` `last_seen_at` | time \| null | 還沒看過資料為 `null`；`last_seen_at` 誤差 ≤ 1 分鐘 |
 | | `updated_by` `updated_at` | `UserRef` \| null、time | `null` = 系統或管理金鑰 |
@@ -34,21 +34,35 @@
 | | `property_count` | int | 這個事件 `ACTIVE` 的屬性數 |
 | | `recent_count` | int | 近 30 天筆數（依 `occurred_at`） |
 
+| `data_type` | `operators`（受眾，語意 `audience.md` §3） | `journey_operators`（旅程，語意 `journeys.md` §4） |
+|---|---|---|
+| `STRING` | `EQ` `NEQ` `CONTAINS` `NOT_CONTAINS` `STARTS_WITH` `ENDS_WITH` `IN` `NOT_IN` | `EQ` `NEQ` `CONTAINS` `IN` `NOT_IN` |
+| `NUMBER` | `EQ` `NEQ` `GT` `GTE` `LT` `LTE` `BETWEEN` | `EQ` `NEQ` `GT` `GTE` `LT` `LTE` |
+| `BOOLEAN` | `EQ` | `EQ` |
+| `DATE` | `BEFORE` `AFTER` `BETWEEN` `WITHIN_LAST` `MORE_THAN_AGO` `WITHIN_NEXT` `ANNIVERSARY_WITHIN_NEXT` | （無） |
+| `DATETIME` | 同 `DATE`，沒有 `ANNIVERSARY_WITHIN_NEXT` | （無） |
+| `ENUM` | `EQ` `NEQ` `IN` `NOT_IN` | `EQ` `NEQ` `IN` `NOT_IN` |
+| `ARRAY` | `CONTAINS_ANY` `CONTAINS_ALL` `NOT_CONTAINS` `IS_EMPTY` | `CONTAINS` |
+| 全部另加，排在最後 | `IS_NULL` `IS_NOT_NULL` | `IS_NULL` `IS_NOT_NULL` |
+
+兩個清單依上表順序回傳。旅程要比日期請先建受眾再引用。
+
 ## §2 端點
 
 | Method | Path | Request | 成功 | 錯誤 |
 |---|---|---|---|---|
-| GET | `/api/v1/fields` | 皆選填：`scope`、`event_name`、`status`（預設 `ACTIVE`） | `200` `{ "items": FieldDefinition[] }`，依 `display_name`（`null` 以 `key` 代替）再 `key` 排序；不分頁（上限見 §4） | `400`；`403` `FORBIDDEN`（非 `ADMIN` 查 `PENDING`／`DISABLED`） |
+| GET | `/api/v1/fields` | 皆選填：`scope`、`event_name`、`status`（可多個，逗號分隔，預設 `ACTIVE`） | `200` `{ "items": FieldDefinition[] }`，依 `display_name`（`null` 以 `key` 代替）再 `key` 排序；不分頁（上限見 §4） | `400`；`403` `FORBIDDEN`（非 `ADMIN` 的 `status` 含 `PENDING`） |
 | POST | `/api/v1/fields` | `scope` `event_name`? `key` `display_name` `data_type` `sensitivity` `allowed_values`? `description`? | `201` `FieldDefinition`（`ACTIVE`） | `400`、`404` `EVENT_DEFINITION_NOT_FOUND`、`409` `DEFINITION_EXISTS`（任何狀態已有同鍵）／`DISPLAY_NAME_TAKEN` |
 | PATCH | `/api/v1/fields/{field_id}` | `display_name`? `data_type`? `sensitivity`? `allowed_values`? `description`? `status`?（`ACTIVE`／`DISABLED`） | `200` `FieldDefinition` | `400`、`404` `FIELD_NOT_FOUND`、`409` `DISPLAY_NAME_TAKEN`／`FIELD_IN_USE`（§4） |
 | GET | `/api/v1/fields/{field_id}/values` | — | `200` `{ "items": string[], "as_of" }`：條件「值」的建議 | `404` `FIELD_NOT_FOUND` |
-| GET | `/api/v1/event-definitions` | `status`（預設 `ACTIVE`） | `200` `{ "items": EventDefinition[] }`，排序同上 | 同 `GET /fields` |
+| GET | `/api/v1/event-definitions` | `status`（同上） | `200` `{ "items": EventDefinition[] }`，排序同上 | 同 `GET /fields` |
 | POST | `/api/v1/event-definitions` | `event_name` `display_name` `description`? | `201` `EventDefinition`（`ACTIVE`） | `400`、`409` `DEFINITION_EXISTS`／`DISPLAY_NAME_TAKEN` |
 | PATCH | `/api/v1/event-definitions/{event_name}` | `display_name`? `description`? `status`? | `200` `EventDefinition` | `400`、`404` `EVENT_DEFINITION_NOT_FOUND`、`409` `DISPLAY_NAME_TAKEN` |
 
+- 停用項目的名稱：所有角色都可查 `status=ACTIVE,DISABLED`，前端用它把既有受眾、旅程裡的停用欄位與事件寫成顯示名稱並標「已停用」（不可新選）；非 `ADMIN` 的結果不含 `display_name` 為 `null` 的停用項目（從沒啟用過，不會被用到）
 - 變成 `ACTIVE` 時，合併請求後 `display_name` 必須有值；原狀態是 `PENDING`，或 `display_name` 原為 `null`（從待確認直接停用過）時，欄位的 `data_type`、`sensitivity` 必須在請求裡明寫（管理員確認過，不是沿用推測值）。不符 → `400`。`PENDING` 可直接改 `DISABLED`（不使用）；不能改回 `PENDING`
 - `display_name` 在同一 `scope`＋`event_name`（事件為全部事件）的 `ACTIVE` 之間不可重複（去前後空白後比較）
-- `/values`：`ENUM` 回 `allowed_values`；`ACTIVE` 且 `PUBLIC`／`INTERNAL` 的 `STRING`／`ARRAY` 回最近 1000 筆資料裡的相異值，≤ 50 個、字母序；其他（含 `PII`、`RESTRICTED`）一律 `[]`
+- `/values`：`ENUM` 回 `allowed_values`；`ACTIVE` 且 `PUBLIC`／`INTERNAL` 的 `STRING`／`ARRAY` 回最近 1000 筆資料裡的相異值，≤ 50 個、字母序，一律以字串回：`STRING` 只取字串值；`ARRAY` 取字串與 number 元素，number 寫成數字字串（`5`、`2.5`），可原樣當條件的 `value` 送出（比對規則 `audience.md` §3）；其他（含 `PII`、`RESTRICTED`）一律 `[]`
 
 ### 自動登記
 
@@ -60,7 +74,7 @@
 | 字串符合 `YYYY-MM-DD`／ISO-8601 帶時區 | `DATE`／`DATETIME` |
 | 其他（含物件） | `STRING` |
 
-## §3 敏感等級的效果（設計「待決定」1、2，核可後生效）
+## §3 敏感等級的效果（D-106、D-107）
 
 | 等級 | 誰能用在條件 | 受眾樣本 | 一般畫面（客戶頁、軌跡頁） |
 |---|---|---|---|
@@ -72,7 +86,7 @@
 
 ## §4 停用、改型別與上限
 
-- 停用（`DISABLED`）隨時可以：已存的受眾與已上線的旅程照常計算；之後新引用到它 → 驗證錯誤；同一個受眾的上一版、同一旅程的線上版本已經在用的可以沿用（移除後就不能再加回）。停用事件 = 它的屬性也比照
+- 停用（`DISABLED`）隨時可以：已存的受眾與已上線的旅程照常計算；之後新引用到它 → 驗證錯誤；同一個受眾的上一版、同一旅程的線上版本已經在用的可以沿用（移除後就不能再加回）。停用事件不改它的屬性的 `status`，但事件與屬性都是 `ACTIVE` 時屬性才能新選；事件重新啟用後，屬性恢復原本各自的狀態
 - `data_type` 在有任何受眾最新版本引用此欄位時不可改 → `409` `FIELD_IN_USE`（`detail` 寫受眾名稱，最多 5 個）
 - 提高 `sensitivity` 立即影響樣本；不影響已存受眾
 - `PENDING` 上限 2,000 筆（事件＋欄位合計），超過不再登記、記 `log.warn`；管理員手動新增不受限
@@ -98,8 +112,8 @@
 ```json
 { "field_id": "01JF0FIELD000000000000001", "scope": "PROFILE", "event_name": null, "key": "member_tier", "ref": "member_tier",
   "display_name": "會員等級", "data_type": "ENUM", "sensitivity": "PUBLIC", "allowed_values": ["GOLD", "SILVER"], "description": null,
-  "status": "ACTIVE", "needs_review": false, "operators": ["IN", "NOT_IN", "EQ", "NEQ", "IS_NULL", "IS_NOT_NULL"],
-  "journey_operators": ["IN", "NOT_IN", "EQ", "NEQ", "IS_NULL", "IS_NOT_NULL"],
+  "status": "ACTIVE", "needs_review": false, "operators": ["EQ", "NEQ", "IN", "NOT_IN", "IS_NULL", "IS_NOT_NULL"],
+  "journey_operators": ["EQ", "NEQ", "IN", "NOT_IN", "IS_NULL", "IS_NOT_NULL"],
   "used_by_count": { "audiences": 0, "journeys": 0 },
   "first_seen_at": "2026-12-26T02:00:00Z", "last_seen_at": "2026-12-26T03:00:00Z",
   "updated_by": { "user_id": "01JD0USER0000000000000002", "display_name": "營運主管" }, "updated_at": "2026-12-26T03:05:00Z" }

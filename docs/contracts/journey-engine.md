@@ -194,9 +194,10 @@
 | `403` | `SELF_APPROVAL_FORBIDDEN` | 第二版：核准自己送審的（`journeys.md` §3.3，D-060） | 請另一位管理員核准 |
 | `403` | `ADMIN_KEY_JOURNEY_CREATE_DISABLED` | 第二版：`CDP_ADMIN_KEY_JOURNEY_CREATE` = `false` 時以管理金鑰呼叫 §3.1（`journeys.md` §3.3 第 3 列，D-061） | 改經草稿送審 |
 | `404` | `REVIEW_NOT_FOUND` | 第二版：`journeys.md` §3.2 | 這筆資料不存在 |
-| `404` | `AUDIENCE_NOT_FOUND`／`FIELD_NOT_FOUND`／`EVENT_DEFINITION_NOT_FOUND` | v0.5.0：`audience.md`、`fields.md` | 這筆資料不存在 |
+| `404` | `AUDIENCE_NOT_FOUND`／`FIELD_NOT_FOUND`／`EVENT_DEFINITION_NOT_FOUND`／`ENTRY_HOLD_NOT_FOUND` | v0.5.0：`audience.md`、`fields.md`、`journeys.md` §4.3 | 這筆資料不存在 |
 | `409` | `AUDIENCE_CONFLICT`／`AUDIENCE_CYCLE`／`AUDIENCE_NAME_TAKEN`／`AUDIENCE_IN_USE` | v0.5.0：`audience.md` §2 | `AUDIENCE_CONFLICT`：重新載入；其他顯示 `detail` |
 | `409` | `DEFINITION_EXISTS`／`DISPLAY_NAME_TAKEN`／`FIELD_IN_USE` | v0.5.0：`fields.md` §2 | 顯示 `detail` |
+| `409` | `ENTRY_HOLD_CHANGED`／`ENTRY_HOLD_CLOSED` | v0.5.0：`journeys.md` §4.3 | 重新載入後再決定 |
 | `503` | `AUDIENCE_QUERY_TIMEOUT` | v0.5.0：受眾計算逾時（`audience.md` §2、`journeys.md` §4.2） | 提示稍後再試或簡化條件 |
 | `429` | `LOGIN_RATE_LIMITED` | v0.2.0：登入失敗達上限（`auth.md` §3）；回應帶 `Retry-After` | 顯示稍後再試，不自動重試；`Retry-After` 可直接讀（同源，不受 CORS 暴露標頭限制；dev proxy 與部署的反向代理須原樣轉送） |
 | `405` | `METHOD_NOT_ALLOWED` | 路由存在、方法不符；回應帶 `Allow` 標頭 | — |

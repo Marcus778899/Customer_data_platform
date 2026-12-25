@@ -26,7 +26,7 @@
 | `app_user_audit` | 使用者帳號稽核紀錄（D-098） | `docs/contracts/auth.md` §4.1、本檔 §12「V13」 | V13 | v0.4.0 |
 | `field_definition`、`event_definition` | 資料字典 | `docs/contracts/fields.md`、本檔 §12「V16」 | V16 | v0.5.0 |
 | `audience`、`audience_version` | 受眾與版本 | `docs/contracts/audience.md`、本檔 §12「V17」 | V17 | v0.5.0 |
-| `audience_watch`、`audience_watch_member` | 「進入受眾就觸發」的進出紀錄 | `docs/contracts/journeys.md` §4.2、本檔 §12「V19」 | V19 | v0.5.0 |
+| `audience_watch`、`audience_watch_member`、`audience_entry_hold` | 「進入受眾就觸發」的進出紀錄 | `docs/contracts/journeys.md` §4.2、本檔 §12「V19」 | V19 | v0.5.0 |
 
 ### ⚠️ 客戶資料不在這張清單裡
 
@@ -369,7 +369,7 @@ PRIMARY KEY (event_id)
 | V16 | `V16__field_dictionary.sql` | §12「V16」：`event_definition`、`field_definition` 與既有資料登記（v0.5.0，field-registry-api） |
 | V17 | `V17__audience.sql` | §12「V17」：`audience`、`audience_version`、`ix_event_profile_name_time`（v0.5.0，audience-core-api） |
 | V18 | `V18__journey_audience_versions.sql` | §12「V18」：`journey_definition`、`journey_review` 的 `audience_versions`（v0.5.0，journey-audience-api） |
-| V19 | `V19__audience_watch.sql` | §12「V19」：`audience_watch`、`audience_watch_member`（v0.5.0，audience-entry-engine） |
+| V19 | `V19__audience_watch.sql` | §12「V19」：`audience_watch`、`audience_watch_member`、`audience_entry_hold`（v0.5.0，audience-entry-engine） |
 
 ### 鐵則
 
@@ -605,12 +605,14 @@ DDL 正本為各支 migration；這裡只記語意。全部時間取注入的 `C
 | 項目 | 規則 |
 |---|---|
 | `audience_watch` | PK `(journey_id, node_id)`；`journey_version`、`segment_id`、`audience_versions` JSONB、`debounce_seconds` BIGINT、`active` BOOLEAN、`next_scan_at`、`scan_failures` INT、`last_scan_error`；`ix_audience_watch_due (next_scan_at) WHERE active` |
-| `audience_watch_member` | PK `(journey_id, node_id, profile_id)`；`is_member` BOOLEAN、`suppress_until`（抖動抑制到期時間）、`entry_no` INT、`pending_at`（待建立旅程進度，null = 無）、`attempts` INT、`next_attempt_at`；`ix_audience_watch_member_pending (pending_at) WHERE pending_at IS NOT NULL` |
-| 重算（每個 watch 一個交易，`FOR UPDATE SKIP LOCKED`） | 一次算出目前成員後與表比對：離開 → `is_member = false`；進入 → `is_member = true`，`suppress_until` 為 null 或 ≤ now 時另設 `pending_at = now`、`suppress_until = now + debounce`、`entry_no + 1` |
+| `audience_watch_member` | PK `(journey_id, node_id, profile_id)`；`is_member` BOOLEAN、`suppress_until`（抖動抑制到期時間）、`entry_no` INT、`pending_at`（待建立旅程進度，null = 無）、`held` BOOLEAN 預設 false（在等待名單；與 `pending_at` 不同時成立）、`attempts` INT、`next_attempt_at`；`ix_audience_watch_member_pending (pending_at) WHERE pending_at IS NOT NULL` |
+| `audience_entry_hold`（D-108） | `hold_id` PK、`journey_id`、`node_id`、`node_name`、`segment_id`、`segment_version`、`status`、`threshold`、`waiting_count`、`held_at`、`updated_at`、`resolved_by`、`resolved_at`、`note`；partial unique `(journey_id, node_id) WHERE status = 'OPEN'`；`ix_audience_entry_hold_list (held_at DESC, hold_id DESC)`；結束後的列保留、不改 |
+| 重算（每個 watch 一個交易，`FOR UPDATE SKIP LOCKED`） | 一次算出目前成員後與表比對：離開 → `is_member = false`；進入 → `is_member = true`，`suppress_until` 為 null 或 ≤ now 時另設 `pending_at = now`、`suppress_until = now + debounce`、`entry_no + 1`。這批人數大於門檻、或已有 `OPEN` 暫停 → 改設 `held = true`（不設 `pending_at`、`suppress_until`、不加 `entry_no`），建立或更新暫停；離開者同時清 `held` |
+| 放行、略過（一個交易，先鎖 watch 列再鎖暫停列，與重算、停止、核准同順序） | 放行：`held` 的人改成上列的進入（`pending_at` 等）；略過：`held = false`、`suppress_until = now + debounce`。停止、重新起算、移除節點：清 `held`，`OPEN` 轉 `CANCELLED` |
 | 建立（每人一個交易） | 取 `pending_at` 到期列 → `JourneyRuntime.start` → 清 `pending_at`；`event_id` 由 `(journey_id, node_id, profile_id, entry_no)` 的 SHA-256 前 16 位元組編成 ULID（同 `landing.md` §4 的編碼），靠 `uq_enrollment_trigger` 防重複 |
 | 基準 | 核准交易內 `INSERT … SELECT` 目前成員：`is_member = true`、`pending_at` null、`suppress_until = now + debounce` |
 | 清理 | 旅程停止或節點移除 → `active = false`、清 `pending_at`；`active = false` 的成員列由迴圈分批刪除 |
-| 相容與 down | expand；`DROP TABLE audience_watch_member, audience_watch;`（舊版程式不會觸發受眾入口） |
+| 相容與 down | expand；`DROP TABLE audience_entry_hold, audience_watch_member, audience_watch;`（舊版程式不會觸發受眾入口） |
 
 ### relay（`effect_outbox`，不需 migration）
 
