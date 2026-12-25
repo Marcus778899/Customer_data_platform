@@ -152,7 +152,8 @@ public class FieldService {
         if (!validName(req.key())) {
             errors.add(new FieldError("key", "必填，且須符合 ^[a-z][a-z0-9_]*$、不超過 100 字"));
         }
-        checkDisplayName(req.displayName(), true, errors);
+        String displayName = strip(req.displayName());
+        checkDisplayName(displayName, true, errors);
         DataType type = parseEnum(DataType.class, req.dataType(), "data_type", errors);
         Sensitivity sensitivity = parseEnum(Sensitivity.class, req.sensitivity(), "sensitivity", errors);
         checkDescription(req.description(), errors);
@@ -170,7 +171,7 @@ public class FieldService {
         }
         Instant now = now();
         FieldDefinition field = new FieldDefinition(
-                ids.newId(), scope, req.eventName(), req.key(), req.displayName(), type, sensitivity,
+                ids.newId(), scope, req.eventName(), req.key(), displayName, type, sensitivity,
                 List.copyOf(allowed), req.description(), DefinitionStatus.ACTIVE, false, null, null, null, now);
         try {
             tx.executeWithoutResult(status -> {
@@ -198,7 +199,7 @@ public class FieldService {
         FieldDefinition current = store.lockById(fieldId).orElseThrow(FieldService::fieldNotFound);
         List<FieldError> errors = new ArrayList<>();
         DefinitionStatus requested = patchStatus(body, errors);
-        String displayName = patchText(body, "display_name", errors);
+        String displayName = strip(patchText(body, "display_name", errors));
         if (displayName != null) {
             checkDisplayName(displayName, true, errors);
         }
@@ -270,7 +271,8 @@ public class FieldService {
         if (!validName(req.eventName())) {
             errors.add(new FieldError("event_name", "必填，且須符合 ^[a-z][a-z0-9_]*$、不超過 100 字"));
         }
-        checkDisplayName(req.displayName(), true, errors);
+        String displayName = strip(req.displayName());
+        checkDisplayName(displayName, true, errors);
         checkDescription(req.description(), errors);
         failIfAny(errors);
         if (store.findEvent(req.eventName()).isPresent()) {
@@ -278,7 +280,7 @@ public class FieldService {
         }
         Instant now = now();
         EventDefinition event = new EventDefinition(
-                req.eventName(), req.displayName(), req.description(), DefinitionStatus.ACTIVE, false, null, null,
+                req.eventName(), displayName, req.description(), DefinitionStatus.ACTIVE, false, null, null,
                 null, now);
         try {
             tx.executeWithoutResult(status -> {
@@ -308,7 +310,7 @@ public class FieldService {
         EventDefinition current = store.lockEvent(eventName).orElseThrow(FieldService::eventNotFound);
         List<FieldError> errors = new ArrayList<>();
         DefinitionStatus requested = patchStatus(body, errors);
-        String displayName = patchText(body, "display_name", errors);
+        String displayName = strip(patchText(body, "display_name", errors));
         if (displayName != null) {
             checkDisplayName(displayName, true, errors);
         }
@@ -453,6 +455,11 @@ public class FieldService {
             return null;
         }
         return out;
+    }
+
+    /** 顯示名稱去前後空白後存檔與比較（含全形空白、tab、換行）；DB 的 btrim 只去半形空格。 */
+    private static String strip(String s) {
+        return s == null ? null : s.strip();
     }
 
     private static void checkDisplayName(String name, boolean required, List<FieldError> errors) {

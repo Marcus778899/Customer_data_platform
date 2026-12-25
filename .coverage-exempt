@@ -28,7 +28,6 @@ api/src/main/java/com/cdp/engine/StateStore.java
 api/src/main/java/com/cdp/engine/Timer.java
 api/src/main/java/com/cdp/engine/node/JourneyNode.java
 api/src/main/java/com/cdp/engine/runtime/EnrollmentAdvancer.java
-api/src/main/java/com/cdp/field/FieldStore.java
 api/src/main/java/com/cdp/ingest/EventStore.java
 api/src/main/java/com/cdp/journey/JourneyDefinitionStore.java
 api/src/main/java/com/cdp/journey/JourneyQueryStore.java

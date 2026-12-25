@@ -245,4 +245,39 @@ class FieldServiceTest {
                 () -> service.createEvent(new CreateEventRequest("paid", "n", null), null),
                 ErrorCode.DEFINITION_EXISTS);
     }
+
+    @Test
+    void displayNames_areStrippedOfFullWidthSpacesAndTabs_beforeSaving() {
+        String padded = "\u3000\t會員等級 \u3000\n";
+        given(field(DefinitionStatus.ACTIVE, DataType.STRING, Sensitivity.PUBLIC, "n"));
+        service.updateField("F1", body("{\"display_name\":\"\\u3000會員等級\\t\"}"), "U1");
+        assertThat(saved().displayName()).isEqualTo("會員等級");
+
+        when(store.findById("NEWID"))
+                .thenReturn(Optional.of(field(DefinitionStatus.ACTIVE, DataType.STRING, Sensitivity.PUBLIC, "n")));
+        service.createField(
+                new CreateFieldRequest("PROFILE", null, "level", padded, "STRING", "PUBLIC", null, null), null);
+        ArgumentCaptor<FieldDefinition> created = ArgumentCaptor.forClass(FieldDefinition.class);
+        verify(store).insert(created.capture(), any());
+        assertThat(created.getValue().displayName()).isEqualTo("會員等級");
+
+        EventDefinition paid = new EventDefinition(
+                "paid", "n", null, DefinitionStatus.ACTIVE, false, null, null, null, NOW);
+        when(store.findEvent("paid")).thenReturn(Optional.empty(), Optional.of(paid));
+        when(store.lockEvent("paid")).thenReturn(Optional.of(paid));
+        service.createEvent(new CreateEventRequest("paid", padded, null), null);
+        ArgumentCaptor<EventDefinition> inserted = ArgumentCaptor.forClass(EventDefinition.class);
+        verify(store).insert(inserted.capture(), any());
+        assertThat(inserted.getValue().displayName()).isEqualTo("會員等級");
+
+        service.updateEvent("paid", body("{\"display_name\":\"付款\\u3000\"}"), "U2");
+        ArgumentCaptor<EventDefinition> patched = ArgumentCaptor.forClass(EventDefinition.class);
+        verify(store).update(patched.capture(), eq("U2"));
+        assertThat(patched.getValue().displayName()).isEqualTo("付款");
+
+        // 只有全形空白與 tab = 空字串
+        assertCode(
+                () -> service.updateField("F1", body("{\"display_name\":\"\\u3000\\t\"}"), "U1"),
+                ErrorCode.VALIDATION_FAILED);
+    }
 }

@@ -116,7 +116,7 @@ INSERT INTO v16_ref
 SELECT n.config ->> 'event_name', substr(f #>> '{}', 12)
 FROM v16_node n, jsonb_path_query(n.config -> 'event_filter', 'strict $.**.field') AS p(f)
 WHERE n.type IN ('EventSourceNode', 'WaitForEventNode')
-  AND n.config ->> 'event_name' IS NOT NULL
+  AND n.config ->> 'event_name' IS NOT NULL AND n.config ->> 'event_name' <> ''
   AND starts_with(f #>> '{}', 'properties.');
 
 -- 條件節點、global_exit、去重鍵：客戶屬性或 trigger.properties.<鍵>（屬於各入口事件）
@@ -144,7 +144,8 @@ INSERT INTO v16_ref
 SELECT n.config ->> 'event_name', substr(c.field, 20)
 FROM v16_cond c
 JOIN v16_node n ON n.def = c.def AND n.type = 'EventSourceNode'
-WHERE starts_with(c.field, 'trigger.properties.') AND n.config ->> 'event_name' IS NOT NULL;
+WHERE starts_with(c.field, 'trigger.properties.')
+  AND n.config ->> 'event_name' IS NOT NULL AND n.config ->> 'event_name' <> '';
 
 -- 現有資料裡的鍵與型別
 CREATE TABLE v16_seen AS
