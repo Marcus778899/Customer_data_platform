@@ -130,8 +130,8 @@
 
 | 任務 | 負責 | 狀態 | 嘗試 | 驗收證據 |
 |---|---|---|---|---|
-| audience-design | architect | in-progress | 0 |  |
-| audience-ui | designer | in-progress | 2 |  |
+| audience-design | architect | done | 2 | PR #372 |
+| audience-ui | designer | done | 2 | PR #371 |
 
 ## 卡住／待甲方決定
 
@@ -200,11 +200,11 @@
 - 2026-12-25 甲方驗收 v0.4.0 PASS（10 項全勾）；ae release open v0.4.0 進行中。甲方確認受眾分群在 v0.5.0 做（D-059；上表 D-034 寫的 v0.4.0 已過時，ae board 不能改既有列）。發版後盤問 v0.5.0：受眾分群＋名單出口；第一批列入「受眾用假客戶資料」單（甲方提議）；甲方發現一些排版問題，待甲方列出後開 backlog 併入 v0.5.0
 - 2026-12-25 發版 PR #366 的 Security 紅：Spring Boot 4.1.2、Tomcat 11.0.27、Spring Security 7.1.2 新漏洞（2 critical、1 medium，皆有修正版）→ deps-spring-vuln-fix（#367，backend）。合併後要派 security 重審（程式變了），再等 PR #366 CI 綠 → ae release finish v0.4.0。每日排程 Dependency audit 至少從 12-22 起就紅，之後發版前先看它
 - 2026-12-25 deps-spring-vuln-fix 已合併（PR #368，Spring Boot 4.1.4）；security 重審中 → ae docs commit（sandbox 連不到 origin，由甲方在終端機跑）→ PR #366 CI 綠 → ae release finish v0.4.0。開 v0.5.0 第一張單前先跑 ae check-env setup（會重裝 node_modules，先確認甲方沒開著 make web-dev）。下張 architect 單順手：INIT-01／DESIGN-01 的 Spring Boot 版本過時
-- 2026-12-25 v0.5.0：環境已重裝、.env 已確認；audience-design（#369，architect）、audience-ui（#370，designer）平行進行中。兩張合併後再開 suppression-export-design、suppression-export-ui（D-102～D-105）
-- 2026-12-25 audience-design 交件（commit 20fc735，尚未 ae pr open）：等甲方決定 D-106～D-108 → 移到已決定區、ae task amend 請 architect 改引用編號（D-108 選 B 要補契約端點與門檻）、designer 補放行／略過畫面 → ae pr open → qa。工具：後端單在 sandbox 內跑 make check 需用 JAVA_TOOL_OPTIONS 指定 tmpdir 與 mockito agent，指令見 .agent/reports/audience-design.json
-- audience-ui 交件（fae42d8）。併入 audience-design 下次追加：編輯者、檢視者看舊受眾時查不到停用欄位／事件的名稱，契約要在受眾與旅程回應附名稱或開放查詢；768 試算卡修正併入 canvas-dictionary-ui。D-108 若選 B，放行／略過畫面另追加給 designer。下一張 designer 單：條件句、人數、樣本三個元件補進 MASTER.md
-- audience-design 追加時一併處理（designer 第 2 輪回報）：日期區間用瀏覽器時區、日期欄位用 CDP_TIME_ZONE，兩者不同會差幾小時，評估由 API 提供平台時區
-- audience-design 下次追加必帶 .agent/reports/audience-ui.ruling.md 的契約問題 1～5（journey_operators 逐型別表、值的型別、停用事件的屬性狀態、停用項目名稱、平台時區），連同 D-106～D-108 一次追加
+- v0.5.0 後續單：audience-surge-ui（designer，D-108 放行／略過畫面，等兩張設計單合併）；suppression-export-design／-ui（D-102～D-105，audience-core-api 合併後）；條件句、人數、樣本三個元件補進 MASTER.md。後端單在 sandbox 跑 make check 要用 JAVA_TOOL_OPTIONS 指定 tmpdir 與 mockito agent（寫法見 .agent/reports/audience-ui.qa.md）
+- v0.5.0 排程（docs/design/audience.md 派工表）：前端 5 張都改 app.css 必須依序 ui-polish-fix → field-registry-ui → audience-builder-ui → canvas-dictionary-ui → canvas-audience-ui（後者偏大，開單時考慮拆出 D-108 畫面）；後端第 2 批起依序；前後端可平行
+- 開 ui-polish-fix 或 field-registry-ui 時寫進背景：下拉箭頭規則寫在共用 select，既有頁面會一起換，要目視既有下拉；箭頭色寫死成 --color-text-muted 色值（data URI 不能用變數），改 token 要同步
+- 工具誤判（2026-12-25）：ae pr ruling audience-design 印「仲裁提到的測試 web/tests/acceptance、WA/canvas-fit-fix/editor-fit.test.tsx、WA/canvas-zoom-filter-fix/css-rules.test.ts 不在這張單的『驗收測試』範圍：先 ae task amend 寫一行…」；這張是 docs 設計單，仲裁只是在說之後的實作單會受影響，不該加進範圍。未加，直接照仲裁追加
+- 2026-12-25 v0.5.0 進度：兩張設計單甲方已核可並合併（PR #371、#372）。第一批 landing-hardening-api（V15）、trace-stop-close-api、ui-polish-fix 開工，先 qa A 寫驗收測試。接著開 audience-demo-data、audience-surge-ui（designer）、field-registry-api（V16，等 V15）；audience-core-api 合併後開 audience-perf-test（量查詢耗時與 V17 索引，D-038）。派工內容以 docs/design/audience.md 派工表為準
 
 ## 注意事項（踩過的坑）
 
