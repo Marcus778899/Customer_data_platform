@@ -2,19 +2,12 @@
 
 <!-- 只記關鍵事項，上限 80 行；只有 manager 透過 scripts/board.py 修改 -->
 
-> 上一階段：`.agent/tasks/v0.3.0.md`（派工單在 `.agent/tasks/v0.3.0/`）
+> 上一階段：`.agent/tasks/v0.4.0.md`（派工單在 `.agent/tasks/v0.4.0/`）
 
 ## 目標與範圍
 
-- 本輪：v0.4.0 收件區（DESIGN-04 方案 A）：客戶資料建立／合併客戶、識別碼衝突不合併；事件資料只掛已認得的客戶，認不到等待後放棄並寫原因；回填資料不觸發旅程；批次結果供送件方查成敗；dbt／Airflow 範例端到端；backlog #155 #156 #269 #270 #311 #312 #263 #264
-- 不做：廠商轉接器、匯入狀態畫面（受眾分頁維持規劃中）、現有事件 API 改用識別碼認人、A/B 成效分析（#157）、其他 backlog
-- 驗收條件：
-  - 用 dbt 或 SQL 寫入收件區的客戶與事件，幾秒內出現在客戶頁與軌跡頁
-  - 同一批重送不會重複建立
-  - 識別碼衝突、格式錯誤的列標出原因，不寫入
-  - 標成回填的事件不觸發旅程
-  - 送件帳號只能寫收件區，碰不到平台資料
-  - 列入範圍的 backlog 全部修好並關閉
+- 本輪：（尚未設定）
+- 不做：（尚未設定）
 
 ## 已定案決策（細節見 docs/decisions.md；要改先問甲方）
 
@@ -119,24 +112,6 @@
 
 | 任務 | 負責 | 狀態 | 嘗試 | 驗收證據 |
 |---|---|---|---|---|
-| landing-design | architect | done | 0 | PR #322 |
-| landing-profile-import | backend | done | 1 | PR #327 |
-| auth-password-limit-api | backend | done | 0 | PR #326 |
-| backlog-ui-spec | designer | done | 0 | PR #329 |
-| demo-seed-safety | backend | done | 0 | PR #330 |
-| user-audit-design | architect | done | 0 | PR #333 |
-| landing-event-import | backend | done | 1 | PR #334 |
-| user-audit-api | backend | done | 1 | PR #337 |
-| backlog-ui-fix | frontend | done | 0 | PR #340 |
-| landing-retry-design | architect | done | 0 | PR #339 |
-| login-return-flaky-fix | frontend | done | 0 | PR #345 |
-| landing-e2e | backend | done | 1 | PR #344 |
-| landing-retry-api | backend | done | 1 | PR #346 |
-| coverage-exempt-examples | architect | done | 0 | PR #349 |
-| trace-stopped-wait-fix | frontend | done | 0 | PR #353 |
-| trace-customer-name-fix | frontend | done | 0 | PR #360 |
-| canvas-wait-summary-fix | frontend | done | 0 | PR #359 |
-| deps-spring-vuln-fix | backend | done | 0 | PR #368 |
 
 ## 卡住／待甲方決定
 

@@ -1,0 +1,21 @@
+{
+  "task_id": "user-audit-design",
+  "status": "done",
+  "files_changed": [
+    "docs/design/user-audit.md",
+    "docs/contracts/auth.md",
+    "docs/domain/README.md",
+    "docs/domain/glossary.md",
+    "docs/domain/rules.md",
+    "docs/design/landing.md",
+    "docs/spec/07-database-schema.md"
+  ],
+  "verification": {
+    "command": "make lint",
+    "exit_code": 0,
+    "tail": "> cdp-web@0.1.0 lint\n> eslint . && tsc --noEmit\n\nexit 0\n（第 2 輪修改後重跑）\n第 1 輪另跑 make check：exit 2，後端單元測試 Tests run: 233, Failures: 0, Errors: 81，81 個錯誤全部是 Mockito「Could not self-attach to current VM」（sandbox 限制）；第 2 輪沒有重跑。本單沒有改程式碼，後端測試以 PR CI 為準"
+  },
+  "open_questions": [
+    "DDL（V13）只寫了語意，沒有實際建檔或在 PostgreSQL 上實跑（本單禁區含程式碼），由 user-audit-api 建立並驗證"
+  ]
+}

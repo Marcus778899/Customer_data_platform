@@ -1,0 +1,15 @@
+{
+  "task_id": "coverage-exempt-examples",
+  "status": "done",
+  "files_changed": [".coverage-exempt"],
+  "verification": {
+    "command": "make lint（在 .worktrees/coverage-exempt-examples）；另以 python3 fnmatch 比對 git ls-files（develop＋feat/landing-e2e）確認 examples/* 只命中 examples/ 底下 10 個檔",
+    "exit_code": 0,
+    "tail": "lint=0\n> cdp-web@0.1.0 lint\n> eslint . && tsc --noEmit\n---\nmatched: examples/landing/{README.md, airflow/landing_example_dag.py, dbt/dbt_project.yml, dbt/macros/landing_insert.sql, dbt/models/event_import.sql, dbt/models/profile_upsert.sql, dbt/profiles.yml, sql/01_profile_upsert.sql, sql/02_event_import.sql, sql/03_check_batch.sql}\nnon-examples matched: []"
+  },
+  "open_questions": [
+    "驗證指令 `ae ci coverage-gate --self-test` 沒跑：guard_bash.py 對 architect 一律擋 ae（訊息「architect 不可執行流程指令」，連 ae ci 與用 Bash 讀 lib/agent_engineering/*.py 都擋），屬工具誤判，請 manager 或 PR CI 執行；worktree 也沒有 coverage-reports/（要 make coverage）",
+    "make check exit 2：web lint 過，api 的 surefire 87 個 error 全是 Mockito inline MockMaker 在 sandbox 內 byte-buddy 無法 self-attach（Could not self-attach to current VM），跟這次只改 .coverage-exempt 無關（make check 不讀它）；以 PR CI 為準",
+    "樣式選 examples/*（不是 examples/*.py）：整個目錄都是送件方範例、不放產品程式，比照 tools/*；目前 CODE_EXT 只有 .py 會被量，之後若加 JS 等範例也不必再改。docs/design/INIT-01.md「覆蓋率」的「不量的檔」一列尚未列 examples/*，下張 architect 設計單順手補（這張單負責檔案只有 .coverage-exempt）"
+  ]
+}

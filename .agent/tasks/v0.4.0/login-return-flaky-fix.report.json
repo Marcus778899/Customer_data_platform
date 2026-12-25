@@ -1,0 +1,14 @@
+{
+  "task_id": "login-return-flaky-fix",
+  "status": "done",
+  "files_changed": ["web/src/api/client.ts"],
+  "verification": {
+    "command": "npm run lint -w web && npm test -w web",
+    "exit_code": 0,
+    "tail": "lint: eslint . && tsc --noEmit 無錯誤；test: Test Files 117 passed (117), Tests 1255 passed (1255)"
+  },
+  "open_questions": [
+    "獨立確認：client.ts request() 對非 INVALID_CREDENTIALS 的 401 呼叫 notifyUnauthorized（setTimeout 0 合併），getMe/login/logout 為 redirectOn401:false；登入後若版本或客戶資料請求仍回 401，依契約 §3 回登入頁是設計行為。舊測試只讓 /me 與 detail 帶 session，版本與客戶請求落到預設模擬回 401，故停在登入頁；結論同意 qa：產品無競態，不改行為。",
+    "僅在 client.ts 改註解（D-076 交件 commit 7113e51），未動行為；未跑 --coverage（派工單列出但本次只要求 lint 與 test）。"
+  ]
+}

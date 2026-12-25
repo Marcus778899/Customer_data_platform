@@ -1,0 +1,19 @@
+{
+  "task_id": "canvas-wait-summary-fix",
+  "status": "done",
+  "files_changed": [
+    "web/src/canvas/model.ts",
+    "web/src/canvas/Canvas.tsx",
+    "web/tests/unit/canvas/eventFilter.test.ts"
+  ],
+  "verification": {
+    "command": "npm run lint -w web && npm test -w web (在 commit 8acd67e 的內容上跑；commit 後無再改檔)",
+    "exit_code": 0,
+    "tail": "lint: eslint . && tsc --noEmit 無錯誤；Test Files 121 passed (121)；Tests 1281 passed (1281)（含驗收 canvas-wait-summary-fix）"
+  },
+  "open_questions": [
+    "做法：不改版型也不動 CSS，只把等事件節點卡（無篩選）摘要改成「最多 24 小時，事件 xxx」「不設時限，事件 xxx」，等待上限排在截斷點之前；有篩選時摘要本來就是「24 小時・N 項條件」不變。.n-sum 加 title 顯示全文（hover）。",
+    "因為沒改 CSS，沒有重截 1440／1024／375 截圖；卡片高度、寬度、接點由驗收測試的 anchorMismatches 與等高檢查通過。",
+    "文案順序變了（原「事件 x，最多 1 天」→「最多 1 天，事件 x」）；docs/ui 若有寫此範例句需 designer 追認，目前 grep docs/ui 沒找到舊句。"
+  ]
+}

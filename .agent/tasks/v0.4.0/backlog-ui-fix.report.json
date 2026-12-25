@@ -1,0 +1,40 @@
+{
+  "task_id": "backlog-ui-fix",
+  "status": "done",
+  "files_changed": [
+    "web/src/styles/app.css",
+    "web/src/canvas/FieldOptions.tsx",
+    "web/src/canvas/EventFilterEditor.tsx",
+    "web/src/canvas/NodePanel.tsx",
+    "web/src/canvas/model.ts",
+    "web/src/canvas/tryEval.ts",
+    "web/src/canvas/useDraftEditor.ts",
+    "web/src/graph/FlowGraph.tsx",
+    "web/src/graph/GraphSection.tsx",
+    "web/src/graph/model.ts",
+    "web/src/pages/JourneyListPage.tsx",
+    "web/src/pages/TracePage.tsx",
+    "web/src/pages/review/Dialogs.tsx",
+    "web/src/pages/trace/Advanced.tsx",
+    "web/src/pages/trace/Deliveries.tsx",
+    "web/src/pages/trace/Icons.tsx",
+    "web/src/pages/trace/Timeline.tsx",
+    "web/src/pages/trace/model.ts",
+    "web/src/plain/index.ts",
+    "web/tests/unit/backlog-ui/overlay-ends.test.ts",
+    "web/tests/unit/backlog-ui/validate-stale.test.tsx"
+  ],
+  "verification": {
+    "command": "npm run lint -w web && npm test -w web (在 commit 49987e1)",
+    "exit_code": 0,
+    "tail": "eslint . && tsc --noEmit clean; Test Files  116 passed (116); Tests  1253 passed (1253)"
+  },
+  "open_questions": [
+    "make coverage、make check 沒跑成：先跑後端 mvn，sandbox 內 Mockito MockMaker 初始化失敗（非本單程式）；只跑了 lint 與前端全部測試，覆蓋率以 PR CI 為準。",
+    "F-35 先重現：node-card-unify 之後已不會發生（graph-scroll 驗收測試在未改圖形樣式前即通過），本單不改。實機 375／768／1024／1440 軌跡頁與列表頁 scrollWidth = clientWidth，沒有頁面水平捲動。",
+    "F-34 與審查 4 項已修：edit 在定義改變時清舊驗證結果、面板與 submitBlocked 橫幅（只移動位置不清）；validate 回應到時若內容已變就不顯示；loadLatest 順手清舊結果；未知舊欄位下拉文字走 choiceText（白話名（代碼），事件屬性去前綴）；進階資訊「發送結果」「取消原因」在 CANCELLED 時掛 cancel-row（Row 加 className）。單元測試：validate-stale.test.tsx（移動位置保留、改內容清除、送審被擋改內容橫幅消失、送審被擋只移位置保留、驗證途中改內容不顯示舊結果）、overlay-ends.test.ts（未知欄位文字）。",
+    "圖例文字版統計多加「發生問題 N 個」（審查已接受，designer 補規格）。",
+    "截圖在 .agent/reports/backlog-ui-fix-shots/：list-375／768／1024／1440.png、trace-cancelled-1440.png、trace-cancelled-graph-1440.png、trace-aborted-375／768／1024／1440.png（1440 為重拍，看得到「已中止」步驟）。送審對話框與欄位下拉沒有截圖（需編輯器後端 mock，由驗收測試涵蓋）。",
+    "收尾：我啟動的 vite（port 18932）與 mock server（port 18931）在 sandbox 下 kill 被拒，仍在背景跑，需人工停止。Playwright 瀏覽器已關；Playwright MCP 把 snapshot／console 檔寫到主目錄 docs/uat/artifacts/（工具預設）。"
+  ]
+}

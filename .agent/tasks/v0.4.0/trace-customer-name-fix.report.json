@@ -1,0 +1,20 @@
+{
+  "task_id": "trace-customer-name-fix",
+  "status": "done",
+  "files_changed": [
+    "web/src/pages/TracePage.tsx",
+    "web/src/pages/trace/model.ts",
+    "web/tests/unit/trace/customer-label.test.ts"
+  ],
+  "verification": {
+    "command": "npm test -w web",
+    "exit_code": 0,
+    "tail": "Test Files 122 passed (122), Tests 1289 passed (1289)（3fa6665 之後執行；npm run lint -w web 亦通過；59d06c1 僅改一行註解）"
+  },
+  "open_questions": [
+    "已確認追加只補 TracePage.tsx 進負責檔案，程式無需修改；git diff develop... 的改動都在負責檔案內（另有 qa 的兩個驗收測試檔）。",
+    "根本原因（已確認）：TracePage 的 customerLabel 只看 trigger_snapshot.profile_snapshot 的 name 與額外的 GET /profiles/{id}，沒用 EnrollmentDetail 契約已帶的 profile_name／profile_identifier（journey-engine.md §3、#180）。profile_snapshot 只含旅程條件引用的屬性（常為 {}），姓名全靠額外請求；該請求失敗、未回來、或 attributes.name 被判為遮罩時就落到「未具名客戶」。已修：快照姓名 → detail.profile_name → 客戶資料明文姓名 → detail.profile_identifier → 客戶資料識別碼 → 未具名客戶；detail 已有姓名時不再請求 GET /profiles。",
+    "推測（無法確認）：uat F-6 現場 GET /profiles 已回 200 且 name=Alice，照舊程式碼理論上會顯示 Alice，模擬資料重現不出，可能是 masked_paths 判斷或請求時序，無真實後端可驗證。未發現後端資料不一致或契約不足。"
+  ],
+  "disputes": []
+}

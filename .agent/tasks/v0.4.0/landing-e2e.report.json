@@ -1,0 +1,29 @@
+{
+  "task_id": "landing-e2e",
+  "status": "done",
+  "files_changed": [
+    "examples/landing/README.md",
+    "examples/landing/sql/01_profile_upsert.sql",
+    "examples/landing/sql/02_event_import.sql",
+    "examples/landing/sql/03_check_batch.sql",
+    "examples/landing/dbt/dbt_project.yml",
+    "examples/landing/dbt/profiles.yml",
+    "examples/landing/dbt/macros/landing_insert.sql",
+    "examples/landing/dbt/models/profile_upsert.sql",
+    "examples/landing/dbt/models/event_import.sql",
+    "examples/landing/airflow/landing_example_dag.py",
+    "compose.yaml"
+  ],
+  "verification": {
+    "command": "MAVEN_OPTS=\"-Djansi.tmpdir=$TMPDIR -Dorg.fusesource.jansi.Ansi.disable=true\" make lint（在 af643d8，之後只改 README 一行）",
+    "exit_code": 0,
+    "tail": "> cdp-web@0.1.0 lint\n> eslint . && tsc --noEmit"
+  },
+  "disputes": [],
+  "open_questions": [
+    "commit 5ec08fb 是依 D-076 的交件 commit：只在 README 補一句客戶頁遮罩與對帳說明，範例行為未改。",
+    "make coverage 與 docker compose run --rm test 未跑（hook 擋 docker），驗收測試（含 dbt）以 PR CI 為準。",
+    "需調查 2（dbt 只有欄位級 INSERT 能否寫入）未實測：自訂 materialization landing_insert 只執行 INSERT INTO landing.<表> (<欄位>) SELECT。若 CI 的 DbtExampleAcceptanceTest 失敗，看容器輸出再決定。",
+    "映像 ghcr.io/dbt-labs/dbt-postgres:1.9.0 由 qa 選定，未驗證存在；映像可能以非 root 執行，故 target-path、log-path 設在 /tmp/landing-example/…。Airflow DAG 未在 CI 執行，provider import 路徑未驗證。"
+  ]
+}

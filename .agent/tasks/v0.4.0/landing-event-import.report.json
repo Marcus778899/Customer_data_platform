@@ -1,0 +1,25 @@
+{
+  "task_id": "landing-event-import",
+  "status": "done",
+  "files_changed": [
+    "api/src/main/java/com/cdp/landing/EventIdDeriver.java",
+    "api/src/main/java/com/cdp/landing/LandingEventImporter.java",
+    "api/src/main/java/com/cdp/landing/ProfileUpsertProcessor.java",
+    "api/src/main/java/com/cdp/ingest/EventStore.java",
+    "api/src/main/java/com/cdp/persistence/JdbcEventStore.java",
+    "api/src/test/java/com/cdp/landing/EventIdDeriverTest.java",
+    "api/src/test/java/com/cdp/landing/LandingEventImporterTest.java",
+    "api/src/test/java/com/cdp/persistence/JdbcLandingStoreIntegrationTest.java"
+  ],
+  "verification": {
+    "command": "cd api && ./mvnw -o test -Dtest='EventIdDeriverTest,LandingEventImporterTest,ProfileUpsertProcessorTest,LandingImporterTest'",
+    "exit_code": 0,
+    "tail": "Tests run: 38, Failures: 0, Errors: 0, Skipped: 0（commit 126aff5）。Docker 驗收、make lint、make coverage 本機未跑，以 PR CI 為準。"
+  },
+  "open_questions": [
+    "review 追加已處理（126aff5）：去重移到驗證之後、認人之前（Javadoc 一併改，單元測試拆成「格式正確且已存在 → DUPLICATE 不認人」「格式錯誤且已存在 → REJECTED」）；external_key 長度改 codePointCount；properties 32 KB 改量緊湊序列化的位元組數。三項都有單元測試。",
+    "「契約／設計問題」2 項（attempts 共用、event_id 向量入契約）依指示不在本單。",
+    "ProfileUpsertProcessor.parseIdentifiers 由 private 改為 package-private（簽名不變）以共用；EventStore 介面新增 exists 與 insertIfAbsent(event, backfill)。"
+  ],
+  "disputes": []
+}

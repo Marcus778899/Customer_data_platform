@@ -1,0 +1,20 @@
+{
+  "task_id": "trace-stopped-wait-fix",
+  "status": "done",
+  "files_changed": [
+    "web/src/plain/index.ts",
+    "web/src/pages/trace/model.ts",
+    "web/src/graph/model.ts",
+    "web/tests/unit/trace/fold-stopped.test.ts",
+    "web/tests/unit/trace/stopped-send.test.ts"
+  ],
+  "verification": {
+    "command": "npm run lint -w web && npm test -w web",
+    "exit_code": 0,
+    "tail": "eslint . && tsc --noEmit (no output); Test Files 120 passed (120); Tests 1272 passed (1272). Commit 2090e79."
+  },
+  "open_questions": [
+    "Review round 2: isStopRow now uses contract fields only (ABORTED, exited_at set, out_port null); decision_reason text is no longer read. foldStopped returns { trace, stopAt, folded } and both buildSteps and deriveOverlay use it, so they agree. When a stop row folds an open row on the same node, deliveries tied to the folded seq are looked up too, so a send node stopped while open still shows the cancelled-message text (unit test added). Unit tests cover a stop row with arbitrary reason text and either row order.",
+    "make check was not run for the backend part (Maven step fails in the sandbox, noted on the board); frontend lint and full tests passed. No CSS or markup changed, so no browser layout check."
+  ]
+}

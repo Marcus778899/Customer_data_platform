@@ -1,0 +1,28 @@
+{
+  "task_id": "landing-design",
+  "status": "done",
+  "files_changed": [
+    "docs/design/landing.md",
+    "docs/contracts/landing.md",
+    "docs/contracts/auth.md",
+    "docs/contracts/journey-engine.md",
+    "docs/contracts/profiles.md",
+    "docs/domain/README.md",
+    "docs/domain/glossary.md",
+    "docs/domain/rules.md",
+    "docs/spec/07-database-schema.md",
+    "api/src/main/resources/db/migration/V12__landing.sql"
+  ],
+  "verification": {
+    "command": "docker compose -f $SCRATCHPAD/pgcheck/compose.yaml run --rm pg（postgres:18-alpine 依序套用 V1～V12，再以送件帳號 etl_a／etl_b 跑權限與 CHECK 測試）；api: ./mvnw -s <proxy settings> -q spotless:check；make check",
+    "exit_code": 0,
+    "tail": "V12 部分: DO / CREATE SCHEMA / REVOKE / GRANT / CREATE TABLE x2 / CREATE INDEX x6 / CREATE VIEW x3 / GRANT x3 / ALTER TABLE x4\n02_test.sql: INSERT、COPY 以送件帳號成功；batch_summary 3 列；denied ok x9（public.profile、public.event、public.app_user、landing 底表 SELECT/UPDATE/DELETE、指定 source_id、指定 status、CREATE TABLE）；etl_b sees 0；SET ROLE 後 source_id 仍為 etl_a；check ok..check6 ok；ALL PASSED\n（容器最後 exit 126 是結束用的 03_stop.sh 沒有執行權限，SQL 全部跑完）\nspotless:check exit=0；web lint（eslint＋tsc）通過\nmake check 的後端單元測試在 sandbox 無法執行：78 個 Mockito 測試 'Could not self-attach to current VM'（sandbox 擋 ByteBuddy attach，與本單無關：本單沒有改任何 Java）；docker compose ... run --rm test 被 hook 擋（test 服務掛 docker socket），全部後端與驗收測試以 PR CI 為準"
+  },
+  "open_questions": [
+    "引用 D-編號的修改說明（甲方決策意思都沒改）：(1) D-071，docs/contracts/auth.md §2 的 POST /auth/password 那一列：「其他 session 不登出（與 §4 管理員重設不同，見 D-071）」原文保留，只在錯誤欄補一個 429 LOGIN_RATE_LIMITED（#155 改密碼限速）；新加的 §3「改密碼限速」也寫明鎖定中 session 不登出，D-071（管理員重設才強制登出、使用者自己改密碼不登出其他 session）不變。(2) D-052，docs/contracts/profiles.md 開頭「寫入來源」：原文是「之後經 PostgreSQL 的整合入口（D-052，DESIGN-04）寫入的結果必須與經 §2 寫入相同」，現在改成列出收件區這個入口（landing.md），並寫「經收件區寫入的結果必須與經 §2 寫入相同（D-052、D-058）」。只是補上入口關係和 D-058 的引用：D-052「整合以 PostgreSQL 解耦」的意思沒變，「所有寫入來源共用同一套規則」也沒變。(3) D-052 另出現在 docs/domain/rules.md 新章節「收件區」的標題引用（新增內容，只是引用來源）",
+    "make check 本機無法全綠：後端 Mockito inline mock maker 在 sandbox 無法 self-attach（78 errors，環境問題）；全套測試（含 Flyway 套用 V12 的驗收）只能靠 PR CI，請 manager 以 CI 結果確認 V12 不破壞既有驗收",
+    "沒有提交 Java 骨架：純介面不在 JaCoCo 報告、record 建構子算未覆蓋行，coverage gate 會擋設計單；介面簽名寫在設計做法 #4，由 landing-profile-import 建立。V12 migration（不計覆蓋率）已交付並實測",
+    "sandbox 的 Maven 不走代理，spotless／surefire 外掛下載失敗；本次以 scratchpad 的 settings.xml 帶代理暫時解決（沒進 repo）。其他 agent 跑 make lint 可能撞同樣問題",
+    "待決定 1～3（保留期、送件帳號開法、#269）見設計；#270 已查證修掉可直接關；#263 除 F-22 外的 F-32、F-34、F-35 也排進 backlog-ui-spec／backlog-ui-fix，若 manager 只要修 F-22 須拆 issue"
+  ]
+}

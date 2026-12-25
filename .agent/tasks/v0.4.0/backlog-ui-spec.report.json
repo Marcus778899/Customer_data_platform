@@ -1,0 +1,29 @@
+{
+  "task_id": "backlog-ui-spec",
+  "status": "done",
+  "files_changed": [
+    "docs/ui/backlog-ui.md",
+    "docs/ui/backlog-ui/index.html",
+    "docs/ui/backlog-ui/delta.css",
+    "docs/ui/design-system/customer-journey-platform/MASTER.md",
+    "docs/ui/journey-platform.md",
+    "docs/ui/enrollment-trace.md",
+    "docs/ui/canvas-interaction.md",
+    "docs/ui/journey-builder.md"
+  ],
+  "verification": {
+    "command": "Playwright 開 http://127.0.0.1:<port>/docs/ui/backlog-ui/index.html，在 375/768/1024/1440 跑 aeLayoutCheck（過濾掉 .sr 隱藏文字、流程圖框內捲動的誤判）並截圖；量 375 卡片每一行的高度與值的左緣；make lint",
+    "exit_code": 0,
+    "tail": "第 2 輪（commit 69b9fb8）：四種寬度 scrollWidth 都等於視窗寬。腳本只剩 div.srow「同一排沒對齊」，是摘要卡圖示靠上的既有設計，不是本單造成的；768 的 td「已取消 旅程被停止」那條已經消失。375 卡片：審核行高 34px，跟其他行一樣；徽章左緣 92px，跟「狀態」行一樣。make lint 通過（eslint＋tsc）。第 1 輪記錄：npm test -w web 有一筆已知會偶爾失敗的 advanced-states，單獨重跑通過；make check 的 API 測試在 sandbox 裡因為 Mockito 掛不上 agent 而報錯，跟本單無關（只改 docs/ui/）。截圖：.agent/reports/backlog-ui-spec/r2-*.png"
+  },
+  "open_questions": [
+    "視覺評審第 1 輪 10 項都照建議改了。#2 選了 (b)：軌跡圖的圖例只列狀態，拿掉類別色塊。#3 選了寫對照表：時間軸維持「已完成」、流程圖寫「已經過」，規格和 MASTER 都改成寫對照。不改時間軸用字，是為了不動到大量既有驗收測試與甲方已經看過的文案",
+    "現有 bug（請 backlog-ui-fix 修）：時間軸「已中止」的步驟用了 class 'skip'，跟全站跳過連結的 .skip（left:-9999px）撞名，那一步會整步消失。規格改用 'stopped'",
+    "流程圖狀態也補了「已中止」和「發生問題」，讓圖跟時間軸對得起來。這兩個可以收回，也不需要 D-編號",
+    "比較用語在程式裡已經一致了，真正要改的只有欄位下拉（分組、「白話名（代碼）」、「手動輸入欄位代碼…」）。member_tier 和 tier 是兩個不同的欄位，沒有欄位字典就沒辦法合併",
+    "F-63（表頭斷行）、.dlg-field 的留白、.dlg-title 的 balance 都寫進了 delta.css，其他審核對話框也會一起受益",
+    "布告欄寫了要順手清 tokens.css 的 --node-width／--node-height，但 web/ 是本單的禁區，所以沒做，請併進 backlog-ui-fix",
+    "沒辦法用自己的 headless 瀏覽器：sandbox 擋住了系統 Chrome 啟動，所以改用 Playwright MCP，已經關掉。MCP 會在主目錄的 docs/uat/artifacts/ 自動留下 page-2026-12-12T*.yml 這些 snapshot",
+    "第 2 輪的 http server 改用會自己結束的腳本，15 分鐘後自動停。第 1 輪起的兩個 http.server（port 60738，另一個沒印出 port）停不掉：pkill 被自動模式擋了，sandbox 也看不到那些程序。請在 sandbox 外執行：pkill -f 'http.server 0 --bind 127.0.0.1'"
+  ]
+}

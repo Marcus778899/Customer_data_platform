@@ -1,0 +1,25 @@
+{
+  "task_id": "landing-retry-api",
+  "status": "done",
+  "files_changed": [
+    "api/src/main/resources/db/migration/V14__landing_event_failures.sql",
+    "api/src/main/java/com/cdp/landing/LandingStore.java",
+    "api/src/main/java/com/cdp/landing/LandingImporter.java",
+    "api/src/main/java/com/cdp/persistence/JdbcLandingStore.java",
+    ".env.example",
+    "api/src/test/java/com/cdp/persistence/JdbcLandingStoreIntegrationTest.java"
+  ],
+  "verification": {
+    "command": "make lint",
+    "exit_code": 0,
+    "tail": "追加（architect review）：只改 .env.example 的 CDP_LANDING_MAX_ATTEMPTS 註解（認到客戶後處理失敗才計；這一輪正常跑完仍繼續等時歸零），commit 37132e4；make lint exit 0。追加（qa 第 2 項）：JdbcLandingStoreIntegrationTest 的 attempts 預期值 4 改 5（defer、fail、fail、defer、fail 共 5 次，自行推算確認），commit 49c9be7；上述指令 exit 0（直接取 mvnw 退出碼）。先前：spotless:check 與 test-compile BUILD SUCCESS（主程式與含驗收測試的全部測試編譯通過，僅既有 asText() deprecation 警告）；LandingImporterTest Tests run: 12, Failures: 0, Errors: 0, BUILD SUCCESS。commit 61661a0。未跑成、以 PR CI 為準：make lint、make coverage、docker compose 驗收（V14 DDL、驗收測試、JdbcLandingStoreIntegrationTest 都需要 DB 容器）。"
+  },
+  "open_questions": [
+    "以 PR CI 為準（本機未跑）：make lint、make coverage、docker compose run --rm test（驗收 5 個類別與 JdbcLandingStoreIntegrationTest 需 PostgreSQL；V14 DDL 與 CHECK 尚未在 PG 實跑）。",
+    "JdbcLandingStore.failure() 以程式內常數參數決定 returning 欄位與是否加 failures + 1（非使用者輸入，無注入風險）；客戶列仍用 attempts、事件列用 failures，LandingImporter 判斷邏輯未改，只把 log 的計數欄名依表改為 attempts=／failures=。",
+    "JdbcLandingStoreIntegrationTest.eventRows_nonBackfillFirst_deferAndComplete 已依設計更新（等一次後 recordEventFailure 回 1），並加上 deferEvent 歸零 failures 的斷言。",
+    ".env.example 只加 CDP_LANDING_MAX_ATTEMPTS 的說明註解，沒有新增設定。",
+    "V14 為 expand 型：ADD COLUMN INT NOT NULL DEFAULT 0 在 PostgreSQL 11 以上是 metadata-only，不重寫表、不長時間鎖表；ADD CONSTRAINT CHECK 需掃表驗證（短暫 ACCESS EXCLUSIVE），event_import 受保留期清理，列數有限。"
+  ],
+  "disputes": []
+}

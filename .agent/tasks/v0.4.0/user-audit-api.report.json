@@ -1,0 +1,31 @@
+{
+  "task_id": "user-audit-api",
+  "status": "done",
+  "files_changed": [
+    "api/src/main/resources/db/migration/V13__app_user_audit.sql",
+    "api/src/main/java/com/cdp/user/UserAuditAction.java",
+    "api/src/main/java/com/cdp/user/UserAuditRecord.java",
+    "api/src/main/java/com/cdp/user/UserAuditEntry.java",
+    "api/src/main/java/com/cdp/user/UserAuditStore.java",
+    "api/src/main/java/com/cdp/user/UserAuditService.java",
+    "api/src/main/java/com/cdp/user/UserAuditController.java",
+    "api/src/main/java/com/cdp/user/UserService.java",
+    "api/src/main/java/com/cdp/user/UserController.java",
+    "api/src/main/java/com/cdp/security/SecurityConfig.java",
+    "api/src/test/java/com/cdp/user/UserServiceTest.java",
+    "api/src/test/java/com/cdp/user/UserAuditServiceTest.java"
+  ],
+  "verification": {
+    "command": "cd api && ./mvnw -o test-compile",
+    "exit_code": 0,
+    "tail": "追加（qa FAIL c9afa91）：失敗來自測試斷言過嚴（回應含契約規定的 PASSWORD_RESET 卻斷言不含 password），qa 已於 0f9068b 修正並重新鎖定；實作不需修改，依 D-076 以 3917ccb（只加一行註解）交件，重跑 test-compile 為 BUILD SUCCESS。CI 先前結果：新增的 schema／查詢／端到端驗收皆過，唯一失敗為該測試斷言。[INFO] BUILD SUCCESS（主程式與全部測試含驗收測試編譯通過，只有既有的 asText() deprecation 警告）。失敗／未跑，以 PR CI 為準：UserServiceTest、UserAuditServiceTest 單元測試本機失敗（Mockito 無法初始化 MockMaker：IllegalState Could not initialize plugin，環境限制）；make lint、make coverage、docker compose 驗收（含 V13 DDL 與 CHECK NULL 分支）未跑成。commit c9afa91。"
+  },
+  "open_questions": [
+    "追加處理：程式未改行為，僅補註解 commit 3917ccb 交件（D-076）；覆蓋率步驟上次被前一步失敗跳過，待 PR CI 重跑確認。",
+    "V13 DDL（含 CHECK 的 coalesce NULL 分支）未在 PostgreSQL 實跑，需 CI 的 SchemaV13AcceptanceTest 驗證；V13 未被用掉，沿用。",
+    "失敗／未跑，以 PR CI 為準：單元測試（Mockito MockMaker 初始化失敗）、make lint、make coverage、docker compose test 本機都沒通過或沒跑成；UserServiceTest 新增 3 個測試與 UserAuditServiceTest 同樣因 Mockito 環境問題未能本機執行。",
+    "UserService.create／update 簽名新增 actorId 參數，建構子新增 UserAuditStore（設計明列、UserServiceTest 已同步）。create 以 tx.execute 包 insert 與稽核寫入，DuplicateKeyException 在交易外接並轉 EMAIL_TAKEN。",
+    "一次 PATCH 依 ROLE_CHANGED、STATUS_CHANGED、PASSWORD_RESET 寫入（seq 遞增），查詢 seq DESC 故回應順序為 PASSWORD_RESET、STATUS_CHANGED、ROLE_CHANGED，與契約 §4.1 一致。"
+  ],
+  "disputes": []
+}

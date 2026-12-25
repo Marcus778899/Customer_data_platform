@@ -1,0 +1,20 @@
+{
+  "task_id": "landing-retry-design",
+  "status": "done",
+  "files_changed": [
+    "docs/design/landing.md",
+    "docs/contracts/landing.md",
+    "docs/domain/README.md",
+    "docs/domain/rules.md",
+    "docs/spec/07-database-schema.md"
+  ],
+  "verification": {
+    "command": "make lint",
+    "exit_code": 0,
+    "tail": "> cdp-web@0.1.0 lint\n> eslint . && tsc --noEmit\n\nlint exit 0\n（只改文件，沒有跑 make check 與 Docker 測試。另用 Python 依契約 §4 文字獨立重算 6 組 event_id 向量，與契約表、EventIdVectorAcceptanceTest 全部相同）"
+  },
+  "open_questions": [
+    "V14 只寫了語意（spec 07 §12「V14」），DDL 沒有在 PostgreSQL 實跑（本單禁區含程式碼），由 landing-retry-api 建檔並驗證",
+    "landing-retry-api 要等 landing-event-import 與 user-audit-api（V13）都合併後才開：V14 若先套用，之後的 V13 會被 Flyway 拒絕"
+  ]
+}
