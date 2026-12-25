@@ -135,10 +135,11 @@
 | landing-hardening-api | backend | done | 0 | PR #377 |
 | trace-stop-close-api | backend | done | 0 | PR #376 |
 | ui-polish-fix | frontend | done | 0 | PR #378 |
-| field-registry-api | backend | qa | 0 | 等 CI 後 qa B |
-| landing-sender-guard-fix | backend | qa | 1 | PR #383；第 2 輪等 CI |
+| field-registry-api | backend | done | 0 | PR #387 |
+| landing-sender-guard-fix | backend | done | 1 | PR #383 |
 | audience-demo-data | backend | done | 0 | PR #385 |
-| field-registry-ui | frontend | qa-fail | 1 | PR #386；qa FAIL 1 |
+| field-registry-ui | frontend | qa | 1 | PR #386；第 3 輪 |
+| audience-surge-ui | designer | in-progress | 0 |  |
 
 ## 卡住／待甲方決定
 
@@ -217,12 +218,16 @@
 - uat 確認後關 issue：#362～#365（PR #377）、#354（PR #376）、#351 #356 #361（PR #378）
 - 開 journey-audience-api 時併入缺陷修正：DefaultEnrollmentAdvancer.terminate 補完軌跡列時清掉 evaluated（達成目標、全域退出、喚醒後結束），修法與驗收條件見 .agent/reports/trace-stop-close-api.review.md
 - 開 audience-entry-engine 時：保留 JourneyStopSweeper 的補完行為，並把 A/trace-stop-close-api/ 列為須維持通過。下張 architect 單：spec 07 §5 補「非喚醒的結束補完該列時保留原 evaluated」。uat 目視一筆新的停止資料（軌跡停在等待節點顯示已中止、進階資訊沒有尚未離開）
-- field-registry-api：驗收條件 2「改型別被擋（FIELD_IN_USE）」要有受眾表才測得到，本單不驗、qa B 不因此判 FAIL；開 audience-core-api 時把它寫進驗收條件
 - uat 實跑（audience-demo-data）：make demo-customers 跑兩次（客戶 300、事件 1101 筆不重複、landing 全部 APPLIED、demo_seed_etl 為 NOLOGIN、沒有新增旅程進度）、make demo-seed WITH_ADMIN=1（事件欄位出現 amount）；剛好 90 天的客戶 23 小時後會過期，核對人數前先重跑；欄位要先由管理員啟用
 - 開 audience-core-api／audience-entry-engine 時寫進背景（field-registry-api 回報）：cdp.audience.* 設定的空字串要當預設值，@Scheduled(fixedDelayString) 直接讀會失敗，比照 FieldObserver 用 SchedulingConfigurer；接點 FieldStore.audienceNamesUsingField／audienceNamesUsingEvent 目前回空清單，由 audience-core-api 補；V16 回填與 /values 對大資料量的耗時併入 audience-perf-test
 - 開 journey-audience-api 時併入（audience-demo-data review）：customers.py 三項小修——SIGHUP 也撤銷送件帳號、刪 event 加 AND backfill、查帳號狀態失敗時提示手動撤銷；細節見 .agent/reports/audience-demo-data.review.md
 - 偶發測試（2026-12-25）：RowErrorIsolationAcceptanceTest.errorOnOneEventRow_failsOnlyThatRow_andQueuesAndCleanupContinue（landing-hardening-api，已合併）在 PR #383 的 CI（run 51809931547）出現 UnfinishedStubbing，跟該 PR 無關，已重跑；原因待查，再出現或確認是競態就開 fix 單
-- 2026-12-26 v0.5.0 進度：第一批已合併 PR #376 #377 #378 #385。landing-sender-guard-fix（PR #383）、field-registry-api（PR #387，V16）等 CI；field-registry-ui（PR #386）qa B；audience-surge-ui（designer）開工。接著：audience-core-api（等 V16）、audience-perf-test。field-registry-api 會改 .env.example，合併後要請甲方跑 ae check-env；uat 要接真後端實跑欄位管理並目視全站下拉箭頭
+- v0.5.0 部署注意（發版前告訴甲方，接在 V15 那條後）：V16 會展開全部客戶屬性與事件來回填，跑完前新版核心不會啟動，耗時未量（併入 audience-perf-test）；甲方把 .env 的 CDP_SCHEDULER_POOL_SIZE 從 5 改成 7
+- 注意（2026-12-26）：同時跑 3 個以上會執行 make check 的 agent 會讓本機負載過高、前端測試整批逾時（landing-sender-guard-fix qa 回報環境問題 1 次）。沒改前端的單，qa 的前端結果以 PR CI 為準，本機不跑；同時跑完整 make check 的 agent 最多 2 個
+- 下張 architect 單順手（field-registry-ui review）：audience.md §4 寫明 COUNT、AGGREGATE 含 BETWEEN 與值的格式；fields.md §4 寫明 detail 是整句。開 audience-builder-ui 時註明受眾的 400 錯誤不帶 rule、node_id
+- v0.5.0 部署注意（接在 V15 那條後）：Flyway 帳號不是資料庫擁有者時，換成另一個非超級使用者的擁有者跑 V15 仍會失敗（會回滾、不傷資料）；可行做法是帳號不變、先由擁有者執行 REVOKE TEMPORARY ON DATABASE … FROM PUBLIC 再重啟，或改用超級使用者。收件區維運文件的補充 issue 要在發版前做完（landing-sender-guard-fix review，fast 單）
+- 2026-12-26 v0.5.0 進度：已合併 PR #376 #377 #378 #383 #385 #387（V16）。field-registry-ui（PR #386）第 3 輪 qa B；audience-surge-ui（designer）設計中；audience-core-api 草稿在 .agent/reports/drafts/，等甲方跑 ae check-env 後開單。接著：audience-perf-test、suppression-export-design（audience-core-api 合併後）；#390 收件區維運文件補充（fast，發版前做完）；uat 要接真後端實跑欄位管理並目視全站下拉箭頭
+- 下張 architect 單順手：fields.md §2 補「顯示名稱存檔時去前後空白」、§1 註明回填名稱可超過 50 字。audience-perf-test 加三項：V16 在 10 萬客戶、100 萬事件下的耗時、/values 查客戶屬性、/event-definitions 的 recent_count
 
 ## 注意事項（踩過的坑）
 
