@@ -239,3 +239,204 @@ export interface NodeStats {
   items: NodeStat[]
   as_of: string
 }
+
+// ---------- 欄位與事件管理（docs/contracts/fields.md §1） ----------
+export type DefinitionStatus = 'PENDING' | 'ACTIVE' | 'DISABLED'
+export type Sensitivity = 'PUBLIC' | 'INTERNAL' | 'PII' | 'RESTRICTED'
+export type DataType = 'STRING' | 'NUMBER' | 'BOOLEAN' | 'DATE' | 'DATETIME' | 'ENUM' | 'ARRAY'
+export type FieldScope = 'PROFILE' | 'EVENT'
+/** 受眾（audience.md §3）與旅程（journeys.md §4）的屬性運算子 */
+export type Operator =
+  | 'EQ'
+  | 'NEQ'
+  | 'GT'
+  | 'GTE'
+  | 'LT'
+  | 'LTE'
+  | 'BETWEEN'
+  | 'CONTAINS'
+  | 'NOT_CONTAINS'
+  | 'STARTS_WITH'
+  | 'ENDS_WITH'
+  | 'IN'
+  | 'NOT_IN'
+  | 'BEFORE'
+  | 'AFTER'
+  | 'WITHIN_LAST'
+  | 'MORE_THAN_AGO'
+  | 'WITHIN_NEXT'
+  | 'ANNIVERSARY_WITHIN_NEXT'
+  | 'CONTAINS_ANY'
+  | 'CONTAINS_ALL'
+  | 'IS_EMPTY'
+  | 'IS_NULL'
+  | 'IS_NOT_NULL'
+
+export interface UsedByCount {
+  audiences: number
+  journeys: number
+}
+interface DefinitionCommon {
+  /** PENDING 或從沒啟用過的停用項目可為 null */
+  display_name: string | null
+  description: string | null
+  status: DefinitionStatus
+  needs_review: boolean
+  used_by_count: UsedByCount
+  first_seen_at: string | null
+  last_seen_at: string | null
+  updated_by: UserRef | null
+  updated_at: string
+}
+export interface FieldDefinition extends DefinitionCommon {
+  field_id: string
+  scope: FieldScope
+  event_name: string | null
+  key: string
+  /** 條件裡的寫法：PROFILE = key；EVENT = properties.<key> */
+  ref: string
+  data_type: DataType
+  sensitivity: Sensitivity
+  allowed_values: string[]
+  operators: Operator[]
+  journey_operators: Operator[]
+}
+export interface EventDefinition extends DefinitionCommon {
+  event_name: string
+  property_count: number
+  recent_count: number
+}
+export interface FieldValues {
+  items: string[]
+  as_of: string
+}
+export interface NewFieldBody {
+  scope: FieldScope
+  event_name?: string
+  key: string
+  display_name: string
+  data_type: DataType
+  sensitivity: Sensitivity
+  allowed_values?: string[]
+  description?: string | null
+}
+export interface FieldPatch {
+  display_name?: string
+  data_type?: DataType
+  sensitivity?: Sensitivity
+  allowed_values?: string[]
+  description?: string | null
+  status?: 'ACTIVE' | 'DISABLED'
+}
+export interface NewEventBody {
+  event_name: string
+  display_name: string
+  description?: string | null
+}
+export interface EventPatch {
+  display_name?: string
+  description?: string | null
+  status?: 'ACTIVE' | 'DISABLED'
+}
+
+// ---------- 受眾（docs/contracts/audience.md §1～§5） ----------
+export interface AudienceRef {
+  segment_id: string
+  name: string
+}
+export interface AttributeCondition {
+  type: 'attribute'
+  field: string
+  operator: Operator
+  /** IS_NULL／IS_NOT_NULL／IS_EMPTY 不帶 */
+  value?: string | number | boolean | string[] | number[]
+}
+export interface Aggregation {
+  function: 'SUM' | 'AVG' | 'MAX' | 'MIN' | 'DISTINCT_COUNT'
+  field: string
+}
+export type TimeWindow =
+  | { kind: 'RELATIVE'; last: string }
+  | { kind: 'ABSOLUTE'; from: string; to: string }
+  | { kind: 'PROFILE_RELATIVE'; anchor_field: string; offset: string; direction: 'BEFORE' | 'AFTER' }
+/** event_filter：葉節點只能是 attribute */
+export type EventFilterNode = { op: 'AND' | 'OR' | 'NOT'; children: EventFilterNode[] } | AttributeCondition
+export interface BehaviorCondition {
+  type: 'behavior'
+  event: string
+  occurrence: 'ANY' | 'NEVER' | 'COUNT' | 'AGGREGATE' | 'LAST_OCCURRED' | 'FIRST_OCCURRED'
+  operator?: Operator
+  value?: number | string
+  aggregation?: Aggregation
+  time_window?: TimeWindow | null
+  event_filter?: EventFilterNode
+}
+export interface SegmentCondition {
+  type: 'segment'
+  segment_id: string
+  is_member: boolean
+}
+export type AudienceNode =
+  | { op: 'AND' | 'OR' | 'NOT'; children: AudienceNode[] }
+  | AttributeCondition
+  | BehaviorCondition
+  | SegmentCondition
+export interface Definition {
+  tree: AudienceNode
+  exclusions: { type: 'segment'; segment_id: string }[]
+}
+export interface AudienceSummary {
+  segment_id: string
+  name: string
+  description: string | null
+  version: number
+  updated_by: UserRef | null
+  updated_at: string
+  definition: Definition
+  used_by_count: UsedByCount
+  references: AudienceRef[]
+}
+export interface Audience extends AudienceSummary {
+  created_by: UserRef | null
+  created_at: string
+  used_by: {
+    audiences: AudienceRef[]
+    journeys: { journey_id: string; name: string; version: number | null; segment_version: number | null }[]
+  }
+}
+export interface AudienceVersion {
+  segment_id: string
+  name: string
+  version: number
+  definition: Definition
+  created_by: UserRef | null
+  created_at: string
+}
+export interface Estimate {
+  count: number
+  matched: number
+  excluded: number
+  total: number
+  as_of: string
+}
+export interface SampleColumn {
+  key: string
+  path: string
+  kind: 'ATTRIBUTE' | 'BEHAVIOR'
+  label: string
+  data_type: DataType
+}
+export interface SampleRow {
+  profile_id: string
+  profile_name: string | null
+  profile_identifier: Identifier | null
+  values: Record<string, { value: unknown; masked: boolean }>
+}
+export interface Sample {
+  items: SampleRow[]
+  columns: SampleColumn[]
+  as_of: string
+}
+export interface PlatformSettings {
+  time_zone: string
+}

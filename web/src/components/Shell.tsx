@@ -2,13 +2,14 @@
 import { useState, type MouseEvent, type ReactNode } from 'react'
 import { ROLE_LABEL, useAuth } from '../auth'
 import { AppLink } from './AppLink'
+import { LucideIcon } from './LucideIcon'
 
 export const PRODUCT_NAME = '客戶旅程平台'
 export const MAIN_ID = 'main-content'
 
-export type NavKey = 'journeys' | 'customers' | 'audience' | null
+export type NavKey = 'journeys' | 'customers' | 'audience' | 'fields' | null
 
-const NAV: { key: Exclude<NavKey, null>; to: string; label: string; soon?: boolean; icon: string }[] = [
+const NAV: { key: Exclude<NavKey, 'fields' | null>; to: string; label: string; soon?: boolean; icon: string }[] = [
   { key: 'journeys', to: '/journeys', label: '旅程', icon: 'M6 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM18 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM8 6h5a4 4 0 0 1 0 8h-2a4 4 0 0 0 0 8' },
   { key: 'customers', to: '/customers', label: '客戶', icon: 'M16 20v-1a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v1M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM20 20v-1a4 4 0 0 0-3-3.9' },
   { key: 'audience', to: '/audience', label: '受眾', soon: true, icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z' },
@@ -18,6 +19,7 @@ const NAV: { key: Exclude<NavKey, null>; to: string; label: string; soon?: boole
 const EDITOR_PATH = /^\/journeys\/[^/?]+\/edit\/?(\?|$)/
 
 function Nav({ label, current, rail }: { label: string; current: NavKey; rail?: boolean }) {
+  const { user } = useAuth()
   return (
     <nav className="nav" aria-label={label}>
       <ul>
@@ -34,6 +36,18 @@ function Nav({ label, current, rail }: { label: string; current: NavKey; rail?: 
             </AppLink>
           </li>
         ))}
+        {/* 資料設定：只有管理員看得到 */}
+        {user.role === 'ADMIN' && (
+          <>
+            <li className="nav-h">資料設定</li>
+            <li>
+              <AppLink to="/fields" className={rail ? 'rl' : undefined} aria-label={rail ? '欄位管理' : undefined} aria-current={current === 'fields' ? 'page' : undefined}>
+                {rail && <LucideIcon name="table-properties" />}
+                <span className="nl-text">欄位管理</span>
+              </AppLink>
+            </li>
+          </>
+        )}
       </ul>
     </nav>
   )
