@@ -41,7 +41,8 @@
       "Bash(ae release finish:*)",
       "Bash(ae board scope:*)",
       "Bash(ae import finish:*)",
-      "Bash(ae import upgrade:*)"
+      "Bash(ae import upgrade:*)",
+      "Bash(ae release accept:*)"
     ],
     "deny": [
       "Bash(git push:*)",
@@ -77,7 +78,8 @@
       "ae release *",
       "ae board scope *",
       "ae board archive *",
-      "ae docs pull"
+      "ae docs pull",
+      "ae docs *"
     ],
     "filesystem": {
       "allowWrite": [

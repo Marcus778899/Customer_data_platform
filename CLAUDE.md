@@ -28,8 +28,8 @@
 - 文件精簡：同一件事只寫一次，其他地方引用
 - 「完成」必須附實際執行的驗證指令與輸出；沒跑過不算完成
 - 回報格式依工具的 `contracts/report.schema.json`（`.claude/skills/agent-engineering/contracts/`；做派工單的角色都要寫）
-- 甲方常態授權（甲方只做決策，其他由 manager 推進）：manager 可自行執行 `ae task`、`ae board`、`ae docs`、`ae check-env setup`、`ae release open`，以及 `ae pr` 的 `lock`、`open`、`record`、`ruling`、`sync`、`next`、`merge`（merge 由程式檢查 qa、review、CI 都通過才合併到 develop），以及 `gh issue create --label backlog`（minor 問題、medium／low 資安發現排進 backlog）；甲方關卡只有 `ae board scope`（確認本輪範圍與驗收條件）、`ae pr approve`（含甲方決策的設計單）、`ae pr unblock`、`ae release finish`，會跳確認視窗
-- Bash 在 sandbox 裡；少數指令（`docker compose …`、`ae task`、`ae pr`、`ae wt`、`ae release`、`ae board scope`／`archive`、`ae docs pull`、`ae import`）由專案設定**自動**在 sandbox 外執行：照常下、單獨一行，不要包在 make、script 裡或跟 `cd`、`&&`、`<`、`|` 寫在同一個指令（接了設定就認不出來）；**不要加 dangerouslyDisableSandbox**（hook 會擋，加了只會讓甲方一直按確認）
+- 甲方常態授權（甲方只做決策，其他由 manager 推進）：manager 可自行執行 `ae task`、`ae board`、`ae docs`、`ae check-env setup`、`ae release open`，以及 `ae pr` 的 `lock`、`open`、`record`、`ruling`、`sync`、`next`、`merge`（merge 由程式檢查 qa、review、CI 都通過才合併到 develop），以及 `gh issue create --label backlog`（minor 問題、medium／low 資安發現排進 backlog）；甲方關卡只有 `ae board scope`（確認本輪範圍與驗收條件）、`ae pr approve`（含甲方決策的設計單）、`ae pr unblock`、`ae release accept`（驗收通過）、`ae release finish`，會跳確認視窗
+- Bash 在 sandbox 裡；少數指令（`docker compose …`、`ae task`、`ae pr`、`ae wt`、`ae release`、`ae board scope`／`archive`、`ae docs`、`ae import`）由專案設定**自動**在 sandbox 外執行：照常下、單獨一行，不要包在 make、script 裡或跟 `cd`、`&&`、`<`、`|` 寫在同一個指令（接了設定就認不出來）；**不要加 dangerouslyDisableSandbox**（hook 會擋，加了只會讓甲方一直按確認）
 - `.agent/tasks/`、`.agent/reports/` 用 Bash 寫會得到 `Operation not permitted`（sandbox 擋的，正常）：自己的回報、證據檔用 Write／Edit 工具寫；派工單與狀態只由 `ae` 改。不要換別的方式繞
 - 派工單的執行資訊寫「環境：用自己的」時，環境（`.venv`、`node_modules`）在自己的工作目錄裡裝，不要用或改主目錄的
 <!-- agent-engineering:end -->
