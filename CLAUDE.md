@@ -7,7 +7,7 @@
 - 主目錄由 `git rev-parse --path-format=absolute --git-common-dir` 推出，`.env` 在主目錄、worktree 共用；Makefile 自動 export `.env.example` 列出的變數
 - 前端用根目錄 `package.json` 的 npm workspaces，`node_modules` 在 checkout 根目錄，不在 `web/` 底下裝
 - `api/mvnw` 要保持可執行（`git update-index --chmod=+x`），否則 CI permission denied；spotless 固定 `<lineEndings>UNIX</lineEndings>`，配合 `.gitattributes`
-- 後端全部測試（含驗收，需 Docker）：`docker compose --env-file .env -f .worktrees/<task_id>/compose.yaml run --rm test`
+- 後端全部測試（含驗收，需 Docker）以 PR CI 的結果為準：`compose.yaml` 的 `test` 服務掛 docker socket（Testcontainers 要用），agent 跑會被守衛擋，不要重試或繞過。甲方可在自己的終端機跑：`docker compose --env-file .env -f .worktrees/<task_id>/compose.yaml run --rm test`
 
 <!-- agent-engineering:begin（由 ae 管理：導入時加入、升級時更新；不要手改，專案規範寫在這個區塊外） -->
 ## Agent 團隊（agent-engineering）
