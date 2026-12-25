@@ -211,8 +211,9 @@ export interface Draft {
 export interface Issue {
   field: string
   message: string
-  rule: number | null
-  node_id: string | null
+  /** 只有旅程的驗證錯誤才帶（journeys.md §3）；其他 400 只有 field、message */
+  rule?: number | null
+  node_id?: string | null
 }
 export interface ValidationReport {
   valid: boolean
@@ -366,7 +367,8 @@ export interface BehaviorCondition {
   event: string
   occurrence: 'ANY' | 'NEVER' | 'COUNT' | 'AGGREGATE' | 'LAST_OCCURRED' | 'FIRST_OCCURRED'
   operator?: Operator
-  value?: number | string
+  /** COUNT／AGGREGATE：數字，BETWEEN 為 [小, 大]；LAST_OCCURRED／FIRST_OCCURRED：期間字串 */
+  value?: number | string | number[]
   aggregation?: Aggregation
   time_window?: TimeWindow | null
   event_filter?: EventFilterNode

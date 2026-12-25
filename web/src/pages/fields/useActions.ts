@@ -24,6 +24,7 @@ export function useActions(reload: () => void) {
 
   const close = () => setOpen(null)
   const saved = () => {
+    setFailed(null)
     close()
     reload()
   }

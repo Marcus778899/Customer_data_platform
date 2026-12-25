@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { EventDefinition, FieldDefinition } from '../../src/api/types'
+import type { BehaviorCondition, EventDefinition, FieldDefinition } from '../../src/api/types'
 import { codeError, inUseMessage, matchesFilter, parseFilter, pendingEventCount } from '../../src/pages/fields/model'
 import { listPath, propsPath } from '../../src/pages/fields/paths'
 
@@ -38,5 +38,12 @@ describe('欄位管理的彙總與格式', () => {
     expect(codeError('a'.repeat(100))).toBeNull()
     expect(codeError('a'.repeat(101))).toContain('100')
     expect(codeError('')).not.toBeNull()
+  })
+})
+
+describe('受眾條件型別', () => {
+  it('行為條件的「介於」值是 [小, 大]（audience.md §3、§4）', () => {
+    const between: BehaviorCondition = { type: 'behavior', event: 'e', occurrence: 'COUNT', operator: 'BETWEEN', value: [1, 3] }
+    expect(between.value).toEqual([1, 3])
   })
 })
