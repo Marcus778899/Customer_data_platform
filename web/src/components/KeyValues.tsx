@@ -37,6 +37,16 @@ function Value({ value, path, masked }: { value: unknown; path: string; masked: 
   )
 }
 
+/** 欄位代碼：只在「.」「_」後可斷行（#356），文字內容不變 */
+export function CodeText({ code }: { code: string }) {
+  return code.split(/(?<=[._])/).map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 && <wbr />}
+      {part}
+    </Fragment>
+  ))
+}
+
 export function KeyValues({
   data,
   basePath,
@@ -47,10 +57,12 @@ export function KeyValues({
   masked: ReadonlySet<string>
 }) {
   return (
-    <dl className="kv">
+    <dl className="kv paths">
       {Object.entries(data).map(([k, v]) => (
         <Fragment key={k}>
-          <dt>{k}</dt>
+          <dt className="path">
+            <CodeText code={k} />
+          </dt>
           <dd>
             <Value value={v} path={childPath(basePath, k)} masked={masked} />
           </dd>
