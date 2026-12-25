@@ -288,3 +288,6 @@ dl.kv.paths { grid-template-columns: minmax(0, 1fr); } dl.kv.paths dd { margin-b
 .dlg .two > .field > input, .dlg .two > .field > select { min-height: 44px; }
 @media (max-width: 640px) { .fm-more { display: inline-flex; align-items: center; min-height: 44px; } }
 table.idt th, table.idt td { padding-left: 0; padding-right: var(--space-2); } table.idt th:last-child, table.idt td:last-child { padding-right: 0; }
+.fm-none { font-size: var(--text-sm); color: var(--color-text-muted); white-space: nowrap; }
+table.fm-list td strong.fm-raw { color: var(--color-text); } .cd-sub .seg { margin-bottom: var(--space-2); } .cd-sub .cs + .cs { margin-top: var(--space-2); }
+.au-desc { margin: var(--space-1) 0 0; text-wrap: pretty; } .deb input.d, .deb select { min-height: 44px; }
