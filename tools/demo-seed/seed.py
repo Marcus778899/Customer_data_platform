@@ -304,7 +304,7 @@ def put_profile(profile_id, who, n, tag):
     return ids
 
 
-def send_event(profile_id, event_name, who, n):
+def send_event(profile_id, event_name, who, n, extra=None):
     ts = (datetime.now(timezone.utc) - timedelta(seconds=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
     ev = {
         "event_id": ulid(),
@@ -318,6 +318,7 @@ def send_event(profile_id, event_name, who, n):
             "phone": "0912-345-%03d" % n,
             "cart_id": "CART-DEMO-%s-%d" % (who.upper(), n),
             "cart_total": 1580 + n,
+            **(extra or {}),
         },
         "context": {"trust_level": "VERIFIED"},
     }
@@ -375,6 +376,12 @@ def main(with_admin=False):
     send_event(bob, ev_long, "bob", 2)
     send_event(carol, ev_short, "carol", 3)
     send_event(carol, ev_long, "carol", 4)
+    # scenario one's own events, so its event names and the "amount" property exist in the data (#355).
+    # A separate customer keeps the expected statuses of alice / bob / carol below unchanged.
+    dave = ulid()
+    put_profile(dave, "dave", 4, tag)
+    send_event(dave, "demo_cart_" + tag, "dave", 5, {"amount": 1580})
+    send_event(dave, "demo_order_" + tag, "dave", 6, {"amount": 1580})
 
     customers = [
         ("alice", alice, 1, "COMPLETED (after the short wait; 1 SENT delivery)"),
