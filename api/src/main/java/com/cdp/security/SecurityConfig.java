@@ -69,6 +69,7 @@ public class SecurityConfig {
             throws Exception {
         AccessRule ingest = AccessRule.role(hierarchy, Role.INGEST);
         AccessRule viewer = AccessRule.role(hierarchy, Role.VIEWER);
+        AccessRule editor = AccessRule.role(hierarchy, Role.EDITOR);
         AccessRule admin = AccessRule.role(hierarchy, Role.ADMIN);
         AccessRule adminKey = AccessRule.role(hierarchy, Role.ADMIN, Credential.BEARER);
         AccessRule anySession = AccessRule.role(hierarchy, Role.VIEWER, Credential.SESSION);
@@ -117,6 +118,25 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST,
                                 V1 + "/journeys/*/reviews/*/approve", V1 + "/journeys/*/reviews/*/reject")
                         .access(adminSession)
+                        // v0.5.0（auth.md §2）：欄位、事件、受眾、平台設定
+                        .requestMatchers(HttpMethod.GET,
+                                V1 + "/fields", V1 + "/fields/**",
+                                V1 + "/event-definitions", V1 + "/event-definitions/**",
+                                V1 + "/audiences", V1 + "/audiences/**",
+                                V1 + "/settings")
+                        .access(viewer)
+                        .requestMatchers(HttpMethod.POST, V1 + "/audiences", V1 + "/audiences/**").access(editor)
+                        .requestMatchers(HttpMethod.PUT, V1 + "/audiences", V1 + "/audiences/**").access(editor)
+                        .requestMatchers(HttpMethod.DELETE, V1 + "/audiences", V1 + "/audiences/**").access(editor)
+                        .requestMatchers(HttpMethod.POST,
+                                V1 + "/fields", V1 + "/fields/**",
+                                V1 + "/event-definitions", V1 + "/event-definitions/**")
+                        .access(admin)
+                        .requestMatchers(HttpMethod.PATCH,
+                                V1 + "/fields", V1 + "/fields/**",
+                                V1 + "/event-definitions", V1 + "/event-definitions/**")
+                        .access(admin)
+                        .requestMatchers(V1 + "/entry-holds", V1 + "/entry-holds/**").access(admin)
                         .requestMatchers(V1 + "/users", V1 + "/users/**").access(admin)
                         // 帳號稽核紀錄（auth.md §4.1）：ADMIN（含管理金鑰），只讀
                         .requestMatchers(HttpMethod.GET, V1 + "/user-audit").access(admin)

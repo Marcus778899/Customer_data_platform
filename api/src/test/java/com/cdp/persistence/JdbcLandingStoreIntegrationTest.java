@@ -184,7 +184,8 @@ class JdbcLandingStoreIntegrationTest {
 
     @Test
     void eventStore_insertsNormalAndBackfillEvents_andReportsExistence() {
-        JdbcEventStore events = new JdbcEventStore(jdbc, new JsonMapper());
+        com.cdp.field.FieldObserver fields = org.mockito.Mockito.mock(com.cdp.field.FieldObserver.class);
+        JdbcEventStore events = new JdbcEventStore(jdbc, new JsonMapper(), fields);
         String normal = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
         String back = "01ARZ3NDEKTSV4RRFFQ69G5FAW";
         assertThat(events.exists(normal)).isFalse();
@@ -193,6 +194,9 @@ class JdbcLandingStoreIntegrationTest {
         assertThat(events.insertIfAbsent(coreEvent(back), true)).isTrue();
         assertThat(events.insertIfAbsent(coreEvent(back), true)).isFalse();
         assertThat(events.exists(normal)).isTrue();
+        // 只有真的寫入的事件才登記字典
+        org.mockito.Mockito.verify(fields, org.mockito.Mockito.times(2))
+                .observeAfterCommit(com.cdp.field.FieldScope.EVENT, "order", java.util.Map.of("a", 1));
 
         assertThat(jdbc.sql("select dispatch_outcome from event where event_id = :i").param("i", normal)
                 .query(String.class).optional()).isEmpty();

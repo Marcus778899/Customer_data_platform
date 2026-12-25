@@ -77,6 +77,17 @@ cdp:
     max-attempts: ${CDP_LANDING_MAX_ATTEMPTS}
     retention: ${CDP_LANDING_RETENTION}
     failed-retention: ${CDP_LANDING_FAILED_RETENTION}
+  # v0.5.0（docs/design/audience.md「設定」）：都有預設值，既有 .env 不必改。空字串視為未設定
+  platform:
+    time-zone: ${CDP_TIME_ZONE:Asia/Taipei}
+  field:
+    flush-interval: ${CDP_FIELD_FLUSH_INTERVAL:PT5S}
+  audience:
+    query-timeout: ${CDP_AUDIENCE_QUERY_TIMEOUT:PT10S}
+    query-concurrency: ${CDP_AUDIENCE_QUERY_CONCURRENCY:4}
+    scan-interval: ${CDP_AUDIENCE_SCAN_INTERVAL:PT5M}
+    scan-timeout: ${CDP_AUDIENCE_SCAN_TIMEOUT:PT60S}
+    entry-hold-threshold: ${CDP_AUDIENCE_ENTRY_HOLD_THRESHOLD:1000}
   delivery:
     requeue-delay: ${DELIVERY_REQUEUE_DELAY}
     shutdown-timeout: ${DELIVERY_SHUTDOWN_TIMEOUT}
