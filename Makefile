@@ -29,7 +29,7 @@ WEB_DIR := web
 MVNW := ./mvnw -B
 COMPOSE := docker compose --env-file "$(ROOT)/.env" -f docker-compose.yml
 
-.PHONY: help setup ci-setup check lint test coverage api-run web-dev infra-up infra-down demo-seed demo-verify perf
+.PHONY: help setup ci-setup check lint test coverage api-run web-dev infra-up infra-down demo-seed demo-customers demo-verify perf
 
 help:
 	@echo "make setup      install deps (Maven repo in ~/.m2, node_modules at checkout root)"
@@ -43,6 +43,7 @@ help:
 	@echo "make api-run    run backend on API_PORT"
 	@echo "make web-dev    run frontend dev server on WEB_PORT"
 	@echo "make demo-seed  create demo journeys + customers on the running backend (needs make api-run; WITH_ADMIN=1 adds the admin account + full demo)"
+	@echo "make demo-customers 300 fake customers + orders with known audience answers (needs make infra-up + api-run)"
 
 # 前端相依由根目錄 package.json 的 npm workspaces 安裝到 checkout 根目錄的 node_modules
 setup:
@@ -117,6 +118,11 @@ infra-down:
 # default: no ADMIN demo account (security #156); full demo: make demo-seed WITH_ADMIN=1
 demo-seed:
 	python3 tools/demo-seed/seed.py $(if $(WITH_ADMIN),--with-admin,)
+
+# 300 fake customers + one year of orders through the landing area (backfill, no journey triggered);
+# only reaches the local PostgreSQL of docker-compose.yml. Needs make infra-up and a running backend (make api-run).
+demo-customers:
+	python3 tools/demo-seed/customers.py -- $(COMPOSE) exec -T postgres psql
 
 # API-level end-to-end check after demo-seed; needs make api-run and the same CDP_DEMO_PASSWORD
 # pass WITH_ADMIN=1 when the batch was seeded with WITH_ADMIN=1
