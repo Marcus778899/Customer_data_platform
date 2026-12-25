@@ -30,5 +30,15 @@
 | 批次 | `batch_id` | （無畫面） | 送件方一次執行送進來的一組列；以它查整批成敗 | `landing.md` §1 |
 | 批次結果 | `batch_summary` | （無畫面） | 每個批次各狀態的筆數，送件方據此判斷成敗 | `landing.md` §2 |
 | 回填 | `backfill` | （無畫面） | 匯入的歷史資料：保留供查詢與受眾，不觸發旅程 | D-058、rules.md「收件區」 |
+| 受眾 | `segment`、`audience`（API 路徑與表名） | 受眾 | 一組條件圈出的客戶；成員隨資料變動。存一次條件就生效，不經審核 | spec 06、`audience.md`、D-099 |
+| 受眾版本 | `audience_version` | （由 designer 定） | 條件每次改變產生的不可變版本；旅程固定用送審當下的版本 | rules.md「受眾」 |
+| 排除 | `exclusions` | 排除 | 受眾裡獨立於條件的「在這些受眾裡的人不要」 | spec 06 §6 |
+| 屬性／行為／受眾條件 | `attribute`／`behavior`／`segment` | （由 designer 定） | 這個人是什麼樣的人／做過什麼／在不在另一個受眾 | spec 06 §3 |
+| 欄位管理 | `field_definition`、`event_definition` | 欄位管理 | 管理員確認欄位與事件的顯示名稱、型別、敏感等級後啟用；啟用的才出現在下拉 | D-101、`fields.md` |
+| 敏感等級 | `sensitivity`（`PUBLIC`／`INTERNAL`／`PII`／`RESTRICTED`） | 一般／內部／個資／高度敏感 | 決定誰能用這個欄位當條件、受眾樣本看不看得到值 | `fields.md` §3 |
+| 進入受眾就觸發 | `AudienceSourceNode` | 進入受眾就觸發 | 發佈後才變成受眾成員的人自動進旅程；發佈時已在內的人不進 | D-100、`journeys.md` §4.2 |
+| 入口暫停 | `entry hold`（放行 `release`、略過 `skip`） | （由 audience-surge-ui 定） | 單次進入受眾的人數超過門檻時先不建旅程進度，等管理員決定 | D-108、`journeys.md` §4.3 |
+| 平台時區 | `CDP_TIME_ZONE`、`time_zone` | （由 designer 定） | 受眾條件的日期與日期區間用的時區，全平台一個；跟顯示時間用的瀏覽器時區（D-016）不同 | `audience.md` §3.1 |
+| 抖動抑制 | `debounce` | （由 designer 定） | 一段時間內反覆進出受眾只觸發一次 | spec 03 §5 |
 | 歸戶 | `resolve` | （無畫面） | 依識別碼認出資料屬於哪位客戶；客戶資料認不到就建新客戶，事件資料認不到就等 | spec 01 §5、rules.md「收件區」 |
 | 外部鍵 | `external_key` | （無畫面） | 來源系統自己的事件代號（例訂單編號）；同一送件方送兩次視為同一事件 | `landing.md` §4 |

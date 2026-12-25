@@ -230,6 +230,8 @@
 ```
 `debounce`：客戶在此期間內反覆進出受眾時，只觸發一次。
 
+> **落地（v0.5.0，`docs/contracts/journeys.md` §4.2）**：只支援 `ON_ENTER`；`SNAPSHOT`（整包推入）延後（D-100）、`ON_EXIT` 不排期。`EventSourceNode.profile_filter` 只收單一 `segment` 葉節點；`ConditionNode` 可用 `segment` 葉節點。
+
 #### `ScheduleSourceNode`
 ```json
 "config": {

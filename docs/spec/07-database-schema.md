@@ -24,10 +24,9 @@
 | `journey` | 旅程生命週期與草稿（版本仍在 `journey_definition`） | `docs/contracts/journeys.md`、本檔 §12 | V8 | v0.3.0（D-055） |
 | `journey_review` | 旅程送審與審核紀錄（D-056） | `docs/contracts/journeys.md` §3.2、本檔 §12 | V8 | v0.3.0（D-055） |
 | `app_user_audit` | 使用者帳號稽核紀錄（D-098） | `docs/contracts/auth.md` §4.1、本檔 §12「V13」 | V13 | v0.4.0 |
-| `field_definition` | 資料字典 | `06` §1 | — | **未定義**，Phase 3 |
-| `event_definition` | 事件字典 | `06` §1 | — | **未定義**，Phase 3 |
-
-> 後四張目前只有行為描述、沒有欄位定義。輪到它們時要**先補規格再寫 migration**，不要在 migration 裡即興發揮。
+| `field_definition`、`event_definition` | 資料字典 | `docs/contracts/fields.md`、本檔 §12「V16」 | V16 | v0.5.0 |
+| `audience`、`audience_version` | 受眾與版本 | `docs/contracts/audience.md`、本檔 §12「V17」 | V17 | v0.5.0 |
+| `audience_watch`、`audience_watch_member`、`audience_entry_hold` | 「進入受眾就觸發」的進出紀錄 | `docs/contracts/journeys.md` §4.2、本檔 §12「V19」 | V19 | v0.5.0 |
 
 ### ⚠️ 客戶資料不在這張清單裡
 
@@ -38,6 +37,8 @@
 | 怎麼**描述**受眾條件 | ✅ `06` 條件樹與資料字典 |
 | 引擎怎麼**問** | ✅ `04` §8 的 `ProfileStore` / `SegmentEngine` 介面 |
 | 客戶資料怎麼**存**、受眾包怎麼**算**、身分怎麼**解析** | ❌ 未定義，Phase 3 |
+
+（v0.2.0 起有 `profile`、v0.5.0 起有受眾，見 §12；引擎仍只透過介面問。）
 
 因此 `enrollment_record.profile_id` 只是個**外部識別碼**，指向一個本系統裡尚不存在的實體。Phase 0/1 塞任意 ULID 都能跑通整條旅程——這正是抽象有效的證據。
 
@@ -364,6 +365,11 @@ PRIMARY KEY (event_id)
 | V12 | `V12__landing.sql` | §12「V12」：收件區 schema `landing`（`profile_upsert`、`event_import`、三個 view）、群組角色 `cdp_landing_sender` 與欄位級授權、`event.backfill` 與 `dispatch_outcome` 加 `BACKFILL`（v0.4.0，landing-design） |
 | V13 | `V13__app_user_audit.sql` | §12「V13」：`app_user_audit`（使用者帳號稽核紀錄，不動既有表；v0.4.0，user-audit-api） |
 | V14 | `V14__landing_event_failures.sql` | §12「V14」：`landing.event_import.failures`（連續處理失敗次數，與等客戶分開計；v0.4.0，landing-retry-api） |
+| V15 | `V15__landing_limits.sql` | §12「V15」：收件區大小與字元 CHECK、收回 PUBLIC 的 `TEMPORARY`（v0.5.0，landing-hardening-api） |
+| V16 | `V16__field_dictionary.sql` | §12「V16」：`event_definition`、`field_definition` 與既有資料登記（v0.5.0，field-registry-api） |
+| V17 | `V17__audience.sql` | §12「V17」：`audience`、`audience_version`、`ix_event_profile_name_time`（v0.5.0，audience-core-api） |
+| V18 | `V18__journey_audience_versions.sql` | §12「V18」：`journey_definition`、`journey_review` 的 `audience_versions`（v0.5.0，journey-audience-api） |
+| V19 | `V19__audience_watch.sql` | §12「V19」：`audience_watch`、`audience_watch_member`、`audience_entry_hold`（v0.5.0，audience-entry-engine） |
 
 ### 鐵則
 
@@ -446,7 +452,7 @@ DDL 正本為 `api/src/main/resources/db/migration/` 的 V3、V4；實作：FIX-
 
 ---
 
-## 12. v0.2.0 起新增（V5～V14；設計見 `docs/design/DESIGN-03.md`、`DESIGN-05.md`、`landing.md`、`user-audit.md`）
+## 12. v0.2.0 起新增（V5～V19；設計見 `docs/design/DESIGN-03.md`、`DESIGN-05.md`、`landing.md`、`user-audit.md`、`audience.md`）
 
 DDL 正本為各支 migration；這裡只記語意。全部時間取注入的 `Clock`。
 
@@ -561,6 +567,52 @@ DDL 正本為各支 migration；這裡只記語意。全部時間取注入的 `C
 | 既有列 | 不回填、不改 `attempts`：升級時還在 `PENDING` 的列 `failures` = 0，從完整的重試次數起算；等待期限仍依 `submitted_at`，不重新計時 |
 | 權限與 view | 不授權給送件角色（欄位級 `INSERT` 不含新欄位）；不加進結果 view |
 | 相容與 down | expand，舊版程式不讀此欄、可並存（並存期間舊版仍以 `attempts` 判斷）。`ALTER TABLE landing.event_import DROP CONSTRAINT ck_event_import_failures; ALTER TABLE landing.event_import DROP COLUMN failures;`（寫在 migration 檔頭；只失去失敗次數） |
+
+### V15：收件區大小與字元限制（#362、#364、#365；`docs/contracts/landing.md` §1、§5）
+
+| 項目 | 規則 |
+|---|---|
+| CHECK | 上限依契約 §1，以 `octet_length(<欄位>::text)` 計；`batch_id !~ '[[:cntrl:]]'`；兩張表都加 |
+| 既有列（先處理再加約束，否則之後更新狀態會被 CHECK 擋） | 超過上限的 `PENDING` 列 → `REJECTED`、`VALIDATION_FAILED`、`errors` 指出欄位、`processed_at = now()`；所有超過上限的列把超大的 JSONB 欄清成空值（`identifiers` = `[]`，其他 `NULL`）、過長文字截斷；`batch_id` 的控制字元換成 `?` |
+| 權限 | `REVOKE TEMPORARY ON DATABASE <目前資料庫> FROM PUBLIC`（擁有者不受影響） |
+| down | 刪除新 CHECK；`GRANT TEMPORARY … TO PUBLIC`（清掉的超大內容不還原） |
+
+### V16：資料字典（`docs/contracts/fields.md`；設計 `docs/design/audience.md`）
+
+| 項目 | 規則 |
+|---|---|
+| `event_definition` | `event_name` PK、`display_name`、`description`、`status`、`needs_review` BOOLEAN、`first_seen_at`、`last_seen_at`、`updated_by`、`created_at`、`updated_at` |
+| `field_definition` | `field_id` PK、`scope`、`event_name`（`PROFILE` 為空字串，讓唯一鍵生效）、`key`、`display_name`、`data_type`、`sensitivity`、`allowed_values` JSONB（預設 `[]`）、其餘同上；`uq_field_definition_key (scope, event_name, key)` |
+| 約束 | 列舉 CHECK；`(scope = 'PROFILE') = (event_name = '')`；`status <> 'ACTIVE' OR display_name IS NOT NULL`；`(data_type = 'ENUM') = (jsonb_array_length(allowed_values) > 0)`；顯示名稱唯一：`ACTIVE` 的 partial unique index（欄位 `(scope, event_name, btrim(display_name))`、事件 `(btrim(display_name))`） |
+| 回填 | 依契約 §5：掃 `journey_definition` 全部版本與未刪除旅程的 `draft`（事件名稱、`event_filter`、`condition`、`global_exit`），再掃 `profile.attributes`、`event.properties` 的鍵；型別推測同契約 §2。只插入兩張新表，不改旅程與客戶資料 |
+| 相容與 down | expand；`DROP TABLE field_definition, event_definition;`（失去管理員的設定） |
+
+### V17：受眾（`docs/contracts/audience.md`）
+
+| 項目 | 規則 |
+|---|---|
+| `audience` | `segment_id` PK、`name`、`description`、`latest_version` INT、`created_by`、`created_at`、`updated_by`、`updated_at`、`deleted_at`、`deleted_by`（軟刪除，讀取一律加 `deleted_at IS NULL`；管理金鑰刪除時 `deleted_by` 為 null）；`uq_audience_name (btrim(name)) WHERE deleted_at IS NULL`；`ix_audience_list (updated_at DESC, segment_id DESC)` |
+| `audience_version` | PK `(segment_id, version)`、`definition` JSONB、`depends_on_segments` TEXT[]、`depends_on_fields` TEXT[]（`field_id`）、`created_by`、`created_at`；只 `INSERT`，不改不刪 |
+| `ix_event_profile_name_time` | `event ((identity ->> 'profile_id'), name, occurred_at DESC)`：每位客戶的行為條件與單人判斷。不用 `CONCURRENTLY`（V7_2 註記的例外）：`event` 只有核心寫入，migration 在核心啟動、開始寫入前執行；送件方只寫 `landing`，不受影響 |
+| 相容與 down | expand；`DROP INDEX ix_event_profile_name_time; DROP TABLE audience_version, audience;` |
+
+### V18：旅程固定的受眾版本（`docs/contracts/journeys.md` §4.2）
+
+`journey_definition.audience_versions`、`journey_review.audience_versions`：JSONB NOT NULL 預設 `{}`，內容 `{ "<segment_id>": <version> }`，含間接引用。送審時寫入審核列，核准時原樣複製到新版本。既有列為 `{}`。down：刪兩欄（用到受眾的旅程會失去固定版本，退版前須先停止這些旅程）。
+
+### V19：進入受眾就觸發（`docs/contracts/journeys.md` §4.2）
+
+| 項目 | 規則 |
+|---|---|
+| `audience_watch` | PK `(journey_id, node_id)`；`journey_version`、`segment_id`、`audience_versions` JSONB、`debounce_seconds` BIGINT、`active` BOOLEAN、`next_scan_at`、`scan_failures` INT、`last_scan_error`；`ix_audience_watch_due (next_scan_at) WHERE active` |
+| `audience_watch_member` | PK `(journey_id, node_id, profile_id)`；`is_member` BOOLEAN、`suppress_until`（抖動抑制到期時間）、`entry_no` INT、`pending_at`（待建立旅程進度，null = 無）、`held` BOOLEAN 預設 false（在等待名單；與 `pending_at` 不同時成立）、`attempts` INT、`next_attempt_at`；`ix_audience_watch_member_pending (pending_at) WHERE pending_at IS NOT NULL` |
+| `audience_entry_hold`（D-108） | `hold_id` PK、`journey_id`、`node_id`、`node_name`、`segment_id`、`segment_version`、`status`、`threshold`、`waiting_count`、`held_at`、`updated_at`、`resolved_by`、`resolved_at`、`note`；partial unique `(journey_id, node_id) WHERE status = 'OPEN'`；`ix_audience_entry_hold_list (held_at DESC, hold_id DESC)`；結束後的列保留、不改 |
+| 重算（每個 watch 一個交易，`FOR UPDATE SKIP LOCKED`） | 一次算出目前成員後與表比對：離開 → `is_member = false`；進入 → `is_member = true`，`suppress_until` 為 null 或 ≤ now 時另設 `pending_at = now`、`suppress_until = now + debounce`、`entry_no + 1`。這批人數大於門檻、或已有 `OPEN` 暫停 → 改設 `held = true`（不設 `pending_at`、`suppress_until`、不加 `entry_no`），建立或更新暫停；離開者同時清 `held` |
+| 放行、略過（一個交易，先鎖 watch 列再鎖暫停列，與重算、停止、核准同順序） | 放行：`held` 的人改成上列的進入（`pending_at` 等）；略過：`held = false`、`suppress_until = now + debounce`。停止、重新起算、移除節點：清 `held`，`OPEN` 轉 `CANCELLED` |
+| 建立（每人一個交易） | 取 `pending_at` 到期列 → `JourneyRuntime.start` → 清 `pending_at`；`event_id` 由 `(journey_id, node_id, profile_id, entry_no)` 的 SHA-256 前 16 位元組編成 ULID（同 `landing.md` §4 的編碼），靠 `uq_enrollment_trigger` 防重複 |
+| 基準 | 核准交易內 `INSERT … SELECT` 目前成員：`is_member = true`、`pending_at` null、`suppress_until = now + debounce` |
+| 清理 | 旅程停止或節點移除 → `active = false`、清 `pending_at`；`active = false` 的成員列由迴圈分批刪除 |
+| 相容與 down | expand；`DROP TABLE audience_entry_hold, audience_watch_member, audience_watch;`（舊版程式不會觸發受眾入口） |
 
 ### relay（`effect_outbox`，不需 migration）
 

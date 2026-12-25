@@ -3,6 +3,13 @@
 > 核心要求：**行銷人員自己圈受眾，平台不預設任何條件。**
 > 平台不知道什麼叫「VIP」、什麼叫「沉睡客戶」。它只知道有哪些欄位、哪些事件、可以套哪些運算子。
 
+> **落地（v0.5.0，`docs/design/audience.md`）**：介面以 `docs/contracts/audience.md`、`fields.md` 為準。與本檔不同處：
+> - 事件屬性一律寫 `properties.<鍵>`（`event_filter`、`aggregation.field`），與旅程條件一致
+> - 敏感等級的效果以 `fields.md` §3 為準（`PUBLIC` 與 `INTERNAL` 系統行為相同）；`CAN_FILTER_PII` 等獨立權限改以角色表示
+> - 只有 `DYNAMIC` 受眾；`STATIC` 由匯出名單快照承擔（D-104）。旅程固定受眾版本；受眾引用受眾看最新版本
+> - 加 `ANNIVERSARY_WITHIN_NEXT`（生日類每年重複的日期；`WITHIN_NEXT` 比的是完整日期，圈不到出生年的生日）
+> - 旅程內不用 `behavior` 葉節點與 `SinceEnrollment`，改引用受眾；人數為精確計數、不抽樣；範本庫（§10）延後（D-099）
+
 同一份條件樹在三處複用：`AudienceSourceNode`（旅程入口）、`ConditionNode` / `FilterNode`（旅程途中）、`EventSourceNode.profile_filter`（觸發時再篩）。
 
 ---
@@ -109,14 +116,14 @@ record EventDefinition(
   "type": "behavior",
   "event": "order_completed",
   "occurrence": "AGGREGATE",
-  "aggregation": { "function": "SUM", "field": "amount" },
+  "aggregation": { "function": "SUM", "field": "properties.amount" },
   "operator": "GTE",
   "value": 50000,
   "time_window": { "kind": "RELATIVE", "last": "P365D" },
   "event_filter": {
     "op": "AND",
     "children": [
-      { "type": "attribute", "field": "category", "operator": "EQ", "value": "COSMETICS" }
+      { "type": "attribute", "field": "properties.category", "operator": "EQ", "value": "COSMETICS" }
     ]
   }
 }
@@ -380,7 +387,7 @@ record TemplateParameter(
 
       { "type": "behavior", "event": "order_completed",
         "occurrence": "AGGREGATE",
-        "aggregation": { "function": "SUM", "field": "amount" },
+        "aggregation": { "function": "SUM", "field": "properties.amount" },
         "operator": "GTE", "value": 50000,
         "time_window": { "kind": "RELATIVE", "last": "P365D" } },
 
