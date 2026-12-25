@@ -8,6 +8,8 @@
 | `sender-revoke.sql` | 撤銷並中斷連線 |
 | `sender-rotate.sql` | 換密碼 |
 
+撤銷與換密碼只接受送件帳號：`cdp_landing_sender` 的直接成員、不帶 `ADMIN`、不是超級使用者，也不是執行者本身。
+
 ## 限定送件帳號只能加密連核心資料庫
 
 資料庫的權限擋不住送件帳號連到同一叢集的其他資料庫，由 `pg_hba.conf` 限定。
@@ -26,6 +28,42 @@ local     all        +cdp_landing_sender             reject
 - 只有第一行放行，而且只收 TLS 連線（`hostssl`）；第二行擋掉未加密連線與其他資料庫
 - 伺服器要開 `ssl` 並使用主機名相符的憑證，送件方以 `sslmode=verify-full` 驗證（`examples/landing/README.md`）
 - 改完執行 `SELECT pg_reload_conf();`；雲端代管的 PostgreSQL 用供應商對應的連線規則設定
+- reload 只影響新連線：改完 `pg_hba` 後也要中斷送件帳號的既有連線（下一節步驟 1 的查詢）
+
+## 升級（V15）前確認
+
+**執行帳號**：執行 Flyway 的帳號須為核心資料庫擁有者（或其成員、超級使用者），否則收不回 `TEMPORARY`，
+V15 中止、核心起不來。整支在一個交易內，資料不變，換對帳號重新啟動即可。
+
+**極大的 jsonb 列**：V15 會把收件區既有的 jsonb 欄位轉成文字量大小；某一列轉出來超過 PostgreSQL 單值
+1 GB 上限（例：大量 `1e131071` 這類數字，只有惡意資料會發生）時，整支升級回滾，資料不會損壞。
+用下列區塊找出該列（以資料庫擁有者執行），刪掉後再升級：
+
+```sql
+DO $$
+DECLARE
+    r record;
+BEGIN
+    FOR r IN SELECT 'profile_upsert' AS tbl, seq FROM landing.profile_upsert
+             UNION ALL SELECT 'event_import', seq FROM landing.event_import
+    LOOP
+        BEGIN
+            IF r.tbl = 'profile_upsert' THEN
+                PERFORM octet_length(identifiers::text), octet_length(attributes::text),
+                        octet_length(source_payload::text)
+                FROM landing.profile_upsert WHERE seq = r.seq;
+            ELSE
+                PERFORM octet_length(identifiers::text), octet_length(properties::text),
+                        octet_length(source_payload::text)
+                FROM landing.event_import WHERE seq = r.seq;
+            END IF;
+        EXCEPTION WHEN OTHERS THEN
+            RAISE NOTICE 'landing.% seq=% : %', r.tbl, r.seq, SQLERRM;
+        END;
+    END LOOP;
+END
+$$;
+```
 
 ## 暫存表權限與既有帳號
 
