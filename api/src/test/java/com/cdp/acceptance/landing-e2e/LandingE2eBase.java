@@ -202,6 +202,8 @@ abstract class LandingE2eBase {
                     .withEnv("DBT_DBNAME", db)
                     .withEnv("DBT_USER", sender)
                     .withEnv("DBT_PASSWORD", SENDER_PASSWORD)
+                    // 測試資料庫沒有 TLS；範例的預設是 verify-full（landing.md §5、#363）
+                    .withEnv("DBT_SSLMODE", "disable")
                     .withEnv("DBT_SEND_ANONYMOUS_USAGE_STATS", "False")
                     .withCreateContainerCmdModifier(c -> c.withEntrypoint("sh"))
                     .withCommand("-c", "cd /dbt && dbt build --profiles-dir /dbt --project-dir /dbt 2>&1");
