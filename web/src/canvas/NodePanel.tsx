@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { FieldKeys, Issue } from '../api/types'
 import { EventFilterEditor, type Locate } from './EventFilterEditor'
 import { fieldKind, needsKindToggle, numericInput, parseValue, textLooksNumber, unknownKindHint, valueKindLabel } from './eventFilter'
+import { CUSTOM_FIELD as CUSTOM, FieldOptions } from './FieldOptions'
 import { TryIt } from './TryIt'
 import { conditionSentence, isAttrLeaf } from './tryEval'
 import { useLocked } from './lock'
@@ -144,7 +145,6 @@ function DurationField({
 }
 
 // ---------- 條件樹 ----------
-const CUSTOM = '__custom__'
 
 /** 這一列在編輯中的草稿：比較、文字、值當成。沒填完或格式錯的不寫進草稿（anchor 是開始編輯前的樣子，錯的時候退回它） */
 interface RowDraft {
@@ -154,6 +154,13 @@ interface RowDraft {
   anchor: CondLeaf
   written: string
 }
+
+/** 不在建議清單的既有欄位：事件屬性去掉 trigger.properties. 前綴當代碼 */
+const EVENT_PREFIX = 'trigger.properties.'
+export const unknownChoice = (field: string) =>
+  field.startsWith(EVENT_PREFIX)
+    ? { value: field, code: field.slice(EVENT_PREFIX.length), label: eventFieldLabel(field.slice(EVENT_PREFIX.length)) }
+    : { value: field, code: field, label: fieldLabel(field) }
 
 function LeafRow({
   leaf,
@@ -220,19 +227,16 @@ function LeafRow({
             }
           }}
         >
-          <option value="">（選擇欄位）</option>
-          {leaf.field && !custom && !known.has(leaf.field) && <option value={leaf.field}>{fieldLabel(leaf.field)}</option>}
-          {(keys?.profile_attributes ?? []).map((k) => (
-            <option key={k} value={k}>
-              {fieldLabel(k)}
-            </option>
-          ))}
-          {(keys?.event_properties ?? []).map((k) => (
-            <option key={`e-${k}`} value={`trigger.properties.${k}`}>
-              {eventFieldLabel(k)}
-            </option>
-          ))}
-          <option value={CUSTOM}>手動輸入…</option>
+          <FieldOptions
+            groups={[
+              { label: '客戶資料', choices: (keys?.profile_attributes ?? []).map((k) => ({ value: k, code: k, label: fieldLabel(k) })) },
+              {
+                label: '這個事件的屬性',
+                choices: (keys?.event_properties ?? []).map((k) => ({ value: `trigger.properties.${k}`, code: k, label: eventFieldLabel(k) })),
+              },
+            ]}
+            extra={leaf.field && !custom && !known.has(leaf.field) ? unknownChoice(leaf.field) : null}
+          />
         </select>
         <select className="cond-cmp" aria-label="比較" value={view.op} disabled={locked} onChange={(e) => edit({ op: e.target.value })}>
           <OperatorOptions field={leaf.field} current={view.op} />

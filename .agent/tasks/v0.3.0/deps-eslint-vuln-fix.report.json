@@ -1,0 +1,16 @@
+{
+  "task_id": "deps-eslint-vuln-fix",
+  "status": "done",
+  "files_changed": ["package.json", "package-lock.json"],
+  "verification": {
+    "command": "npm ls minimatch cross-spawn; npm run lint -w web; npm test -w web",
+    "exit_code": 0,
+    "tail": "minimatch@11.0.12, cross-spawn@7.1.2; lint (eslint+tsc) clean; Test Files 107 passed, Tests 1189 passed (1189)"
+  },
+  "open_questions": [
+    "overrides 不能拿掉：eslint／typescript-eslint 要 minimatch ^10，拿掉會解析到 10.2.6（未確認是否含修正）；改為 overrides minimatch ^11.0.8，解析 11.0.12。cross-spawn 不需 override，由 lock 重生成升到 7.1.2（≥7.1.1）。web/package.json 未改。",
+    "package-lock.json 為刪掉重生成（npm 11.6.4），範圍內相依一併升到最新，lock 差異大（約 238 個 version 行）；已全跑測試通過。",
+    "本機無 osv-scanner，無法本機掃；請以 PR 的 CI Security job 為準。",
+    "tests/acceptance/trace-plain-rewrite/advanced-states.test.tsx『深層連結 401 → 登入 → 回原軌跡頁』偶發失敗（連跑 2 次整套 1 次失敗、單檔重跑 2 次 1 次失敗，其餘全過），疑為既有 flake，與本次升版無關但未在升版前基準驗證。"
+  ]
+}

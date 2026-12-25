@@ -87,7 +87,7 @@ const CardView = memo(function CardView({ data }: NodeProps<CardNode>) {
           {data.hasError && <span className="n-err">有錯誤</span>}
         </span>
         <span className="n-name" title={data.name}>{data.name}</span>
-        <span className="n-sum">{data.summary}</span>
+        <span className="n-sum" title={data.summary}>{data.summary}</span>
       </button>
       {/* 整張卡都是入口：拉線放開在卡片上任何位置都連到這個節點 */}
       <Handle id="in" type="target" position={Position.Left} className="in-cover nodrag nopan" isConnectableStart={false} isConnectable={!data.locked && data.targetable} />

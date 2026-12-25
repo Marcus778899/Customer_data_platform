@@ -12,7 +12,7 @@ Windows 請在 **Git Bash** 執行以下指令（Makefile 需要 sh；PowerShell
 2. 安裝：`make setup`（需 Temurin 17、Node 24）；外部服務（需 Docker Desktop，起 PostgreSQL 與 RabbitMQ）：
    `docker compose --env-file .env -f docker-compose.yml up -d --wait`
 3. 啟動：後端 `make api-run`、前端 `make web-dev`（各開一個終端機）
-4. 示範資料：後端啟動後 `make demo-seed`（D-031），經公開 API 建立示範旅程、客戶（各種可搜尋識別碼）與檢視者／編輯者／管理員三個示範帳號，印出可查詢的客戶 ID 與登入帳號；密碼取 `.env` 的 `CDP_DEMO_PASSWORD`（可選，至少 12 字，不印出），沒設則每次隨機並印出一次。每次執行都是新的一批，不會撞到舊資料。之後 `make demo-verify` 以 API 驗證示範資料完整；**要跑 demo-verify，seed 前就要先在 `.env` 設好 `CDP_DEMO_PASSWORD`**（沒設時密碼隨機，verify 無法登入）
+4. 示範資料：後端啟動後 `make demo-seed`（D-031），經公開 API 建立示範旅程與檢視者／編輯者兩個示範帳號（旅程送審後待真管理員核准，不送客戶與事件）；要管理員示範帳號與完整示範資料（核准上線、客戶各種可搜尋識別碼、事件）用 `make demo-seed WITH_ADMIN=1`，印出可查詢的客戶 ID 與登入帳號；密碼取 `.env` 的 `CDP_DEMO_PASSWORD`（可選，至少 12 字，不印出），沒設則每次隨機並印出一次。每次執行都是新的一批，不會撞到舊資料。之後 `make demo-verify` 以 API 驗證示範資料完整（完整旅程／軌跡檢查需 seed 與 verify 都加 `WITH_ADMIN=1`）；**要跑 demo-verify，seed 前就要先在 `.env` 設好 `CDP_DEMO_PASSWORD`**（沒設時密碼隨機，verify 無法登入）
 5. 檢查（lint＋不需容器的測試）：後端 `cd api && ./mvnw -B -q spotless:check && ./mvnw -B -Punit-only verify`；前端 `npm run lint -w web && npm test -w web`
 6. 後端全部測試（含驗收，需 Docker）：
    `docker compose --env-file .env -f compose.yaml run --rm test`
@@ -40,6 +40,10 @@ Windows 請在 **Git Bash** 執行以下指令（Makefile 需要 sh；PowerShell
 | 分支與迴圈引擎、版本並行（舊版客戶照舊版走完）、同一 cart_id 只建 1 筆旅程進度 | v0.3.0 | 契約 `docs/contracts/journey-engine.md` |
 | 圖形軌跡顯示分支與迴圈、旅程頁各節點人數 | v0.3.0 | D-050 |
 | 遮罩內建預設（姓名明文、email／手機遮罩）；登入限速改 email＋來源 IP、`CDP_TRUSTED_PROXIES` 必填；金鑰過短或佔位值拒絕啟動 | v0.3.0 | D-083、D-084、D-091；資安 `docs/security/v0.3.0.md` |
+| 收件區（landing）：外部用 SQL／dbt 寫入客戶與事件，幾秒內出現在客戶頁與軌跡頁；同一批重送不重複；識別碼衝突、格式錯誤的列標出原因不寫入；事件先到客戶後到會等待後再套用，等不到放棄並寫原因；回填事件不觸發旅程；送件方可查每批成敗 | v0.4.0 | D-058、D-096；契約 `docs/contracts/landing.md`；送件指南 `examples/landing/README.md`（SQL、dbt、Airflow 範例） |
+| 送件帳號：代管方用 `tools/landing` 腳本建立、撤銷、換密碼，只能寫收件區、讀批次結果，碰不到平台資料 | v0.4.0 | D-097 |
+| 管理員帳號異動稽核紀錄（建立、改角色、重設密碼；只留紀錄不擋）、修改密碼嘗試次數限制、示範資料預設不建管理員 | v0.4.0 | D-098；#155、#156、#269、#311 |
+| 旅程列表「全部」顯示審核狀態、被取消／被停止的步驟不再標綠色已完成、送審對話框與驗證結果修正、軌跡頁客戶名稱與等事件節點卡顯示修正 | v0.4.0 | #263、#264、#312；UAT `docs/uat/v0.4.0.md` |
 
 ## 架構
 
@@ -65,6 +69,7 @@ Windows 請在 **Git Bash** 執行以下指令（Makefile 需要 sh；PowerShell
 | v0.1.0 | 2026-10-18 | 旅程引擎直線流程、Mock 發送、事件攝取、唯讀軌跡查詢頁（UAT：`docs/uat/v0.1.0.md`；已知小問題見 GitHub `backlog` 標籤） |
 | v0.2.0 | 2026-11-02 | 使用者登入與角色、外框導覽、客戶搜尋與客戶頁、旅程列表與唯讀旅程頁、圖形軌跡、relay／迴圈改寫與壓測（UAT：`docs/uat/v0.2.0.md`；壓測：`docs/perf/v0.2.0.md`；已知小問題見 `backlog` 標籤） |
 | v0.3.0 | 2026-11-22 | 旅程畫布編輯、送審與核准、分支與迴圈引擎、節點人數與分支軌跡、遮罩預設、登入限速與金鑰檢查、UX 小問題修正（UAT：`docs/uat/v0.3.0.md`；資安：`docs/security/v0.3.0.md`；已知小問題見 `backlog` 標籤） |
+| v0.4.0 | 2026-12-18 | 收件區（SQL／dbt 送件、識別碼衝突不合併、事件等客戶、回填不觸發旅程、批次結果）、送件帳號與範例、管理員稽核紀錄、修改密碼限速、示範資料安全、backlog 修正（UAT：`docs/uat/v0.4.0.md`；資安：`docs/security/v0.4.0.md`；已知小問題見 `backlog` 標籤） |
 
 ## 授權
 

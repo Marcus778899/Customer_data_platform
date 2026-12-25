@@ -9,6 +9,7 @@
 | 草稿 | `draft`、`revision` | 草稿 | 尚未發佈、可編輯的內容；每存一次 `revision` +1；一個旅程最多一份 | `journeys.md` §3 |
 | 送審／核准／退回／撤回 | `submit`／`approve`／`reject`／`withdraw` | 送審／核准／退回／撤回 | 草稿發佈的審核動作，見 rules.md「審核」 | D-056、D-060 |
 | 審核紀錄 | `Review`（`journey_review`） | 審核紀錄 | 每次送審一筆，終態後不可改、不可刪 | `journeys.md` §3.2 |
+| 帳號稽核紀錄 | `UserAudit`（`app_user_audit`） | （無畫面） | 帳號建立、角色變更、停用／啟用、管理員重設密碼的紀錄；與「審核紀錄」（旅程送審）不同 | D-098、rules.md「帳號稽核」 |
 | 停止 | `stop`、`ABORTED` | 停止 | 旅程終止，不可恢復；不經審核 | D-060、rules.md「停止」 |
 | 刪除旅程 | `DELETE /journeys/{id}`、`deleted_at` | 刪除旅程 | 移除從未發佈的旅程（含草稿）；與「捨棄草稿」（只丟草稿、旅程還在）不同 | #276、rules.md「刪除旅程」 |
 | 取消原因 | `cancel_reason`（`JOURNEY_STOPPED`／`ENROLLMENT_ENDED`） | （由 designer 定） | 訊息未送出就被取消的原因：旅程停止，或客戶中途結束 | `journey-engine.md` §2、rules.md「停止」「中途結束」 |
@@ -24,3 +25,10 @@
 | 節點統計 | `node-stats` | 各步驟人數 | 每個節點的進入人數、停留中人數、各出口人數 | `journeys.md` §5 |
 | 明文清單 | `plain keys` | — | 可明文顯示的屬性鍵；其餘遮罩 | D-021、rules.md「遮罩」 |
 | 客戶標示 | `profile_name` | 客戶姓名／未具名客戶 | 畫面上辨識客戶的文字；規則由 `docs/ui/` 定 | D-080、D-082、#180、#187 |
+| 收件區 | `landing`（schema）、`profile_upsert`、`event_import` | （無畫面） | 外部資料進平台的唯一資料庫入口：送件方只能放進來，平台定時取件、檢查、認人後寫入，結果寫回原列 | D-058、`landing.md` |
+| 送件方／送件帳號 | `source_id`、群組角色 `cdp_landing_sender` | （無畫面） | 送資料的外部系統（每個 ETL、轉接器各一）與它專用的資料庫帳號；只能寫收件區、看自己的結果 | D-058、rules.md「收件區」 |
+| 批次 | `batch_id` | （無畫面） | 送件方一次執行送進來的一組列；以它查整批成敗 | `landing.md` §1 |
+| 批次結果 | `batch_summary` | （無畫面） | 每個批次各狀態的筆數，送件方據此判斷成敗 | `landing.md` §2 |
+| 回填 | `backfill` | （無畫面） | 匯入的歷史資料：保留供查詢與受眾，不觸發旅程 | D-058、rules.md「收件區」 |
+| 歸戶 | `resolve` | （無畫面） | 依識別碼認出資料屬於哪位客戶；客戶資料認不到就建新客戶，事件資料認不到就等 | spec 01 §5、rules.md「收件區」 |
+| 外部鍵 | `external_key` | （無畫面） | 來源系統自己的事件代號（例訂單編號）；同一送件方送兩次視為同一事件 | `landing.md` §4 |

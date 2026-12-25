@@ -12,9 +12,12 @@ import { useFetch } from '../useFetch'
 import { Advanced } from './trace/Advanced'
 import { Deliveries } from './trace/Deliveries'
 import { Icon } from './trace/Icons'
-import { buildSteps, buildSummary, customerLabel, customerName, plainAt, type DefState } from './trace/model'
+import { buildSteps, buildSummary, customerLabel, detailName, plainAt, type DefState } from './trace/model'
 import { SummaryCard } from './trace/Summary'
 import { Timeline } from './trace/Timeline'
+
+/** 標頭狀態徽章前置圖示（與時間軸、流程圖同一種畫法） */
+const HEAD_ICON: Partial<Record<EnrollmentDetail['status'], string>> = { ABORTED: 'stop', FAILED: 'alert' }
 
 /** 同一筆進度的請求還在途中時共用同一個 Promise（React StrictMode 開發時 effect 會跑兩次，避免重複打 API） */
 const inflight = new Map<string, Promise<EnrollmentDetail>>()
@@ -135,8 +138,8 @@ function DetailBody({
   const st = ENROLLMENT_STATUS[d.status]
   const usableDef = def !== undefined && Array.isArray(def.nodes) && def.nodes.length > 0 ? def : null
   const overlay = useMemo(
-    () => (usableDef ? deriveOverlay(usableDef, d.trace, d.status) : null),
-    [usableDef, d.trace, d.status],
+    () => (usableDef ? deriveOverlay(usableDef, d.trace, d.status, d.delivery_history) : null),
+    [usableDef, d.trace, d.status, d.delivery_history],
   )
   const okDef = usableDef && overlay ? usableDef : null
   const defState: DefState = okDef ? 'ok' : defLoading ? 'loading' : defError ? 'failed' : def !== undefined ? 'mismatch' : 'loading'
@@ -144,7 +147,7 @@ function DetailBody({
   const summary = buildSummary(d, okDef, defState, now)
   const steps = buildSteps(d, okDef, now)
   // 客戶資料只在軌跡沒姓名時才取；失敗就退回後面的標示，不影響頁面
-  const needProfile = customerName(d).name === null
+  const needProfile = detailName(d) === null
   const profileId = d.profile_id
   const loadProfile = useMemo(() => (needProfile ? () => getProfile(profileId) : null), [needProfile, profileId])
   const profile = useFetch(loadProfile)
@@ -166,7 +169,10 @@ function DetailBody({
           </p>
         </div>
         <div className="head-act">
-          <Badge tone={st.tone}>{enrollmentStatusText(d.status)}</Badge>
+          <Badge tone={st.tone}>
+            {HEAD_ICON[d.status] && <Icon name={HEAD_ICON[d.status]!} size={16} strokeWidth={2.5} />}
+            {enrollmentStatusText(d.status)}
+          </Badge>
           {pendingMsgs && <Badge tone="warning">有訊息待送</Badge>}
           <button className="btn secondary sm" type="button" onClick={onRefresh} aria-disabled={refreshing} aria-busy={refreshing}>
             <Icon name="refresh" size={16} />

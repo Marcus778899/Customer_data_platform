@@ -1,6 +1,7 @@
 package com.cdp.user;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -10,13 +11,18 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import com.cdp.common.IdGenerator;
 import com.cdp.common.web.ApiException;
 import com.cdp.common.web.ErrorCode;
 import com.cdp.common.web.FieldError;
+import com.cdp.security.LoginRateLimiter;
+import com.cdp.security.LoginRateLimiter.Outcome;
 
 /**
  * 使用者建立、查詢與修改（auth.md §4）。LAST_ADMIN 檢查與更新在同一個交易：先鎖定所有啟用中的 ADMIN（固定順序）
@@ -34,9 +40,19 @@ public class UserService {
     private final IdGenerator ids;
     private final Clock clock;
     private final TransactionTemplate tx;
+    private final LoginRateLimiter limiter;
+    private final UserAuditStore audit;
 
     public UserService(
-            AppUserStore store, PasswordHasher hasher, IdGenerator ids, Clock clock, TransactionTemplate tx) {
+            AppUserStore store,
+            PasswordHasher hasher,
+            IdGenerator ids,
+            Clock clock,
+            TransactionTemplate tx,
+            LoginRateLimiter limiter,
+            UserAuditStore audit) {
+        this.audit = audit;
+        this.limiter = limiter;
         this.store = store;
         this.hasher = hasher;
         this.ids = ids;
@@ -58,7 +74,8 @@ public class UserService {
         return store.findAllByEmail().stream().map(UserResponse::of).toList();
     }
 
-    public UserResponse create(CreateUserRequest req) {
+    /** actorId = 操作者的 user_id；管理金鑰為 null（auth.md §4.1）。 */
+    public UserResponse create(CreateUserRequest req, String actorId) {
         List<FieldError> errors = new ArrayList<>();
         String email = req.email() == null ? null : normalizeEmail(req.email());
         if (email == null || email.length() > EMAIL_MAX || !EMAIL.matcher(email).matches()) {
@@ -83,14 +100,19 @@ public class UserService {
                 now,
                 0);
         try {
-            store.insert(user);
+            tx.execute(status -> {
+                store.insert(user);
+                audit.insert(new UserAuditRecord(
+                        ids.newId(), now, UserAuditAction.USER_CREATED, user.userId(), actorId, null, role.name()));
+                return null;
+            });
         } catch (DuplicateKeyException e) {
             throw new ApiException(ErrorCode.EMAIL_TAKEN, "這個 email 已被使用。");
         }
         return UserResponse.of(user);
     }
 
-    public UserResponse update(String userId, UpdateUserRequest req) {
+    public UserResponse update(String userId, UpdateUserRequest req, String actorId) {
         List<FieldError> errors = new ArrayList<>();
         validateName(req.displayName(), false, errors);
         UserRole newRole = parseRole(req.role(), false, errors);
@@ -112,6 +134,7 @@ public class UserService {
             if (isActiveAdmin && !staysActiveAdmin && activeAdmins.size() <= 1) {
                 throw new ApiException(ErrorCode.LAST_ADMIN, "至少要保留一位啟用中的管理員。");
             }
+            Instant at = now();
             store.update(
                     userId,
                     req.displayName() != null ? req.displayName() : current.displayName(),
@@ -119,10 +142,25 @@ public class UserService {
                     st,
                     newHash != null ? newHash : current.passwordHash(),
                     newHash != null,
-                    now());
+                    at);
+            // 順序固定：ROLE_CHANGED、STATUS_CHANGED、PASSWORD_RESET（只記實際有變的）
+            if (role != current.role()) {
+                record(UserAuditAction.ROLE_CHANGED, userId, actorId, current.role().name(), role.name(), at);
+            }
+            if (st != current.status()) {
+                record(UserAuditAction.STATUS_CHANGED, userId, actorId, current.status().name(), st.name(), at);
+            }
+            if (newHash != null) {
+                record(UserAuditAction.PASSWORD_RESET, userId, actorId, null, null, at);
+            }
             return store.findById(userId).orElseThrow();
         });
         return UserResponse.of(updated);
+    }
+
+    private void record(
+            UserAuditAction action, String userId, String actorId, String oldValue, String newValue, Instant at) {
+        audit.insert(new UserAuditRecord(ids.newId(), at, action, userId, actorId, oldValue, newValue));
     }
 
     /** 使用者自己改密碼（auth.md §3）：舊密碼錯 → 401 INVALID_CREDENTIALS；其他 session 不登出。 */
@@ -138,12 +176,34 @@ public class UserService {
         AppUser user = store.findById(userId)
                 .filter(AppUser::active)
                 .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHENTICATED, "缺少有效的憑證"));
-        if (!hasher.matches(currentPassword, user.passwordHash())) {
-            throw new ApiException(ErrorCode.INVALID_CREDENTIALS, "目前的密碼錯誤");
+        // 檢查鎖定與佔用名額在跑 BCrypt 之前（auth.md §3「改密碼限速」）；鎖定中不改密碼、不登出 session
+        Optional<Duration> locked = limiter.tryBeginPasswordChange(userId);
+        if (locked.isPresent()) {
+            setRetryAfter(locked.get());
+            throw new ApiException(ErrorCode.LOGIN_RATE_LIMITED, "嘗試過於頻繁，請稍後再試。");
         }
-        String newHash = hasher.hash(newPassword);
-        tx.executeWithoutResult(status -> store.lockById(userId)
-                .ifPresent(u -> store.update(userId, u.displayName(), u.role(), u.status(), newHash, false, now())));
+        Outcome outcome = Outcome.ABORTED;
+        try {
+            if (!hasher.matches(currentPassword, user.passwordHash())) {
+                outcome = Outcome.FAILURE;
+                throw new ApiException(ErrorCode.INVALID_CREDENTIALS, "目前的密碼錯誤");
+            }
+            String newHash = hasher.hash(newPassword);
+            tx.executeWithoutResult(status -> store.lockById(userId).ifPresent(
+                    u -> store.update(userId, u.displayName(), u.role(), u.status(), newHash, false, now())));
+            outcome = Outcome.SUCCESS;
+        } finally {
+            limiter.finishPasswordChange(userId, outcome);
+        }
+    }
+
+    /** ApiException 不帶標頭，Retry-After 直接設在目前請求的回應上（problem+json 由 ApiExceptionHandler 輸出）。 */
+    private static void setRetryAfter(Duration remaining) {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs
+                && attrs.getResponse() != null) {
+            attrs.getResponse().setHeader(
+                    HttpHeaders.RETRY_AFTER, Long.toString(LoginRateLimiter.retryAfterSeconds(remaining)));
+        }
     }
 
     private Instant now() {

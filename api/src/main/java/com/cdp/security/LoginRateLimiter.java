@@ -119,6 +119,7 @@ public class LoginRateLimiter {
     private final Semaphore concurrency;
     private final Table byAccount;
     private final Table bySource;
+    private final Table byPasswordChange;
 
     @Autowired
     public LoginRateLimiter(LoginProperties properties, Clock clock) {
@@ -139,6 +140,8 @@ public class LoginRateLimiter {
         this.concurrency = new Semaphore(maxConcurrent);
         this.byAccount = new Table(properties.maxFailures(), properties.lockout(), true, capacity);
         this.bySource = new Table(properties.ipMaxFailures(), properties.lockout(), false, capacity);
+        // 改密碼（#155）：以 user_id 為鍵，同門檻、同鎖定時間，與登入計數分開
+        this.byPasswordChange = new Table(properties.maxFailures(), properties.lockout(), true, capacity);
     }
 
     /**
@@ -172,6 +175,35 @@ public class LoginRateLimiter {
         } finally {
             concurrency.release();
         }
+    }
+
+    /**
+     * 改密碼的 {@link #tryBegin}（auth.md §3「改密碼限速」）：以 user_id 計數，與登入計數互不影響；
+     * 同樣先過全域併發。回傳空 = 取得名額，必須呼叫 {@link #finishPasswordChange}。
+     */
+    public Optional<Duration> tryBeginPasswordChange(String userId) {
+        Instant now = clock.instant();
+        if (!concurrency.tryAcquire()) {
+            return Optional.of(BUSY_RETRY);
+        }
+        Duration wait = byPasswordChange.tryBegin(userId, now);
+        if (wait != null) {
+            concurrency.release();
+        }
+        return Optional.ofNullable(wait);
+    }
+
+    /** 釋放 {@link #tryBeginPasswordChange} 的名額並依結果更新計數。 */
+    public void finishPasswordChange(String userId, Outcome outcome) {
+        try {
+            byPasswordChange.finish(userId, outcome, clock.instant());
+        } finally {
+            concurrency.release();
+        }
+    }
+
+    int passwordChangeEntries() {
+        return byPasswordChange.size();
     }
 
     int accountEntries() {

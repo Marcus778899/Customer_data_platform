@@ -1,7 +1,7 @@
 import { Graph, layout } from '@dagrejs/dagre'
-import type { EnrollmentStatus, JourneyVersion, NodeStat, TraceEntry } from '../api/types'
+import type { Delivery, EnrollmentStatus, JourneyVersion, NodeStat, TraceEntry } from '../api/types'
 import { TERMINAL } from '../format'
-import { nodeTypeText } from '../plain'
+import { cancelWhy, foldStopped, nodeTypeText } from '../plain'
 import { CARD_H, CARD_H_STAT, CARD_W } from './card'
 
 export const RANK_SEP = 32
@@ -27,7 +27,7 @@ export const categoryOf = (type: string): [Category, string] => CATEGORY[type] ?
 /** 文字版節點清單用的簡短類型說明 */
 const TYPE_NOTE: Record<string, string> = { EventSourceNode: '事件來源', SendMessageNode: '發送' }
 
-export type NodeState = 'visited' | 'current' | 'unvisited' | 'plain'
+export type NodeState = 'visited' | 'current' | 'cancelled' | 'stopped' | 'failed' | 'unvisited' | 'plain'
 
 export interface FlowNodeData extends Record<string, unknown> {
   name: string
@@ -41,6 +41,8 @@ export interface FlowNodeData extends Record<string, unknown> {
   passes?: number
   /** 軌跡：目前位置是第幾次進入 */
   visit?: number
+  /** 已取消節點的取消原因白話（旅程被停止／客戶中途結束）；沒有原因不填 */
+  cancelNote?: string
   /** 節點統計（旅程頁）；沒有 = 不顯示人數 */
   stat?: { entered: number; current: number }
 }
@@ -78,6 +80,8 @@ export interface TraceOverlay {
   passes?: ReadonlyMap<string, number>
   /** 目前位置是第幾次進入（journey-engine §4.5 visit） */
   currentVisit?: number
+  /** 該節點最後一次經過的特殊結局（已取消、已中止、發生問題）；沒有的節點是一般的已經過 */
+  ends?: ReadonlyMap<string, { state: 'cancelled' | 'stopped' | 'failed'; note?: string }>
 }
 
 /** outputs 缺漏或為 null（舊資料、終端節點）視為空物件 */
@@ -91,9 +95,12 @@ export function deriveOverlay(
   def: JourneyVersion,
   trace: TraceEntry[],
   status: EnrollmentStatus,
+  deliveries: readonly Delivery[] = [],
 ): TraceOverlay | null {
   const byId = new Map(def.nodes.map((n) => [n.id, n]))
   if (trace.some((t) => !byId.has(t.node_id))) return null
+  const folded = foldStopped(trace, status)
+  trace = folded.trace
   const visited = new Set(trace.map((t) => t.node_id))
   const taken = new Set<string>()
   if (trace.length > 0 && byId.has(def.entry_node)) {
@@ -114,7 +121,19 @@ export function deriveOverlay(
   }
   const passes = new Map<string, number>()
   for (const t of trace) passes.set(t.node_id, (passes.get(t.node_id) ?? 0) + 1)
-  return { visited, current, taken, passes, currentVisit: current ? (passes.get(current) ?? 1) : 1 }
+  // 各節點最後一次經過的結局：停下的那一步（FAILED／ABORTED）優先，其次被取消的發送步驟
+  const stopAt = folded.stopAt
+  const ends = new Map<string, { state: 'cancelled' | 'stopped' | 'failed'; note?: string }>()
+  for (const t of trace) {
+    ends.delete(t.node_id)
+    if (t === stopAt) {
+      ends.set(t.node_id, { state: status === 'FAILED' ? 'failed' : 'stopped' })
+      continue
+    }
+    const first = t.node_type === 'SendMessageNode' ? deliveries.find((x) => x.trace_seq === t.seq) : undefined
+    if (first?.status === 'CANCELLED') ends.set(t.node_id, { state: 'cancelled', note: cancelWhy(first.cancel_reason) || undefined })
+  }
+  return { visited, current, taken, passes, currentVisit: current ? (passes.get(current) ?? 1) : 1, ends }
 }
 
 /** 位在迴圈裡的節點（能沿出口走回自己） */
@@ -178,9 +197,11 @@ export function buildModel(def: JourneyVersion, overlay: TraceOverlay | null, st
   const nodes: PlacedNode[] = def.nodes.map((n) => {
     const [category, categoryLabel] = categoryOf(n.type)
     let state: NodeState = 'plain'
-    if (overlay) state = overlay.current === n.id ? 'current' : overlay.visited.has(n.id) ? 'visited' : 'unvisited'
+    const end = overlay?.ends?.get(n.id)
+    if (overlay) state = end && end.state !== 'cancelled' ? end.state : overlay.current === n.id ? 'current' : end ? end.state : overlay.visited.has(n.id) ? 'visited' : 'unvisited'
     const data: FlowNodeData = { name: n.name ?? nodeTypeText(n.type), type: n.type, typeText: nodeTypeText(n.type), category, categoryLabel, state }
     const passes = overlay?.passes?.get(n.id) ?? 0
+    if (state === 'cancelled' && end?.note) data.cancelNote = end.note
     if (passes >= 2) data.passes = passes
     if (state === 'current' && (overlay?.currentVisit ?? 1) >= 2) data.visit = overlay!.currentVisit
     const st = statById.get(n.id)

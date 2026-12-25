@@ -1,9 +1,9 @@
 import type { KeyboardEvent, ReactNode } from 'react'
-import type { EnrollmentDetail } from '../../api/types'
+import type { Delivery, EnrollmentDetail } from '../../api/types'
 import { KeyValues } from '../../components/KeyValues'
 import { CopyButton } from '../../components/ui'
 import { formatLocal, utcOffsetLabel } from '../../format'
-import { localizeIsoInText } from '../../plain'
+import { cancelWhy, deliveryStatusText, localizeIsoInText } from '../../plain'
 
 const both = (iso: string) => `${formatLocal(iso, true)}（UTC ${iso}）`
 
@@ -17,14 +17,18 @@ function toggleOnEnter(e: KeyboardEvent<HTMLElement>) {
   }
 }
 
-function Row({ k, children }: { k: string; children: ReactNode }) {
+function Row({ k, children, className }: { k: string; children: ReactNode; className?: string }) {
   return (
     <>
       <dt>{k}</dt>
-      <dd>{children}</dd>
+      <dd className={className}>{children}</dd>
     </>
   )
 }
+
+const resultText = (x: Delivery) => `${deliveryStatusText(x.status)}（${x.status}）`
+const cancelReasonText = (x: Delivery) =>
+  x.cancel_reason ? `${cancelWhy(x.cancel_reason) || '未知'}（${x.cancel_reason}）` : '未記錄（v0.3.0 前的紀錄）'
 
 /** 進階資訊：ID、技術名稱、UTC 原值、判斷值、系統原因文字、觸發事件（預設收合） */
 export function Advanced({ d }: { d: EnrollmentDetail }) {
@@ -68,7 +72,9 @@ export function Advanced({ d }: { d: EnrollmentDetail }) {
         </>
       )}
       <h4>每一步的技術細節</h4>
-      {d.trace.map((s, i) => (
+      {d.trace.map((s, i) => {
+        const delivery = s.node_type === 'SendMessageNode' ? d.delivery_history.find((x) => x.trace_seq === s.seq) : undefined
+        return (
         <div key={s.seq} className="tech-step">
           <p>
             <strong>
@@ -85,6 +91,19 @@ export function Advanced({ d }: { d: EnrollmentDetail }) {
               <span className="mono">{s.out_port ?? '—'}</span>
             </Row>
             <Row k="系統原因文字">{localizeIsoInText(s.decision_reason)}</Row>
+            {delivery && (
+              <Row k="發送結果" className={delivery.status === 'CANCELLED' ? 'cancel-row' : undefined}>
+                {resultText(delivery)}
+              </Row>
+            )}
+            {delivery?.status === 'CANCELLED' && (
+              <>
+                <Row k="取消原因" className="cancel-row">
+                  {cancelReasonText(delivery)}
+                </Row>
+                <Row k="取消時間">{both(delivery.attempted_at)}</Row>
+              </>
+            )}
           </dl>
           {Object.keys(s.evaluated).length > 0 && (
             <details>
@@ -93,7 +112,8 @@ export function Advanced({ d }: { d: EnrollmentDetail }) {
             </details>
           )}
         </div>
-      ))}
+        )
+      })}
       <h4>觸發事件</h4>
       <dl className="kv">
         <Row k="事件">

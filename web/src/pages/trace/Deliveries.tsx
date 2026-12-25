@@ -3,7 +3,7 @@ import { ApiError, listDeliveries } from '../../api/client'
 import type { Delivery, EnrollmentDetail } from '../../api/types'
 import { Badge, ErrorBox } from '../../components/ui'
 import { DELIVERY_STATUS, TERMINAL } from '../../format'
-import { deliveryStatusText, skipReasonText, stepTitle } from '../../plain'
+import { cancelWhy, deliveryStatusText, skipReasonText, stepTitle } from '../../plain'
 import { channelLabel, plainAt, walkedSend } from './model'
 
 export function Deliveries({ d, now }: { d: EnrollmentDetail; now: Date }) {
@@ -61,12 +61,15 @@ export function Deliveries({ d, now }: { d: EnrollmentDetail; now: Date }) {
             <tbody>
               {rows.map((x) => (
                 <tr key={x.idempotency_key}>
-                  <td data-label="時間">{plainAt(x.attempted_at, now)}</td>
+                  <td data-label="時間" className="nw">{plainAt(x.attempted_at, now)}</td>
                   <td data-label="哪一步">{stepTitle('SendMessageNode', x.node_name)}</td>
                   <td data-label="管道">{channelLabel(x.channel_type)}</td>
-                  <td data-label="結果">
-                    <Badge tone={DELIVERY_STATUS[x.status].tone}>{deliveryStatusText(x.status)}</Badge>
-                    {x.skip_reason && <span className="muted"> {skipReasonText(x.skip_reason)}</span>}
+                  <td data-label="結果" className="res-td">
+                    <span className="res-cell">
+                      <Badge tone={DELIVERY_STATUS[x.status].tone}>{deliveryStatusText(x.status)}</Badge>
+                      {x.skip_reason && <span className="muted"> {skipReasonText(x.skip_reason)}</span>}
+                      {x.status === 'CANCELLED' && cancelWhy(x.cancel_reason) && <span className="muted res-why">{cancelWhy(x.cancel_reason)}</span>}
+                    </span>
                   </td>
                 </tr>
               ))}

@@ -2,24 +2,19 @@
 
 <!-- 只記關鍵事項，上限 80 行；只有 manager 透過 scripts/board.py 修改 -->
 
-> 上一階段：`.agent/tasks/v0.2.0.md`（派工單在 `.agent/tasks/v0.2.0/`）
+> 上一階段：`.agent/tasks/v0.3.0.md`（派工單在 `.agent/tasks/v0.3.0/`）
 
 ## 目標與範圍
 
-- 本輪：v0.3.0 旅程生命週期與審核、畫布、分支節點、G1／G3、分支軌跡與節點統計；遮罩內建預設（#184）、uat 產物移出版控（#190）、資安 #152 #153、UX 小問題（#144～#150、#178～#180、#187、#188）；發版前修 dev 相依漏洞 minimatch、cross-spawn（D-095）
-- 不做：A/B 成效分析（#157）、其他技術債（#140、#160、#173 等）、收件區（v0.4.0）、名單出口（v0.5.0）
+- 本輪：v0.4.0 收件區（DESIGN-04 方案 A）：客戶資料建立／合併客戶、識別碼衝突不合併；事件資料只掛已認得的客戶，認不到等待後放棄並寫原因；回填資料不觸發旅程；批次結果供送件方查成敗；dbt／Airflow 範例端到端；backlog #155 #156 #269 #270 #311 #312 #263 #264
+- 不做：廠商轉接器、匯入狀態畫面（受眾分頁維持規劃中）、現有事件 API 改用識別碼認人、A/B 成效分析（#157）、其他 backlog
 - 驗收條件：
-  - 以畫布建出縮減版場景一（D-046）並實際跑通
-  - 送審後由另一位管理員核准上線；不可核准自己送的；退回附原因、改草稿可再送審；送審中草稿鎖定
-  - v1 有客戶等待中時核准 v2，v1 的客戶照 v1 走完
-  - 同一個 cart_id 送 5 次只建 1 筆旅程進度
-  - 停止旅程立即生效，未送出的訊息不發出
-  - 圖形軌跡正確顯示分支與迴圈，旅程頁看得到各節點人數
-  - 新環境不做額外設定時，姓名明文、email 與手機遮罩
-  - uat 產生的 log／yml 不再進版控，截圖保留
-  - 佔位值或過短的金鑰後端拒絕啟動；未登入者無法以大量登入請求鎖住他人帳號
-  - 列入範圍的 UX 小問題全部修好並關閉
-  - 相依漏洞掃描（osv-scanner）無已知漏洞，發版 PR 的 Security job 綠燈
+  - 用 dbt 或 SQL 寫入收件區的客戶與事件，幾秒內出現在客戶頁與軌跡頁
+  - 同一批重送不會重複建立
+  - 識別碼衝突、格式錯誤的列標出原因，不寫入
+  - 標成回填的事件不觸發旅程
+  - 送件帳號只能寫收件區，碰不到平台資料
+  - 列入範圍的 backlog 全部修好並關閉
 
 ## 已定案決策（細節見 docs/decisions.md；要改先問甲方）
 
@@ -116,60 +111,32 @@
 | 2026-11-18 | D-093 | v0.3.0 | picomatch advisory 已撤回：刪忽略條目、#240 結案（D-089／D-092 結案） |
 | 2026-12-12 | D-094 | v0.3.0 | develop push 不跑 CI，由 PR 與發版 PR 把關（修改 D-075） |
 | 2026-12-12 | D-095 | v0.3.0 | 發版前修 dev 相依漏洞 minimatch、cross-spawn，重下 v0.3.0 範圍 |
+| 2026-12-12 | D-096 | v0.4.0 | 收件區保留：成功 7 天、失敗 30 天後刪 |
+| 2026-12-12 | D-097 | v0.4.0 | 送件帳號由代管方用 tools/landing 腳本建立、撤銷、換密碼 |
+| 2026-12-12 | D-098 | v0.4.0 | #269 管理員分身：只留稽核紀錄、不擋 |
 
 ## 任務狀態
 
 | 任務 | 負責 | 狀態 | 嘗試 | 驗收證據 |
 |---|---|---|---|---|
-| journey-builder-design | architect | done | 0 | PR #194 |
-| journey-builder-ui | designer | done | 1 | PR #193 |
-| journey-lifecycle-api | backend | done | 0 | 作廢，範圍由 journey-lifecycle-service PR #208 交付 |
-| ux-fix-customer-list | frontend | done | 1 | 作廢（D-086），由 ux-fix-customer-pages PR #206 取代 |
-| journey-lifecycle-service | backend | done | 1 | PR #208 |
-| journey-node-stats-api | backend | done | 0 | PR #201 |
-| ux-fix-login-trace | frontend | done | 0 | PR #203 |
-| ux-fix-customer-pages | frontend | done | 0 | PR #206 |
-| coverage-gate-setup | architect | done | 0 | PR #213 |
-| journey-contract-fix | architect | done | 0 | PR #214 |
-| security-hardening-api | backend | done | 1 | PR #219 |
-| journey-canvas-ui | frontend | done | 1 | PR #216 |
-| event-filter-ui | designer | done | 0 | PR #217 |
-| web-test-flake-fix | frontend | done | 0 | PR #220 |
-| journey-review-ui | frontend | done | 0 | PR #225 |
-| journey-branch-engine | backend | done | 0 | PR #234 |
-| masking-default-api | backend | done | 1 | PR #224 |
-| event-filter-canvas-ui | frontend | done | 0 | PR #229 |
-| journey-draft-review-scope-api | backend | done | 0 | PR #231 |
-| trace-branch-ui | frontend | done | 0 | PR #232 |
-| ux-polish-web | frontend | done | 0 | PR #237 |
-| enrollment-reentry-engine | backend | done | 1 | PR #236 |
-| deps-picomatch-fix | architect | done | 0 | 作廢（D-093 advisory 撤回），忽略條目由 PR #279 移除 |
-| osv-ignore-picomatch | architect | done | 0 | PR #242 |
-| journey-builder-integration | frontend | done | 0 | PR #244 |
-| canvas-layout-fix | frontend | done | 0 | PR #248 |
-| canvas-fit-fix | frontend | done | 0 | PR #255 |
-| trace-cancelled-fix | frontend | done | 0 | PR #257 |
-| stop-cancel-design | architect | done | 0 | PR #254 |
-| stop-cancel-record-api | backend | done | 0 | PR #260 |
-| advanced-states-flake-fix | frontend | done | 0 | PR #261 |
-| canvas-zoom-filter-ui | designer | done | 0 | PR #265 |
-| canvas-zoom-filter-fix | frontend | done | 0 | PR #267 |
-| login-proxy-design | architect | done | 0 | PR #275 |
-| osv-ignore-extend | architect | done | 0 | PR #274 |
-| canvas-interaction-ui | designer | done | 1 | PR #282 |
-| osv-ignore-remove | architect | done | 0 | PR #279 |
-| journey-delete-design | architect | done | 0 | PR #284 |
-| login-proxy-api | backend | done | 0 | PR #285 |
-| node-card-unify | frontend | done | 1 | PR #289 |
-| journey-delete-api | backend | done | 0 | PR #288 |
-| canvas-connect-drag | frontend | done | 1 | PR #291 |
-| condition-compare-ux | frontend | done | 2 | PR #293 |
-| journey-header-save-delete | frontend | done | 0 | PR #295 |
-| canvas-ui-ratify | designer | done | 0 | PR #304 |
-| login-proxy-doc-align | architect | done | 0 | PR #305 |
-| canvas-uat-fix | frontend | done | 0 | PR #302 |
-| canvas-add-reveal-fix | frontend | done | 0 | PR #308 |
-| deps-eslint-vuln-fix | frontend | done | 0 | PR #320 |
+| landing-design | architect | done | 0 | PR #322 |
+| landing-profile-import | backend | done | 1 | PR #327 |
+| auth-password-limit-api | backend | done | 0 | PR #326 |
+| backlog-ui-spec | designer | done | 0 | PR #329 |
+| demo-seed-safety | backend | done | 0 | PR #330 |
+| user-audit-design | architect | done | 0 | PR #333 |
+| landing-event-import | backend | done | 1 | PR #334 |
+| user-audit-api | backend | done | 1 | PR #337 |
+| backlog-ui-fix | frontend | done | 0 | PR #340 |
+| landing-retry-design | architect | done | 0 | PR #339 |
+| login-return-flaky-fix | frontend | done | 0 | PR #345 |
+| landing-e2e | backend | done | 1 | PR #344 |
+| landing-retry-api | backend | done | 1 | PR #346 |
+| coverage-exempt-examples | architect | done | 0 | PR #349 |
+| trace-stopped-wait-fix | frontend | done | 0 | PR #353 |
+| trace-customer-name-fix | frontend | done | 0 | PR #360 |
+| canvas-wait-summary-fix | frontend | done | 0 | PR #359 |
+| deps-spring-vuln-fix | backend | done | 0 | PR #368 |
 
 ## 卡住／待甲方決定
 
@@ -213,6 +180,31 @@
 - 工具誤判（2026-12-12 security 重審）：guard_bash.py 把 security 用 Bash 讀 agent-engineering 原始碼判成執行流程指令而擋下；guard_paths.py 擋 security 寫 scratchpad 暫存檔。已改用 Read 完成，請流程維護者檢查
 - 2026-12-12 ae release open v0.3.0 失敗：gh 目前登入帳號 marcuslin-starco 不是 repo（Marcus778899）協作者，待甲方切換 gh 帳號後重下；uat 標題已修、資安重審 PASS（a881f31），L-3 開 #317
 - 2026-12-12 發版 PR #318 待 CI；dev 相依漏洞（minimatch、cross-spawn）會讓 Security 紅，修正單 deps-eslint-vuln-fix 開單被擋（範圍無甲方確認紀錄），待甲方決定 D-095
+- 2026-12-13 landing-design 交件（PR #322，需甲方核可）：待甲方決定 D-096 保留期、D-097 送件帳號、D-098 #269；researcher 查需調查 2、3（dbt 欄位級 INSERT、代管 PG 權限）；#270 已確認修好，請甲方手動關
+- 2026-12-13 landing-design 已核可合併（PR #322）。第一批：landing-profile-import、auth-password-limit-api（qa A 寫測試中）、backlog-ui-spec（designer）。待開：demo-seed-safety、user-audit-design（D-098 B）、landing-event-import、landing-e2e（先實測 dbt 欄位級 INSERT）、backlog-ui-fix；landing.md 自行決定表第一列格式殘缺，下次 architect 單順手修；#270 待甲方手動關
+- 工具誤判（2026-12-13）：guard_bash.py 擋 docker compose --env-file .env -f .worktrees/<id>/compose.yaml run --rm test，訊息「compose 的 test 服務 碰得到 docker socket（等於能控制整台電腦，唯讀也一樣）」。CLAUDE.md 規定這是後端全部測試指令，Testcontainers 本來就需要 socket；qa、worker、manager 都跑不了，後端 Docker 驗收暫以 PR CI 為準。另 sandbox 內 mvnw 因 jansi Operation not permitted 無法編譯
+- 工具摩擦（2026-12-13）：D-076「lock 後程式不用改補空 commit」但 worker 的 ae wt commit 建不了空 commit，landing-profile-import 改一行註解交件。偶發測試：EnrollmentEndedAcceptanceTest.naturalCompletion_doesNotWriteCancelledRecord 在 PR #330（只改 tools）CI 失敗，重跑
+- 2026-12-13 landing-profile-import（PR #327）、demo-seed-safety（PR #330）已合併；README 示範資料已更新。待甲方補 .env 7 個 CDP_LANDING_* 並在 sandbox 外跑 ae check-env，之後開 user-audit-design（草稿在 .agent/reports/drafts/）、landing-event-import；backlog-ui-spec 第 2 輪視覺評審中
+- 2026-12-14 backlog-ui-spec（PR #329）qa、視覺評審 PASS，程式判定改到引用 D-050 的段落要甲方核可（實際只擴充軌跡圖節點狀態，迴圈不限圈數不變），等甲方核可；.env 待甲方補 CDP_LANDING_* 並在 sandbox 外跑 ae check-env
+- 2026-12-17 甲方已確認 .env 齊全；user-audit-design 已派 architect、landing-event-import 已開單（#332）並派 qa A 寫驗收測試；backlog-ui-spec（PR #329）仍等甲方核可，核可後 ae pr approve → merge → 開 backlog-ui-fix；landing-e2e 等 landing-event-import 合併且 dbt 欄位級 INSERT 實測
+- 工具摩擦（2026-12-17）：ae docs commit 在 sandbox 內執行（不在 sandbox.excludedCommands），origin 用 SSH 別名 github-personal，git fetch 被擋（github-personal:22 not in allowed_domains），allowed_domains 也不接受沒有點的主機名；暫由甲方在自己的終端機跑 ae docs commit，請流程維護者處理。user-audit-api 草稿在 .agent/reports/drafts/，提交後即可開單
+- 待開單 landing-retry-api（backend，等 landing-event-import 與 user-audit-api 都合併；V14）：驗收重點照 .agent/reports/landing-retry-design.review.md 建議 2——主案例為等待超過上限次數 → 客戶到 → 寫 event 失敗一次 → 仍 PENDING → 重試 APPLIED；「失敗後又等一次重新計」放 JdbcLandingStoreIntegrationTest 或暫時移除客戶識別碼。下張 architect 單順手修：contracts/landing.md §3「attempts 不拿來判斷放棄」限定事件列；design/landing.md 待決定 1、2 改引用 D-096、D-097
+- 2026-12-17 CI 共同阻塞：advanced-states.test.tsx「深層連結 401 → 登入 → 回原軌跡頁」在 #334、#337 都失敗（後端 PR，後端測試全過）；修正單草稿 login-return-flaky-fix，優先合併，其他單照做到 merge 前再各自 sync
+- 2026-12-18 login-return-flaky-fix 已合併（PR #345），CI 共同阻塞解除；review 建議開 #347（backlog）。landing-e2e（PR #344）測試全過，覆蓋率檢查擋 examples/ 的 Airflow 範例，另開 coverage-exempt-examples（architect）處理，合併後 #344 sync 再 merge
+- 工具誤判（2026-12-18）：guard_bash.py 擋 architect 執行 ae ci coverage-gate --self-test（coverage-exempt-examples 派工單的驗證指令），連用 Bash grep lib/agent_engineering/*.py 也擋；以 PR CI 的 Coverage 步驟代替。下張 architect 設計單順手在 docs/design/INIT-01.md「覆蓋率」補 examples/*
+- 下張 architect 單順手：landing-retry 設計自行決定表「認人成功執行一次即歸零」有歧義，改清楚為「仍認不到客戶而繼續等時歸零，認到後處理失敗才 +1」（landing-retry-api review）
+- 下張 architect 單順手（landing-retry-api review 2）：.env.example CDP_LANDING_MAX_ATTEMPTS 註解補「認人查詢本身出錯也算一次失敗」；連同 contracts/landing.md §3 attempts 限事件列、design/landing.md 待決定 1、2 引用 D-096／D-097、自行決定表歸零措辭、INIT-01 覆蓋率不量的檔補 examples/*
+- 2026-12-18 v0.4.0 實作全部合併：landing-e2e（PR #344）、landing-retry-api（PR #346）、coverage-exempt-examples（PR #349）、login-return-flaky-fix（PR #345）；backlog #347 #350。階段收尾：uat 進行中（docs/uat/v0.4.0.md），範圍內 backlog #155 #156 #263 #264 #269 #270 #311 #312 待 uat 確認後關閉；之後 security、README、甲方驗收
+- 2026-12-18 uat v0.4.0 第一輪（docs/uat/v0.4.0.md）：驗收條件 6 條 PASS；blocker 0、major 1（F-4 停止旅程後軌跡頁多一筆綠色已完成 → trace-stopped-wait-fix，frontend）、minor F-1 #351、F-3 併入 #350。backlog 已驗：#155 #156 #311 #312 #270；部分驗：#263（條件用語、欄位下拉、旅程頁圖右側未測）#264（自然停止路徑見 F-4）#269（逐角色 403 未測）。F-4 修好後 uat 第二輪補測未測項，再關 issue
+- 下張 architect 單（trace-stopped-wait-fix review 建議 2）：JourneyStopSweeper 停止時另接一列軌跡、沒關掉原本未離開的列（exited_at = null，與 journey-engine §4.1「null = 目前節點」衝突）；二選一：後端改成關掉該列，或契約 §4.5 寫明 ABORTED 會多一列停止列
+- 2026-12-18 uat v0.4.0 第二輪：F-4 重測 PASS；累計 blocker 0、major 2（F-6 旅程進度頁客戶名「未具名客戶」→ trace-customer-name-fix；F-9 等事件節點卡等待上限被截斷 → canvas-wait-summary-fix）、minor 6（F-1 #351、F-3 併 #350、F-5 F-7 F-8 F-10 開 backlog）。範圍內 backlog 8 項 uat 判可結案；Airflow 實跑未測（無環境）。待 2 張 major 修完 uat 小範圍重測，再 security
+- 下一張 designer 單追認（canvas-wait-summary-fix）：無篩選等事件節點卡摘要改為「最多 N，事件 xxx」／「不設時限，事件 xxx」（等待上限排在事件名前，原為「事件 x，最多 1 天」），.n-sum 加 title 顯示全文
+- 下張 architect／designer 單評估（trace-customer-name-fix review）：旅程進度頁快照姓名優先於目前姓名，客戶改名後進度頁顯示舊名、列表頁顯示新名，是否要改
+- 2026-12-18 uat 第三輪：F-6（PR #360）、F-9（PR #359）PASS；累計 blocker 0、major 0、minor 7（#350 #351 #354 #355 #356 #361）；未測 Airflow 實跑、試算說明文字。security v0.4.0 發版前審查進行中
+- 2026-12-18 security v0.4.0 PASS（審 develop 86f1c99；critical 0、high 0，M-1 #362、L-1～L-3 #363～#365 進 backlog）；README 已更新 v0.4.0。等甲方驗收：docs/uat/v0.4.0.md「甲方驗收清單（第一至三輪合併）」10 項＋ae release designs（landing-retry-design、user-audit-design 自行決定表），甲方寫「甲方驗收：PASS」後 ae release open v0.4.0
+- 2026-12-25 甲方驗收 v0.4.0 PASS（10 項全勾）；ae release open v0.4.0 進行中。甲方確認受眾分群在 v0.5.0 做（D-059；上表 D-034 寫的 v0.4.0 已過時，ae board 不能改既有列）。發版後盤問 v0.5.0：受眾分群＋名單出口；第一批列入「受眾用假客戶資料」單（甲方提議）；甲方發現一些排版問題，待甲方列出後開 backlog 併入 v0.5.0
+- 2026-12-25 發版 PR #366 的 Security 紅：Spring Boot 4.1.2、Tomcat 11.0.27、Spring Security 7.1.2 新漏洞（2 critical、1 medium，皆有修正版）→ deps-spring-vuln-fix（#367，backend）。合併後要派 security 重審（程式變了），再等 PR #366 CI 綠 → ae release finish v0.4.0。每日排程 Dependency audit 至少從 12-22 起就紅，之後發版前先看它
+- 2026-12-25 deps-spring-vuln-fix 已合併（PR #368，Spring Boot 4.1.4）；security 重審中 → ae docs commit（sandbox 連不到 origin，由甲方在終端機跑）→ PR #366 CI 綠 → ae release finish v0.4.0。開 v0.5.0 第一張單前先跑 ae check-env setup（會重裝 node_modules，先確認甲方沒開著 make web-dev）。下張 architect 單順手：INIT-01／DESIGN-01 的 Spring Boot 版本過時
 
 ## 注意事項（踩過的坑）
 

@@ -1,11 +1,11 @@
 import type { Delivery, EnrollmentDetail, JourneyNode, JourneyVersion, ProfileDetail, TraceEntry } from '../../api/types'
 import { formatDuration, formatPlainTime, TERMINAL } from '../../format'
-import { channelText, isoDurationText, nodeTypeText, skipReasonText, stepTitle } from '../../plain'
+import { cancelWhy, foldStopped, channelText, isoDurationText, nodeTypeText, skipReasonText, stepTitle } from '../../plain'
 
 /** 旅程定義的可用程度：ok = 可列「接下來」；其餘一律降級為只列已走過的步驟 */
 export type DefState = 'ok' | 'loading' | 'failed' | 'mismatch'
 
-export type StepKind = 'done' | 'now' | 'next' | 'err' | 'stopped'
+export type StepKind = 'done' | 'now' | 'next' | 'err' | 'stopped' | 'cancel'
 export interface StepVM {
   key: string
   kind: StepKind
@@ -107,9 +107,6 @@ export function upcomingSteps(d: EnrollmentDetail, def: JourneyVersion | null): 
     .filter((u): u is Upcoming => u.title !== null)
 }
 
-/** 取消原因白話；null／未知回空字串（用中性說法） */
-const cancelWhy = (r: string | null | undefined) => (r === 'JOURNEY_STOPPED' ? '旅程被停止' : r === 'ENROLLMENT_ENDED' ? '客戶中途結束' : '')
-
 /** 一組被取消的發送：「因旅程被停止而」「因客戶中途結束而」或中性 */
 function cancelNote(list: Delivery[]): string {
   const reasons = [...new Set(list.map((x) => cancelWhy(x.cancel_reason)).filter(Boolean))]
@@ -150,23 +147,23 @@ function doneDesc(t: TraceEntry, d: EnrollmentDetail, def: JourneyVersion | null
 /** 走過的步驟＋接下來的步驟（依 seq 由舊到新） */
 export function buildSteps(d: EnrollmentDetail, def: JourneyVersion | null, now: Date): StepVM[] {
   const terminal = TERMINAL.has(d.status)
-  const open = [...d.trace].reverse().find((t) => t.exited_at === null)
-  // 終態時停下的那一步：未離開的最後一筆；沒有就最後一筆（FAILED、ABORTED 才標示）
-  const stopAt = d.status === 'FAILED' || d.status === 'ABORTED' ? (open ?? d.trace[d.trace.length - 1]) : undefined
+  const { trace, stopAt, folded } = foldStopped(d.trace, d.status)
+  const open = [...trace].reverse().find((t) => t.exited_at === null)
   const out: StepVM[] = []
   const total = new Map<string, number>()
-  for (const t of d.trace) total.set(t.node_id, (total.get(t.node_id) ?? 0) + 1)
-  for (const t of d.trace) {
+  for (const t of trace) total.set(t.node_id, (total.get(t.node_id) ?? 0) + 1)
+  for (const t of trace) {
     const title = entryTitle(t, def)
     if (title === null) continue
-    const visit = (total.get(t.node_id) ?? 0) >= 2 ? 1 + d.trace.filter((x) => x.node_id === t.node_id && x.seq < t.seq).length : undefined
+    const visit = (total.get(t.node_id) ?? 0) >= 2 ? 1 + trace.filter((x) => x.node_id === t.node_id && x.seq < t.seq).length : undefined
     const base = { key: `t${t.seq}`, title, icon: iconOf(t.node_type), visit }
     const entered = plainAt(t.entered_at, now)
     if (t === stopAt && d.status === 'FAILED') {
       out.push({ ...base, kind: 'err', label: '發生問題', desc: '這一步發生錯誤，旅程停在這裡，不會自動繼續。', time: entered })
     } else if (t === stopAt) {
       const end = d.terminated_at ? ` → ${plainAt(d.terminated_at, now)}` : ''
-      const cancelledHere = t.node_type === 'SendMessageNode' ? deliveriesOf(d, t.seq).find((x) => x.status === 'CANCELLED') : undefined
+      const seqs = [t.seq, ...(folded.get(t.seq) ?? [])]
+      const cancelledHere = t.node_type === 'SendMessageNode' ? d.delivery_history.find((x) => seqs.includes(x.trace_seq) && x.status === 'CANCELLED') : undefined
       const why = cancelledHere ? cancelWhy(cancelledHere.cancel_reason) : ''
       const desc = cancelledHere
         ? `在這一步被中止：${why ? `${why}，` : ''}訊息已取消、沒有送出。`
@@ -188,6 +185,9 @@ export function buildSteps(d: EnrollmentDetail, def: JourneyVersion | null, now:
       } else {
         out.push({ ...base, kind: 'now', label: '目前在這裡', desc: '這一步正在處理中，通常幾秒內會到下一步。', time: `${entered} 開始` })
       }
+    } else if (t.node_type === 'SendMessageNode' && deliveriesOf(d, t.seq)[0]?.status === 'CANCELLED') {
+      const at = deliveriesOf(d, t.seq)[0].attempted_at
+      out.push({ ...base, kind: 'cancel', label: '已取消', desc: doneDesc(t, d, def), time: `${entered} → ${plainAt(at, now)} 取消` })
     } else {
       out.push({ ...base, kind: 'done', label: '已完成', desc: doneDesc(t, d, def), time: entered })
     }
@@ -218,17 +218,25 @@ export function customerName(d: EnrollmentDetail): { name: string | null; masked
   return { name, masked }
 }
 
-/** 客戶標示：1 軌跡姓名；2 客戶資料未遮罩的姓名；3 第一個識別碼（後端遮罩值）；4 未具名客戶 */
+/** 詳情本身帶的姓名（契約 EnrollmentDetail.profile_name，明文才有）；軌跡快照的姓名優先；有值就不必再請求客戶資料（F-6） */
+export function detailName(d: EnrollmentDetail): string | null {
+  return customerName(d).name ?? (typeof d.profile_name === 'string' && d.profile_name.trim() !== '' ? d.profile_name : null)
+}
+
+/** 客戶標示：1 軌跡姓名；2 詳情的 profile_name；3 客戶資料未遮罩的姓名；4 詳情的 profile_identifier；5 客戶資料的識別碼；6 未具名客戶 */
 export function customerLabel(d: EnrollmentDetail, profile?: ProfileDetail): { text: string; masked: boolean } {
   const snap = customerName(d)
   if (snap.name) return { text: snap.name, masked: snap.masked }
+  if (d.profile_name && d.profile_name.trim() !== '') return { text: d.profile_name, masked: false }
   if (profile) {
     const raw = profile.attributes?.name
     const nameMasked = (profile.masked_paths ?? []).includes('attributes.name')
     if (typeof raw === 'string' && raw.trim() !== '' && !nameMasked) return { text: raw, masked: false }
-    const id = (profile.identifiers ?? []).find((x) => typeof x.value === 'string' && x.value.trim() !== '')
-    if (id) return { text: id.value, masked: id.masked }
   }
+  const di = d.profile_identifier
+  if (di && typeof di.value === 'string' && di.value.trim() !== '') return { text: di.value, masked: di.masked }
+  const id = (profile?.identifiers ?? []).find((x) => typeof x.value === 'string' && x.value.trim() !== '')
+  if (id) return { text: id.value, masked: id.masked }
   return { text: '未具名客戶', masked: false }
 }
 

@@ -3,7 +3,7 @@
 import { Graph, layout as dagreLayout } from '@dagrejs/dagre'
 import type { DraftDefinition, DraftLayout, JourneyNode } from '../api/types'
 import { CARD_H, CARD_W } from '../graph/card'
-import { cardFilterSummary, FILTER_OPS } from './eventFilter'
+import { cardFilterSummary, FILTER_OPS, keyLabel } from './eventFilter'
 
 export type Def = DraftDefinition
 export type DefNode = JourneyNode
@@ -131,7 +131,7 @@ const FIELD_LABEL: Record<string, string> = {
   'trigger.properties.cart_total': '購物車金額',
 }
 export const fieldLabel = (code: string): string => FIELD_LABEL[code] ?? code
-export const eventFieldLabel = (key: string): string => FIELD_LABEL[`trigger.properties.${key}`] ?? `事件屬性 ${key}`
+export const eventFieldLabel = (key: string): string => FIELD_LABEL[`trigger.properties.${key}`] ?? keyLabel(key)
 
 export const OPERATORS: { value: string; label: string; noValue?: boolean }[] = FILTER_OPS.map((o) => ({ value: o.value, label: o.menu, ...(o.noValue ? { noValue: true } : {}) }))
 export const MAX_COND_DEPTH = 5
@@ -344,7 +344,8 @@ export function summaryOf(n: DefNode): string {
     case 'WaitForEventNode': {
       const f = cardFilterSummary('wait', c.event_filter, c.timeout ? durationText(c.timeout) : '不設時限')
       if (f) return f
-      return c.timeout ? `事件 ${s(c.event_name, '尚未設定')}，最多 ${durationText(c.timeout)}` : `事件 ${s(c.event_name, '尚未設定')}，不設時限`
+      // 等待上限放最前面：事件名稱很長被單行截斷時，上限仍在截斷點之前
+      return `${c.timeout ? `最多 ${durationText(c.timeout)}` : '不設時限'}，事件 ${s(c.event_name, '尚未設定')}`
     }
     case 'ConditionNode': {
       const k = countLeaves(condOf(n))

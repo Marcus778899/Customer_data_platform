@@ -22,7 +22,7 @@ async function openList(routes: Parameters<typeof backend>[0]) {
 }
 
 describe('旅程列表', () => {
-  it('欄位依 JourneySummary：名稱、狀態、版本、最後更新、最近發佈；不顯示人數、優先度、更新者；編輯者有新增鈕', async () => {
+  it('欄位依 JourneySummary：名稱、狀態、版本、審核、最後更新、最近發佈；不顯示人數、優先度、更新者；編輯者有新增鈕', async () => {
     await openList({
       'GET /api/v1/journeys': list([
         journeySummary(),
@@ -34,7 +34,8 @@ describe('旅程列表', () => {
     await screen.findByRole('heading', { level: 1, name: '旅程' })
     const table = await screen.findByRole('table')
     const heads = within(table).getAllByRole('columnheader').map((h) => h.textContent?.trim())
-    expect(heads).toEqual(['名稱', '狀態', '版本', '最後更新', '最近發佈'])
+    // backlog-ui-fix：每個檢視都有「審核」欄（放版本後）
+    expect(heads).toEqual(['名稱', '狀態', '版本', '審核', '最後更新', '最近發佈'])
     const row = (name: string) => within(table).getByRole('link', { name }).closest('tr')!
     const r1 = within(row('棄單挽回'))
     expect(r1.getByText('進行中')).toBeTruthy()
