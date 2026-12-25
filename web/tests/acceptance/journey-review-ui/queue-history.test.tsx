@@ -342,18 +342,19 @@ describe('審核頁', () => {
     await expectEnabled('退回')
   })
 
-  it('編輯者打開審核網址：可看內容；「只有管理員可以核准或退回」；退回、核准停用並說明「只有管理員可以處理審核。」', async () => {
+  it('編輯者打開審核網址：可看內容；「只有管理員可以核准或退回」；退回、核准停用並說明角色；送審者可在旅程頁撤回', async () => {
     await openReview(AMY)
     expect(bodyText()).toContain('只有管理員可以核准或退回')
     expect(bodyText()).toContain('新增 2 個節點')
-    await expectDisabled('退回', '只有管理員可以處理審核。')
-    await expectDisabled('核准並發佈', '只有管理員可以處理審核。')
+    expect(bodyText()).toContain('若是你送的，可在旅程頁撤回送審')
+    await expectDisabled('退回', '只有管理員可以核准或退回。你的角色是編輯者。')
+    await expectDisabled('核准並發佈', '只有管理員可以核准或退回。你的角色是編輯者。')
   })
 
   it('檢視者打開審核網址：同樣只能看', async () => {
     await openReview(VIEWER)
-    await expectDisabled('退回', '只有管理員可以處理審核。')
-    await expectDisabled('核准並發佈', '只有管理員可以處理審核。')
+    await expectDisabled('退回', '只有管理員可以核准或退回。你的角色是檢視者。')
+    await expectDisabled('核准並發佈', '只有管理員可以核准或退回。你的角色是檢視者。')
   })
 
   it('沒有送審中的內容：「這個旅程目前沒有待審核的送審。可能已被撤回、核准或退回。」＋「看審核紀錄」', async () => {
