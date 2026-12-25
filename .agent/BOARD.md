@@ -134,6 +134,8 @@
 | landing-retry-api | backend | done | 1 | PR #346 |
 | coverage-exempt-examples | architect | done | 0 | PR #349 |
 | trace-stopped-wait-fix | frontend | done | 0 | PR #353 |
+| trace-customer-name-fix | frontend | done | 0 | PR #360 |
+| canvas-wait-summary-fix | frontend | done | 0 | PR #359 |
 
 ## 卡住／待甲方決定
 
@@ -195,6 +197,11 @@
 - 2026-12-18 uat v0.4.0 第一輪（docs/uat/v0.4.0.md）：驗收條件 6 條 PASS；blocker 0、major 1（F-4 停止旅程後軌跡頁多一筆綠色已完成 → trace-stopped-wait-fix，frontend）、minor F-1 #351、F-3 併入 #350。backlog 已驗：#155 #156 #311 #312 #270；部分驗：#263（條件用語、欄位下拉、旅程頁圖右側未測）#264（自然停止路徑見 F-4）#269（逐角色 403 未測）。F-4 修好後 uat 第二輪補測未測項，再關 issue
 - 下張 architect 單（trace-stopped-wait-fix review 建議 2）：JourneyStopSweeper 停止時另接一列軌跡、沒關掉原本未離開的列（exited_at = null，與 journey-engine §4.1「null = 目前節點」衝突）；二選一：後端改成關掉該列，或契約 §4.5 寫明 ABORTED 會多一列停止列
 - 2026-12-18 uat v0.4.0 第二輪：F-4 重測 PASS；累計 blocker 0、major 2（F-6 旅程進度頁客戶名「未具名客戶」→ trace-customer-name-fix；F-9 等事件節點卡等待上限被截斷 → canvas-wait-summary-fix）、minor 6（F-1 #351、F-3 併 #350、F-5 F-7 F-8 F-10 開 backlog）。範圍內 backlog 8 項 uat 判可結案；Airflow 實跑未測（無環境）。待 2 張 major 修完 uat 小範圍重測，再 security
+- 下一張 designer 單追認（canvas-wait-summary-fix）：無篩選等事件節點卡摘要改為「最多 N，事件 xxx」／「不設時限，事件 xxx」（等待上限排在事件名前，原為「事件 x，最多 1 天」），.n-sum 加 title 顯示全文
+- 下張 architect／designer 單評估（trace-customer-name-fix review）：旅程進度頁快照姓名優先於目前姓名，客戶改名後進度頁顯示舊名、列表頁顯示新名，是否要改
+- 2026-12-18 uat 第三輪：F-6（PR #360）、F-9（PR #359）PASS；累計 blocker 0、major 0、minor 7（#350 #351 #354 #355 #356 #361）；未測 Airflow 實跑、試算說明文字。security v0.4.0 發版前審查進行中
+- 2026-12-18 security v0.4.0 PASS（審 develop 86f1c99；critical 0、high 0，M-1 #362、L-1～L-3 #363～#365 進 backlog）；README 已更新 v0.4.0。等甲方驗收：docs/uat/v0.4.0.md「甲方驗收清單（第一至三輪合併）」10 項＋ae release designs（landing-retry-design、user-audit-design 自行決定表），甲方寫「甲方驗收：PASS」後 ae release open v0.4.0
+- 2026-12-25 甲方驗收 v0.4.0 PASS（10 項全勾）；ae release open v0.4.0 進行中。甲方確認受眾分群在 v0.5.0 做（D-059；上表 D-034 寫的 v0.4.0 已過時，ae board 不能改既有列）。發版後盤問 v0.5.0：受眾分群＋名單出口；第一批列入「受眾用假客戶資料」單（甲方提議）；甲方發現一些排版問題，待甲方列出後開 backlog 併入 v0.5.0
 
 ## 注意事項（踩過的坑）
 
