@@ -25,7 +25,7 @@ import com.cdp.journey.JourneyStore.StoppedEnrollment;
 
 /**
  * 停止旅程的背景清理（journeys.md §3.5、spec 05 §5 步驟 4、5）：分批把已停止旅程中進行中的 Enrollment 轉 ABORTED，
- * 每筆寫一列軌跡、取消其待送的 outbox。每批一個小交易（FOR UPDATE SKIP LOCKED），失敗只影響該批、下輪重試；
+ * 每筆補完未離開的軌跡列（沒有才新增一列，journey-engine.md §4.5）、取消其待送的 outbox。每批一個小交易（FOR UPDATE SKIP LOCKED），失敗只影響該批、下輪重試；
  * 滿批續做到 CDP_LOOP_MAX_DRAIN。
  */
 @Component
@@ -100,12 +100,16 @@ public class JourneyStopSweeper {
 
     private void abort(EnrollmentState state, String stopReason, Instant now) {
         String reason = reason(stopReason);
+        EnrollmentTrace open = stateStore.findOpenTrace(state.enrollmentId()).orElse(null);
+        String nodeId = open == null ? state.currentNodeId() : open.nodeId();
         String nodeType =
-                definitions
-                        .find(state.journeyId(), state.journeyVersion())
-                        .flatMap(d -> d.node(state.currentNodeId()))
-                        .map(JourneyNodeDefinition::type)
-                        .orElse("Unknown");
+                open != null
+                        ? open.nodeType()
+                        : definitions
+                                .find(state.journeyId(), state.journeyVersion())
+                                .flatMap(d -> d.node(state.currentNodeId()))
+                                .map(JourneyNodeDefinition::type)
+                                .orElse("Unknown");
         EnrollmentState ended =
                 new EnrollmentState(
                         state.enrollmentId(),
@@ -127,14 +131,15 @@ public class JourneyStopSweeper {
                 ended,
                 new EnrollmentTrace(
                         state.enrollmentId(),
-                        DefaultEnrollmentAdvancer.APPEND_TRACE,
-                        state.currentNodeId(),
+                        open == null ? DefaultEnrollmentAdvancer.APPEND_TRACE : open.seq(),
+                        nodeId,
                         nodeType,
-                        now,
+                        open == null ? now : open.enteredAt(),
                         now,
                         null,
                         reason,
-                        Map.of()),
+                        // 補完原列時保留進入時記下的 evaluated（upsert 會覆寫這一欄）
+                        open == null ? Map.of() : open.evaluated()),
                 List.of());
         outbox.cancelPendingByEnrollment(
                 state.enrollmentId(), CancelReason.JOURNEY_STOPPED, now);

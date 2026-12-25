@@ -120,6 +120,24 @@ class JourneyStopSweeperTest {
     }
 
     @Test
+    void closesOpenTraceRowInsteadOfAppending() {
+        Instant entered = NOW.minusSeconds(600);
+        when(journeys.lockOpenEnrollmentsOfStoppedJourneys(10)).thenReturn(List.of(new StoppedEnrollment("e1", "j1", 1, "活動取消")));
+        when(stateStore.findById("e1")).thenReturn(Optional.of(state(EnrollmentStatus.WAITING)));
+        when(stateStore.findOpenTrace("e1"))
+                .thenReturn(Optional.of(new EnrollmentTrace(
+                        "e1", 3, "wait_1", "WaitDelayNode", entered, null, null, "等待中", Map.of("k", "v"))));
+
+        assertThat(sweeper.runOnce()).isEqualTo(1);
+
+        ArgumentCaptor<EnrollmentTrace> trace = ArgumentCaptor.forClass(EnrollmentTrace.class);
+        verify(stateStore).save(any(), trace.capture(), eq(List.of()));
+        assertThat(trace.getValue())
+                .isEqualTo(new EnrollmentTrace(
+                        "e1", 3, "wait_1", "WaitDelayNode", entered, NOW, null, "旅程已停止：活動取消", Map.of("k", "v")));
+    }
+
+    @Test
     void tickDrainsUntilBatchNotFull() {
         when(journeys.lockOpenEnrollmentsOfStoppedJourneys(10)).thenReturn(List.of());
         sweeper.tick();

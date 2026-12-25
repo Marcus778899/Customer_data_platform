@@ -1,6 +1,6 @@
 import type { KeyboardEvent, ReactNode } from 'react'
 import type { Delivery, EnrollmentDetail } from '../../api/types'
-import { KeyValues } from '../../components/KeyValues'
+import { CodeText, KeyValues } from '../../components/KeyValues'
 import { CopyButton } from '../../components/ui'
 import { formatLocal, utcOffsetLabel } from '../../format'
 import { cancelWhy, deliveryStatusText, localizeIsoInText } from '../../plain'
@@ -66,7 +66,9 @@ export function Advanced({ d }: { d: EnrollmentDetail }) {
           <h4>已遮罩的欄位（遮罩值無法解除，也不提供複製）</h4>
           <ul className="mono">
             {[...masked].map((p) => (
-              <li key={p}>{p}</li>
+              <li key={p} className="path">
+                <CodeText code={p} />
+              </li>
             ))}
           </ul>
         </>

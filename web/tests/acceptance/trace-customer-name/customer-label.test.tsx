@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * 軌跡頁客戶標示（trace-customer-name；甲方回饋 2026-11-02；D-014、D-021、D-080）。
- * 取得順序：1. 軌跡 profile_snapshot 姓名；2. GET /profiles/{id} 的 attributes.name（未遮罩）；
+ * 取得順序：1. 軌跡的 profile_name（目前姓名），沒有值才用 profile_snapshot 姓名（journey-engine §4.1，ui-polish-fix）；2. GET /profiles/{id} 的 attributes.name（未遮罩）；
  *           3. 第一個識別碼（照後端遮罩值）；4. 「未具名客戶」。麵包屑中段與副標用同一標示，中段連到客戶頁。
  * 共用工具沿用 trace-plain-rewrite/fixtures（worker 不可改）。
  */
@@ -36,15 +36,16 @@ async function crumbIs(text: string) {
 const subtitle = () => mainText()
 
 describe('取得順序', () => {
-  it('1. 軌跡 profile_snapshot 有姓名：用它，麵包屑與副標一致，連到客戶頁', async () => {
+  it('1. 軌跡的 profile_name（目前姓名）優先於快照姓名：麵包屑與副標一致，連到客戶頁', async () => {
     freezeNow(NOW_EARLY)
     openTrace(
       { [`GET ${PROFILE}`]: () => json(profile({ attributes: { name: '別人' } })) },
-      withSnapshot({ name: '王小明' }),
+      withSnapshot({ name: '王舊名' }, { profile_name: '王小明' }),
     )
     await heading()
     await crumbIs('王小明')
     expect(subtitle()).toContain('客戶：王小明')
+    expect(subtitle()).not.toContain('王舊名')
     expect(subtitle()).not.toContain('別人')
     expect(crumbs()[1].querySelector('a')!.getAttribute('href')).toBe(`/customers/${PID}`)
   })
