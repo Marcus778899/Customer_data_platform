@@ -95,10 +95,8 @@ export const eventTakenMessage = (name: string) => `已經有事件叫「${name}
 export const reactivateTakenMessage = (kind: string, name: string) =>
   `停用期間，已經有別的${kind}叫「${name}」。請換一個名稱再啟用。`
 
-export function inUseMessage(detail: string | null): string {
-  const names = detail?.replace(/[。.]+$/, '')
-  return names ? `有受眾正在用，不能改型別：${names}。` : '有受眾正在用，不能改型別。'
-}
+/** detail 是後端給人看的整句（journey-engine.md §1、§5），原樣顯示 */
+export const inUseMessage = (detail: string | null) => detail || '有受眾正在用，不能改型別。'
 
 export const SAVE_FAILED = '沒有儲存成功，你填的內容還在。請再試一次。'
 export const failureMessage = (e: unknown) =>

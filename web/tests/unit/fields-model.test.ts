@@ -27,8 +27,9 @@ describe('欄位管理的彙總與格式', () => {
     expect(propsPath('a b', 'active')).toBe('/fields/events/a%20b?status=active')
   })
 
-  it('使用中訊息：有無 detail、結尾句號不重複', () => {
-    expect(inUseMessage('甲、乙。')).toBe('有受眾正在用，不能改型別：甲、乙。')
+  it('使用中訊息：detail 原樣顯示，沒有 detail 才用通用句', () => {
+    const detail = '受眾正在使用這個欄位，不能改型別：甲、乙'
+    expect(inUseMessage(detail)).toBe(detail)
     expect(inUseMessage(null)).toBe('有受眾正在用，不能改型別。')
   })
 
