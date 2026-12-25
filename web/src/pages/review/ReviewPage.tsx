@@ -164,6 +164,11 @@ export function ReviewPage({ id }: { id: string }) {
           {base !== null ? `核准前上線的仍是 v${base}。` : ''}
         </p>
       </div>
+      {user.role !== 'ADMIN' && (
+        <div className="msg info notice">
+          <p>你可以查看送審內容；若是你送的，可在旅程頁撤回送審。</p>
+        </div>
+      )}
       <div className="card">
         <h2 className="sec">{base !== null ? `跟 v${base} 比，這次改了什麼` : '這次送審的內容'}</h2>
         <p>
