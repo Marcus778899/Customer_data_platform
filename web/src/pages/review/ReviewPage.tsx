@@ -1,7 +1,7 @@
 // 管理員審核頁（rv-review）：送審資訊、跟前一版比的變更摘要、核准或退回
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useId, useMemo, useState } from 'react'
 import { ApiError, getDraft, getJourney, getJourneyVersion } from '../../api/client'
-import { useAuth, ROLE_LABEL } from '../../auth'
+import { useAuth } from '../../auth'
 import type { Draft, JourneyDetail, JourneyVersion, Review } from '../../api/types'
 import { AppLink } from '../../components/AppLink'
 import { Crumbs } from '../../components/Shell'
@@ -9,9 +9,9 @@ import { Badge, ErrorBox, Time } from '../../components/ui'
 import { JOURNEY_STATUS } from '../../format'
 import { navigate } from '../../router'
 import { useFetch } from '../../useFetch'
-import { ActionButtons } from './ActionButtons'
 import { ActionDialogs, type OpenDialog } from './ActionDialogs'
-import { CHANGE_LABEL, diffNodes, reviewPageActions, type ActionKey } from './model'
+import { HeaderActions } from './HeaderActions'
+import { CHANGE_LABEL, diffNodes, headerReason, reviewPageActions, type ActionKey } from './model'
 
 interface Loaded {
   detail: JourneyDetail
@@ -41,6 +41,7 @@ export function ReviewPage({ id }: { id: string }) {
   const load = useCallback(() => loadReview(id), [id])
   const { data, error, loading, reload } = useFetch(load)
   const [open, setOpen] = useState<OpenDialog>(null)
+  const reasonId = useId()
 
   const changes = useMemo(() => (data?.draft ? diffNodes(data.base, data.draft.definition) : []), [data])
 
@@ -106,6 +107,7 @@ export function ReviewPage({ id }: { id: string }) {
   const next = (detail.latest_version ?? 0) + 1
   const st = JOURNEY_STATUS[detail.status] ?? { label: detail.status, tone: 'neutral' as const }
   const specs = reviewPageActions(review, user)
+  const reason = headerReason(specs)
   const count = (c: 'added' | 'modified' | 'removed') => changes.filter((x) => x.change === c).length
   const by = review.submitted_by?.display_name ?? '管理金鑰'
   const base = review.base_version
@@ -122,39 +124,46 @@ export function ReviewPage({ id }: { id: string }) {
   return (
     <>
       <Crumbs items={[{ label: '旅程', to: '/journeys' }, { label: detail.name, to: `/journeys/${dj}` }, { label: `審核 v${next}` }]} />
-      <div className="pagehead">
-        <div>
-          <h1>{detail.name}：審核 v{next}</h1>
-          <p className="muted">
-            {detail.latest_version !== null && (
-              <>
-                <Badge tone={st.tone}>{st.label}</Badge> 目前上線 v{detail.latest_version}{' '}
-              </>
-            )}
-            <Badge tone="info">審核中</Badge>
-          </p>
-          <p className="muted">
-            {by} <Time iso={review.submitted_at} /> 送審{base !== null ? `・基於 v${base}` : ''}
-          </p>
+      <header className="jh notabs">
+        <div className="jh-top">
+          <div className="ttl">
+            <h1>
+              {detail.name}：審核 v{next}
+            </h1>
+            <ul className="meta2">
+              {detail.latest_version !== null && (
+                <>
+                  <li className="b">
+                    <Badge tone={st.tone}>{st.label}</Badge>
+                  </li>
+                  <li>目前上線 v{detail.latest_version}</li>
+                </>
+              )}
+              <li className="b">
+                <Badge tone="info">審核中</Badge>
+              </li>
+              <li>{by}</li>
+              <li>
+                <Time iso={review.submitted_at} />
+                &nbsp;送審
+              </li>
+              {base !== null && <li>基於 v{base}</li>}
+            </ul>
+          </div>
+          <HeaderActions specs={specs} reasonId={reasonId} onAct={act} />
         </div>
-        <div className="head-act">
-          <ActionButtons specs={specs} onAct={act} />
-        </div>
-      </div>
+        {reason && (
+          <p className="jh-why" id={reasonId}>
+            {reason}
+          </p>
+        )}
+      </header>
       <div className="card">
         <p style={{ margin: 0 }}>
           {review.note ? <>說明：「{review.note}」</> : '沒有送審說明。'}
           {base !== null ? `核准前上線的仍是 v${base}。` : ''}
         </p>
       </div>
-      {user.role !== 'ADMIN' && (
-        <div className="msg info notice">
-          <p>
-            <strong>只有管理員可以核准或退回</strong>
-          </p>
-          <p>你的角色是{ROLE_LABEL[user.role]}，可以查看送審內容；若是你送的，可在旅程頁撤回送審。</p>
-        </div>
-      )}
       <div className="card">
         <h2 className="sec">{base !== null ? `跟 v${base} 比，這次改了什麼` : '這次送審的內容'}</h2>
         <p>

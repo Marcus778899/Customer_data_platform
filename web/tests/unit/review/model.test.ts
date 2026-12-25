@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../src/api/client'
 import type { CurrentUser, JourneyDetail, Review } from '../../../src/api/types'
 import {
-  ADMIN_ONLY, LOCKED, NOT_OWNER, OWN_APPROVE, VIEW_ONLY, describeError, diffNodes, headerReason, journeyActions, reviewPageActions,
+  adminOnly, LOCKED, NOT_OWNER, OWN_APPROVE, VIEW_ONLY, describeError, diffNodes, headerReason, journeyActions, reviewPageActions,
   reviewRow, stopRow, waitText,
 } from '../../../src/pages/review/model'
 
@@ -76,7 +76,7 @@ describe('headerReason：標頭唯一一行停用原因', () => {
 
 describe('reviewPageActions', () => {
   it('非管理員停用、管理員自己送的不能核准', () => {
-    expect(reviewPageActions(rv(), me('EDITOR')).map((a) => a.disabled)).toEqual([ADMIN_ONLY, ADMIN_ONLY])
+    expect(reviewPageActions(rv(), me('EDITOR')).map((a) => a.disabled)).toEqual([adminOnly('EDITOR'), adminOnly('EDITOR')])
     expect(reviewPageActions(rv(), me('ADMIN')).map((a) => a.disabled)).toEqual([undefined, undefined])
     expect(reviewPageActions(rv({ submitted_by: ref('u1') }), me('ADMIN'))[1].disabled).toBe(OWN_APPROVE)
   })

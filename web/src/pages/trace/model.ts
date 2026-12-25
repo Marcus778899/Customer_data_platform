@@ -208,7 +208,7 @@ export function buildSteps(d: EnrollmentDetail, def: JourneyVersion | null, now:
   return out
 }
 
-/** 副標用的客戶姓名；姓名在 masked_paths 時照後端給的遮罩值顯示 */
+/** 軌跡快照裡的客戶姓名；姓名在 masked_paths 時照後端給的遮罩值顯示 */
 export function customerName(d: EnrollmentDetail): { name: string | null; masked: boolean } {
   const snap = d.trigger_snapshot?.profile_snapshot ?? {}
   const attrs = snap.attributes
@@ -218,16 +218,21 @@ export function customerName(d: EnrollmentDetail): { name: string | null; masked
   return { name, masked }
 }
 
-/** 詳情本身帶的姓名（契約 EnrollmentDetail.profile_name，明文才有）；軌跡快照的姓名優先；有值就不必再請求客戶資料（F-6） */
+/** 目前姓名（契約 EnrollmentDetail.profile_name，明文才有） */
+const currentName = (d: EnrollmentDetail): string | null =>
+  typeof d.profile_name === 'string' && d.profile_name.trim() !== '' ? d.profile_name : null
+
+/** 詳情本身帶的姓名：目前姓名優先，沒有才用快照姓名（journey-engine §4.1）；有值就不必再請求客戶資料（F-6） */
 export function detailName(d: EnrollmentDetail): string | null {
-  return customerName(d).name ?? (typeof d.profile_name === 'string' && d.profile_name.trim() !== '' ? d.profile_name : null)
+  return currentName(d) ?? customerName(d).name
 }
 
-/** 客戶標示：1 軌跡姓名；2 詳情的 profile_name；3 客戶資料未遮罩的姓名；4 詳情的 profile_identifier；5 客戶資料的識別碼；6 未具名客戶 */
+/** 客戶標示：1 詳情的 profile_name；2 軌跡快照姓名；3 客戶資料未遮罩的姓名；4 詳情的 profile_identifier；5 客戶資料的識別碼；6 未具名客戶 */
 export function customerLabel(d: EnrollmentDetail, profile?: ProfileDetail): { text: string; masked: boolean } {
+  const current = currentName(d)
+  if (current) return { text: current, masked: false }
   const snap = customerName(d)
   if (snap.name) return { text: snap.name, masked: snap.masked }
-  if (d.profile_name && d.profile_name.trim() !== '') return { text: d.profile_name, masked: false }
   if (profile) {
     const raw = profile.attributes?.name
     const nameMasked = (profile.masked_paths ?? []).includes('attributes.name')

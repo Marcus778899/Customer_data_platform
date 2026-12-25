@@ -123,7 +123,7 @@ function Basic({ p }: { p: ProfileDetail }) {
         </dl>
       </details>
       <div className="scroll">
-        <table className="plain stack">
+        <table className="plain stack idt">
           <caption>識別碼</caption>
           <thead>
             <tr>
