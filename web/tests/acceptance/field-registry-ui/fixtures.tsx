@@ -95,7 +95,18 @@ type Override = (call: Call) => Response | Promise<Response> | null
 
 export const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json' } })
-export const problem = (status: number, code: string, detail = 'd') =>
+/** 後端（FieldService）實際回的 detail；detail 是人可讀的整句（journey-engine.md §1） */
+const DETAILS: Record<string, string> = {
+  VALIDATION_FAILED: '請求內容有誤',
+  FORBIDDEN: '只有管理員能查看待確認的項目',
+  DEFINITION_EXISTS: '字典裡已經有這個項目。',
+  DISPLAY_NAME_TAKEN: '這個顯示名稱已被使用。',
+  FIELD_NOT_FOUND: '找不到這個欄位。',
+  EVENT_DEFINITION_NOT_FOUND: '找不到這個事件。',
+}
+/** 409 FIELD_IN_USE：整句說明後接受眾名稱（fields.md §4：最多 5 個） */
+export const inUseDetail = (...audiences: string[]) => `受眾正在使用這個欄位，不能改型別：${audiences.slice(0, 5).join('、')}`
+export const problem = (status: number, code: string, detail = DETAILS[code] ?? 'd') =>
   json({ type: 'about:blank', title: 'x', status, code, detail, request_id: 'REQ-' + code }, status)
 
 export interface Api {

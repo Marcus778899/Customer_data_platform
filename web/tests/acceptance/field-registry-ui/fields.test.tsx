@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  alerts, chip, dialog, headButton, main, mockApi, noDialog, norm, openFields, pending, pendings, press, radio, reset,
+  alerts, chip, dialog, headButton, inUseDetail, main, mockApi, noDialog, norm, openFields, pending, pendings, press, radio, reset,
   problem, row, rows, selected, statuses, tab, textbox, typeSelect, user,
 } from './fixtures'
 
@@ -275,11 +275,14 @@ describe('修改', () => {
 
   it('使用中不能改型別：型別下方列出受眾名稱，對話框留著', async () => {
     const { api, u, d } = await openEdit('member_tier')
-    api.override = (c) => (c.method === 'PATCH' ? problem(409, 'FIELD_IN_USE', '高價值沉睡客戶、VIP 名單') : null)
+    api.override = (c) => (c.method === 'PATCH' ? problem(409, 'FIELD_IN_USE', inUseDetail('高價值沉睡客戶', 'VIP 名單')) : null)
     await u.selectOptions(typeSelect(d), '文字')
     await press(u, d, '儲存')
     await waitFor(() => expect(alerts(d)).toContain('高價值沉睡客戶'))
     expect(alerts(d)).toContain('VIP 名單')
+    // 回歸：detail 已是整句，原樣顯示，前端不可再加一次前綴
+    expect(alerts(d)).toContain(inUseDetail('高價值沉睡客戶', 'VIP 名單'))
+    expect(alerts(d).match(/不能改型別/g)).toHaveLength(1)
     expect(selected(typeSelect(d))).toBe('文字')
   })
 
