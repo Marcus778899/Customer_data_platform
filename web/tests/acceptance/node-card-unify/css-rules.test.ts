@@ -1,6 +1,6 @@
 /**
  * node-card-unify：樣式規則（jsdom 不算版面，讀 app.css 原文）。docs/ui/canvas-interaction.md §2。
- * 卡片寬 200；名稱 20px／600 最多 2 行；類別、摘要、人數 16px；連線標籤 16px；內距上下 10、右 12、左 14；
+ * 卡片寬 200；名稱 20px／600 最多 2 行；類別、摘要、人數 16px；唯讀圖連線標籤 16px（編輯畫布的出口名見 ui-polish-fix）；內距上下 10、右 12、左 14；
  * 右緣漸層 48px（捲到底消失）。app.css 的 var(--x) 先查 app.css 自己的定義，再查 tokens.css。
  */
 import { readFileSync } from 'node:fs'
@@ -63,9 +63,9 @@ describe('字級（三處相同）', () => {
     expect(rules).toMatch(/font-variant-numeric:\s*tabular-nums|font-family:\s*var\(--font-mono\)/)
     expect(Number(decl(rules, 'font-weight') ?? 0) >= 700 || /bold/.test(decl(rules, 'font-weight') ?? ''), '人數數字要粗體').toBe(true)
   })
-  it('連線標籤 16px（唯讀圖與編輯畫布）', () => {
+  it('唯讀圖的連線標籤 16px；編輯畫布改為出口旁的 .port-tag（--text-xs，ui-polish-fix #361）', () => {
     expect(px(declOf(/^\.graph\s+\.e-label$/, 'font-size'))).toBe(16)
-    expect(px(declOf(/^\.canvas-wrap\s+\.e-label$/, 'font-size'))).toBe(16)
+    expect(declOf(/^\.port-tag$/, 'font-size')).toBe('var(--text-xs)')
   })
 })
 
