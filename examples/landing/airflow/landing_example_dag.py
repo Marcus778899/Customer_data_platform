@@ -2,6 +2,7 @@
 
 連線用 Airflow Connection `landing_sender`（Postgres，登入帳號 = 代管方給的送件帳號），
 帳密與主機只放在 Airflow 的 Connection 或 Secrets backend，不寫進這個檔案。
+Connection 的 Extra 要設 sslmode=verify-full（憑證位置見 ../README.md「連線」）。
 本檔不含寫死的帳密或主機；SQL 檔放在 DAG 檔旁的 ../sql/。
 """
 

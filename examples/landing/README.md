@@ -20,6 +20,21 @@
 - Airflow：Connection `landing_sender`
 - psql：自行填入代管方給的連線資訊
 
+### 加密與憑證
+
+一律使用 `sslmode=verify-full`：連線加密，並驗證伺服器憑證與主機名。libpq 的預設值 `prefer` 不驗證憑證、
+還可能退回明文，送出的個資會被中間人讀取或竄改。
+
+憑證位置：把代管方給的 CA 憑證存成 `~/.postgresql/root.crt`（Windows：`%APPDATA%\postgresql\root.crt`），
+psql 與 dbt 會自動讀取；放在別處就用 `PGSSLROOTCERT`（或連線參數 `sslrootcert`）指向它。
+主機要填憑證上的名稱，不能改填 IP。
+
+| 工具 | 寫法 |
+|---|---|
+| psql | `PGSSLMODE=verify-full PGSSLROOTCERT=/path/to/root.crt psql -h <主機> -p <port> -d <資料庫> -U <帳號>` |
+| dbt | `dbt/profiles.yml` 的 `sslmode` 讀 `DBT_SSLMODE`，沒設就是 `verify-full`；`disable` 只用在沒開 TLS 的本機測試庫 |
+| Airflow | Connection `landing_sender` 的 Extra：`{"sslmode": "verify-full", "sslrootcert": "/path/to/root.crt"}`（路徑是 worker 上的檔案） |
+
 送件帳號只能：對下列兩張表 `INSERT` 指定的欄位、`SELECT` 自己寫的列的結果 view。
 不能 `UPDATE`、`DELETE`、讀底表或讀平台其他資料；要修正資料，就再寫一列新的。
 
@@ -52,6 +67,21 @@
 
 `seq`、`source_id`、`submitted_at` 與狀態欄位由系統填，指定會被拒絕（`permission denied`）。
 
+### 大小與字元上限
+
+超過下列任一項，寫入當下就被資料庫拒絕（check constraint），同一句 `INSERT`／`COPY` 的列全部不寫入。
+大小以該欄轉成文字後的 UTF-8 位元組數計。
+
+| 欄位 | 上限 |
+|---|---|
+| `identifiers` | 32 KB |
+| `attributes`、`properties` | 64 KB |
+| `source_payload` | 256 KB |
+| `external_key`、`name` | 1 KB |
+| `batch_id` | 不可含換行、tab 等控制字元 |
+
+這只是寫入的上限；上表各欄較嚴的內容規則仍在處理時逐列檢查，不合的列標為 `REJECTED`。
+
 ## 3. 批次、重送與回填
 
 - 批次：同一次執行寫入的列用同一個 `batch_id`；之後用批次查成敗。
@@ -59,6 +89,8 @@
   客戶列重送是 `APPLIED`，仍是同一位客戶。所以 `external_key` 必須是穩定的來源自然鍵，不要用亂數或時間產生。
 - 回填：歷史資料補進來時，事件列設 `backfill = true`。回填的事件會寫入、出現在客戶頁，但不會觸發旅程、不喚醒等待中的旅程進度。
   沒有設回填的事件會照常觸發旅程。
+- 大批回填要一次送完：同一次執行連續寫完，不要拆成多次、隔一段時間分送。平台之後讓受眾觸發旅程時，
+  是以單次重算新進受眾的人數判斷要不要暫停、等管理員確認；分散送可能每次都低於門檻而不暫停，客戶就直接進入旅程。
 - 順序：客戶列先於事件列處理；事件列若暫時認不到客戶會留在 `PENDING` 等待，所以客戶列與事件列放在同一批送也可以。
   等太久仍認不到會被標為 `REJECTED`（`PROFILE_NOT_FOUND`）。
 
