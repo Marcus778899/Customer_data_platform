@@ -113,10 +113,8 @@ abstract class SenderGuardBase {
     }
 
     protected Map<String, Object> roleState(String name) {
-        return jdbc.queryForMap(
-                "select rolcanlogin, rolpassword, rolconnlimit, coalesce(rolconfig::text, '') as cfg"
-                        + " from pg_authid where rolname = ?",
-                name);
+        // 要查 pg_authid：pg_roles 的 rolpassword 固定是 ********，密碼不變的斷言會永遠成立
+        return jdbc.queryForMap("select rolcanlogin, rolpassword from pg_authid where rolname = ?", name);
     }
 
     /** 腳本要拒絕該帳號：以錯誤結束，密碼、LOGIN、現有連線都不變。 */
