@@ -133,11 +133,13 @@
 | audience-design | architect | done | 2 | PR #372 |
 | audience-ui | designer | done | 2 | PR #371 |
 | landing-hardening-api | backend | done | 0 | PR #377 |
-| trace-stop-close-api | backend | review | 0 | PR #376；qa PASS |
+| trace-stop-close-api | backend | done | 0 | PR #376 |
 | ui-polish-fix | frontend | done | 0 | PR #378 |
-| field-registry-api | backend | in-progress | 0 |  |
-| landing-sender-guard-fix | backend | qa | 0 | PR #383 |
-| audience-demo-data | backend | in-progress | 0 |  |
+| field-registry-api | backend | done | 0 | PR #387 |
+| landing-sender-guard-fix | backend | done | 1 | PR #383 |
+| audience-demo-data | backend | done | 0 | PR #385 |
+| field-registry-ui | frontend | qa | 1 | PR #386；第 3 輪 |
+| audience-surge-ui | designer | in-progress | 0 |  |
 
 ## 卡住／待甲方決定
 
@@ -210,16 +212,22 @@
 - v0.5.0 排程（docs/design/audience.md 派工表）：前端 5 張都改 app.css 必須依序 ui-polish-fix → field-registry-ui → audience-builder-ui → canvas-dictionary-ui → canvas-audience-ui（後者偏大，開單時考慮拆出 D-108 畫面）；後端第 2 批起依序；前後端可平行
 - 工具誤判（2026-12-25）：ae pr ruling audience-design 印「仲裁提到的測試 web/tests/acceptance、WA/canvas-fit-fix/editor-fit.test.tsx、WA/canvas-zoom-filter-fix/css-rules.test.ts 不在這張單的『驗收測試』範圍：先 ae task amend 寫一行…」；這張是 docs 設計單，仲裁只是在說之後的實作單會受影響，不該加進範圍。未加，直接照仲裁追加
 - 開 journey-audience-api 時：把 A/trace-stop-close-api/TraceStopCloseAcceptanceTest.java 加進驗收測試範圍（準備資料處補啟用事件，斷言不改）；設計的受影響測試表沒有它
-- 下一張 designer 單（audience-surge-ui）追認 ui-polish-fix：KeyValues 一律一行欄名一行值（客戶頁客戶屬性從兩欄變單欄）；審核頁「退回」改紅色樣式、旅程頁標頭的「退回」未改；出口標籤用「發生」「逾時」；縮放列仍是文字符號（圖示要改 components/CanvasIcons.tsx）
 - 下張 architect 單順手：docs/design/audience.md 受影響測試表補 journey-review-ui/queue-history.test.tsx（ui-polish-fix）。下張 designer 單：rv-review-states 舊文字更新、註明 fx-review 標頭以下不變、追認審核頁非管理員提示「你可以查看送審內容；若是你送的，可在旅程頁撤回送審。」
 - v0.5.0 uat 目視（ui-polish-fix）：點出口標籤是否誤觸接點、最右欄節點標籤是否被畫布邊緣切掉、小地圖拖曳與滾輪縮放
-- 下一張 designer 單（audience-surge-ui）另加：A/B 分流 5 組以上出口標籤互疊的呈現；追認「縮小檢視中」提醒移到畫布左下
 - v0.5.0 部署注意（發版前告訴甲方）：V15 升級時 Flyway 帳號必須是核心資料庫擁有者或超級使用者，否則升級中止、核心起不來；升級期間收件區兩張表會鎖住、送件等待；送件帳號連其他資料庫要在 pg_hba.conf 限定並中斷既有連線（tools/landing/README.md）
 - uat 確認後關 issue：#362～#365（PR #377）、#354（PR #376）、#351 #356 #361（PR #378）
 - 開 journey-audience-api 時併入缺陷修正：DefaultEnrollmentAdvancer.terminate 補完軌跡列時清掉 evaluated（達成目標、全域退出、喚醒後結束），修法與驗收條件見 .agent/reports/trace-stop-close-api.review.md
 - 開 audience-entry-engine 時：保留 JourneyStopSweeper 的補完行為，並把 A/trace-stop-close-api/ 列為須維持通過。下張 architect 單：spec 07 §5 補「非喚醒的結束補完該列時保留原 evaluated」。uat 目視一筆新的停止資料（軌跡停在等待節點顯示已中止、進階資訊沒有尚未離開）
-- field-registry-api：驗收條件 2「改型別被擋（FIELD_IN_USE）」要有受眾表才測得到，本單不驗、qa B 不因此判 FAIL；開 audience-core-api 時把它寫進驗收條件
-- 2026-12-25 v0.5.0 進度：已合併 landing-hardening-api（PR #377）、ui-polish-fix（PR #378）。trace-stop-close-api（PR #376）審查過、等 CI 合併；landing-sender-guard-fix（PR #383）等 CI 再派 qa B；field-registry-api（V16）、audience-demo-data 實作中；field-registry-ui 開工（qa A）。接著：audience-core-api（等 V16）、audience-surge-ui（designer）、audience-perf-test。field-registry-api 會改 .env.example，合併後要請甲方跑 ae check-env
+- uat 實跑（audience-demo-data）：make demo-customers 跑兩次（客戶 300、事件 1101 筆不重複、landing 全部 APPLIED、demo_seed_etl 為 NOLOGIN、沒有新增旅程進度）、make demo-seed WITH_ADMIN=1（事件欄位出現 amount）；剛好 90 天的客戶 23 小時後會過期，核對人數前先重跑；欄位要先由管理員啟用
+- 開 audience-core-api／audience-entry-engine 時寫進背景（field-registry-api 回報）：cdp.audience.* 設定的空字串要當預設值，@Scheduled(fixedDelayString) 直接讀會失敗，比照 FieldObserver 用 SchedulingConfigurer；接點 FieldStore.audienceNamesUsingField／audienceNamesUsingEvent 目前回空清單，由 audience-core-api 補；V16 回填與 /values 對大資料量的耗時併入 audience-perf-test
+- 開 journey-audience-api 時併入（audience-demo-data review）：customers.py 三項小修——SIGHUP 也撤銷送件帳號、刪 event 加 AND backfill、查帳號狀態失敗時提示手動撤銷；細節見 .agent/reports/audience-demo-data.review.md
+- 偶發測試（2026-12-25）：RowErrorIsolationAcceptanceTest.errorOnOneEventRow_failsOnlyThatRow_andQueuesAndCleanupContinue（landing-hardening-api，已合併）在 PR #383 的 CI（run 51809931547）出現 UnfinishedStubbing，跟該 PR 無關，已重跑；原因待查，再出現或確認是競態就開 fix 單
+- v0.5.0 部署注意（發版前告訴甲方，接在 V15 那條後）：V16 會展開全部客戶屬性與事件來回填，跑完前新版核心不會啟動，耗時未量（併入 audience-perf-test）；甲方把 .env 的 CDP_SCHEDULER_POOL_SIZE 從 5 改成 7
+- 注意（2026-12-26）：同時跑 3 個以上會執行 make check 的 agent 會讓本機負載過高、前端測試整批逾時（landing-sender-guard-fix qa 回報環境問題 1 次）。沒改前端的單，qa 的前端結果以 PR CI 為準，本機不跑；同時跑完整 make check 的 agent 最多 2 個
+- 下張 architect 單順手（field-registry-ui review）：audience.md §4 寫明 COUNT、AGGREGATE 含 BETWEEN 與值的格式；fields.md §4 寫明 detail 是整句。開 audience-builder-ui 時註明受眾的 400 錯誤不帶 rule、node_id
+- v0.5.0 部署注意（接在 V15 那條後）：Flyway 帳號不是資料庫擁有者時，換成另一個非超級使用者的擁有者跑 V15 仍會失敗（會回滾、不傷資料）；可行做法是帳號不變、先由擁有者執行 REVOKE TEMPORARY ON DATABASE … FROM PUBLIC 再重啟，或改用超級使用者。收件區維運文件的補充 issue 要在發版前做完（landing-sender-guard-fix review，fast 單）
+- 2026-12-26 v0.5.0 進度：已合併 PR #376 #377 #378 #383 #385 #387（V16）。field-registry-ui（PR #386）第 3 輪 qa B；audience-surge-ui（designer）設計中；audience-core-api 草稿在 .agent/reports/drafts/，等甲方跑 ae check-env 後開單。接著：audience-perf-test、suppression-export-design（audience-core-api 合併後）；#390 收件區維運文件補充（fast，發版前做完）；uat 要接真後端實跑欄位管理並目視全站下拉箭頭
+- 下張 architect 單順手：fields.md §2 補「顯示名稱存檔時去前後空白」、§1 註明回填名稱可超過 50 字。audience-perf-test 加三項：V16 在 10 萬客戶、100 萬事件下的耗時、/values 查客戶屬性、/event-definitions 的 recent_count
 
 ## 注意事項（踩過的坑）
 

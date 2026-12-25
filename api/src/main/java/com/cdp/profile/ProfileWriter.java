@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -21,6 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.cdp.common.web.ApiException;
 import com.cdp.common.web.ErrorCode;
 import com.cdp.common.web.FieldError;
+import com.cdp.field.FieldObserver;
+import com.cdp.field.FieldScope;
 
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
@@ -41,9 +44,22 @@ public class ProfileWriter {
     private final JsonMapper json;
     private final IdentifierNormalizer normalizer;
     private final Clock clock;
+    private final FieldObserver fields;
 
+    /** 不做自動登記（單元測試用的最小建構式）。 */
     public ProfileWriter(
             JdbcClient jdbc, JsonMapper json, IdentifierNormalizer normalizer, Clock clock) {
+        this(jdbc, json, normalizer, clock, null);
+    }
+
+    @Autowired
+    public ProfileWriter(
+            JdbcClient jdbc,
+            JsonMapper json,
+            IdentifierNormalizer normalizer,
+            Clock clock,
+            FieldObserver fields) {
+        this.fields = fields;
         this.jdbc = jdbc;
         this.json = json;
         this.normalizer = normalizer;
@@ -106,6 +122,10 @@ public class ProfileWriter {
                 // 以 PostgreSQL 的 jsonb 文字長度為準的 ck_profile_attributes_size
                 throw tooLarge();
             }
+        }
+        if (fields != null) {
+            // 自動登記字典（fields.md §2）：交易提交後只記進記憶體
+            fields.observeAfterCommit(FieldScope.PROFILE, null, patch);
         }
     }
 

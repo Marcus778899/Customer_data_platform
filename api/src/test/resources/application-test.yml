@@ -18,7 +18,7 @@ spring:
   task:
     scheduling:
       pool:
-        size: 5
+        size: 7
 server:
   port: 0
   servlet:
@@ -52,6 +52,16 @@ cdp:
     # D-096：成功列 7 天、失敗列 30 天
     retention: P7D
     failed-retention: P30D
+  platform:
+    time-zone: Asia/Taipei
+  field:
+    flush-interval: PT0.2S
+  audience:
+    query-timeout: PT10S
+    query-concurrency: 4
+    scan-interval: PT0.2S
+    scan-timeout: PT60S
+    entry-hold-threshold: 1000
   delivery:
     requeue-delay: PT0.2S
     shutdown-timeout: PT5S
