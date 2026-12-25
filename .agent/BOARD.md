@@ -136,6 +136,7 @@
 | trace-stopped-wait-fix | frontend | done | 0 | PR #353 |
 | trace-customer-name-fix | frontend | done | 0 | PR #360 |
 | canvas-wait-summary-fix | frontend | done | 0 | PR #359 |
+| deps-spring-vuln-fix | backend | done | 0 | PR #368 |
 
 ## 卡住／待甲方決定
 
@@ -202,6 +203,8 @@
 - 2026-12-18 uat 第三輪：F-6（PR #360）、F-9（PR #359）PASS；累計 blocker 0、major 0、minor 7（#350 #351 #354 #355 #356 #361）；未測 Airflow 實跑、試算說明文字。security v0.4.0 發版前審查進行中
 - 2026-12-18 security v0.4.0 PASS（審 develop 86f1c99；critical 0、high 0，M-1 #362、L-1～L-3 #363～#365 進 backlog）；README 已更新 v0.4.0。等甲方驗收：docs/uat/v0.4.0.md「甲方驗收清單（第一至三輪合併）」10 項＋ae release designs（landing-retry-design、user-audit-design 自行決定表），甲方寫「甲方驗收：PASS」後 ae release open v0.4.0
 - 2026-12-25 甲方驗收 v0.4.0 PASS（10 項全勾）；ae release open v0.4.0 進行中。甲方確認受眾分群在 v0.5.0 做（D-059；上表 D-034 寫的 v0.4.0 已過時，ae board 不能改既有列）。發版後盤問 v0.5.0：受眾分群＋名單出口；第一批列入「受眾用假客戶資料」單（甲方提議）；甲方發現一些排版問題，待甲方列出後開 backlog 併入 v0.5.0
+- 2026-12-25 發版 PR #366 的 Security 紅：Spring Boot 4.1.2、Tomcat 11.0.27、Spring Security 7.1.2 新漏洞（2 critical、1 medium，皆有修正版）→ deps-spring-vuln-fix（#367，backend）。合併後要派 security 重審（程式變了），再等 PR #366 CI 綠 → ae release finish v0.4.0。每日排程 Dependency audit 至少從 12-22 起就紅，之後發版前先看它
+- 2026-12-25 deps-spring-vuln-fix 已合併（PR #368，Spring Boot 4.1.4）；security 重審中 → ae docs commit（sandbox 連不到 origin，由甲方在終端機跑）→ PR #366 CI 綠 → ae release finish v0.4.0。開 v0.5.0 第一張單前先跑 ae check-env setup（會重裝 node_modules，先確認甲方沒開著 make web-dev）。下張 architect 單順手：INIT-01／DESIGN-01 的 Spring Boot 版本過時
 
 ## 注意事項（踩過的坑）
 
