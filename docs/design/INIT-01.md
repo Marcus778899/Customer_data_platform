@@ -6,7 +6,7 @@
 ## 做法
 | # | 決策 | 理由 |
 |---|---|---|
-| 1 | 後端 Java 17（Temurin，D-007）+ Spring Boot 4.1.1；Maven 3.9.16 + wrapper `api/mvnw`，不用 Gradle | 4.1.1 為 4.1 線最新、最低 Java 17 [S1][S2]；3.5 OSS 已於 2026-06-30 結束 [S1]；Maven 4 仍為 rc [S6]；本機只有 JDK 17 與 Maven；../CDP 前次也是 Maven |
+| 1 | 後端 Java 17（Temurin，D-007）+ Spring Boot 4.1.x（目前版本以 `api/pom.xml` 為準；選用時 4.1.1）；Maven 3.9.16 + wrapper `api/mvnw`，不用 Gradle | 4.1.1 為 4.1 線最新、最低 Java 17 [S1][S2]；3.5 OSS 已於 2026-06-30 結束 [S1]；Maven 4 仍為 rc [S6]；本機只有 JDK 17 與 Maven；../CDP 前次也是 Maven |
 | 2 | 前端 React 19 + TypeScript `~6.0.3` + Vite 8 + Vitest 5 + ESLint 10；Node 24 LTS；根 `package.json` 用 npm workspaces（`web`），`node_modules` 在 checkout 根目錄，Maven 相依在 `~/.m2` | npm latest TS 為 7.0.2，但 typescript-eslint 只支援 TS `>=4.8.4 <6.1.0` [S5]，升 7 會讓 lint 失去支援；Vitest／ESLint engines 皆含 Node 24 [S5]；`scripts/task.py` 只 symlink 根層 `node_modules` 進 worktree |
 | 3 | 本機 `docker-compose.yml`（`make infra-up`／`infra-down`，只綁 127.0.0.1）：PostgreSQL 18、RabbitMQ 4.3（含管理介面）；整合測試 Testcontainers 2.0.5 用同版映像 | 計劃書要求 PG 16+，18 支援至 2030-11-14 [S7]；RabbitMQ 4.3 為唯一仍受社群支援的線 [S9]；Testcontainers 1.x 不修 Docker 29，只有 2.x 修 [S3] |
 | 4 | Docker 29（最低 API 1.44）相容：先不加繞法；若 2.0.5 仍協商失敗，加 `api/src/test/resources/docker-java.properties` 的 `api.version=1.44`（只影響測試 classpath，不用 `System.setProperty`、不要求改 daemon） | 2.0.3 起已改協商 [S3]；`api.version` 是社群繞法、官方文件未提 [S4]；實測見需調查 2 |
@@ -33,7 +33,7 @@
 |---|---|
 | `make coverage` | 跑與 `make test` 相同的測試（同樣的 Docker 判斷），寫 `coverage-reports/api.xml`（JaCoCo，`api/pom.xml` 的 `jacoco-maven-plugin` 每次 `verify` 都產 `api/target/site/jacoco/jacoco.xml`）與 `coverage-reports/web.xml`（Cobertura，`@vitest/coverage-v8`，設定在 `web/vite.config.ts` 的 `test.coverage`，`include: src/**` 讓沒被 import 的檔也進報告）；本機 sandbox 連不到 Docker 時只含單元測試的結果，數字偏低屬正常 |
 | CI | 開到 develop 的 PR：`make lint` → `make coverage` → `ae ci coverage-gate --self-test`（每個程式檔都在報告裡）→ `ae ci coverage-gate`（改到的行 ≥ 80%）；`COVERAGE_SRC_ROOTS=api/src/main/java`；不另跑 `make check`，免得測試跑兩次。測試照舊由 Testcontainers 起容器，不用 `docker compose up` |
-| 不量的檔 | `.coverage-exempt`（附理由）：進入點 `CdpApplication.java`、`web/src/main.tsx`；純介面與只有型別的 `web/src/api/types.ts`（報告裡 0 行）；`tools/*` 手動開發工具。新增純介面時 self-test 會指出，加進清單要 architect review |
+| 不量的檔 | `.coverage-exempt`（附理由）：進入點 `CdpApplication.java`、`web/src/main.tsx`；純介面與只有型別的 `web/src/api/types.ts`（報告裡 0 行）；`tools/*` 手動開發工具；`examples/*` 送件方範例（由 landing-e2e 驗收實跑，不放產品程式）。新增純介面時 self-test 會指出，加進清單要 architect review |
 | 本機確認路徑 | `diff-cover coverage-reports/*.xml --compare-branch develop --src-roots api/src/main/java`（Windows 的 diff-cover 會把路徑轉小寫，以 CI 的 Linux 結果為準） |
 
 ## RabbitMQ（D-006；守計劃書 7.2.1 三條紅線）
@@ -43,7 +43,7 @@
 | 紅線 1 長等待不用 MQ 延遲 | 不裝 delayed message plugin、業務 queue 不設 TTL；重試退避與 spec 05 的 `RETRY_NEXT_DAY` 一律由 consumer 回寫 outbox `available_at` 後 ack，由 relay 到期再推；DLQ 只收無法解析或超過重投上限的毒訊息 |
 | 紅線 2 入列經 outbox | 只有 relay 套件可依賴 `RabbitTemplate`，以 ArchUnit 規則強制（與 spec 04 的 `ArchitectureTest` 同檔） |
 | 紅線 3 consumer 冪等 | 以 Effect 冪等鍵寫 `delivery_task`（唯一約束；即計劃書 7.2.1 要求的任務級狀態表，也供軌跡頁回答「為什麼沒收到」）；已 `SENT` 即 ack 丟棄；v0.1.0 的 Mock 發送與狀態更新同一交易。consumer 每階段前呼叫 kill switch 檢查介面（G10、spec 05 §5），v0.1.0 只查 `journey.status`，Redis 於 v0.3.0 接上 |
-| 引入時點與相依 | v0.1.0，與 outbox relay 同一張單：v0.1.0 驗收本來就測「中斷後恰好一則」，relay 與 consumer 冪等的形狀一次定案；延後則 relay 要從「直接執行」改寫成「推 MQ」。相依：`spring-boot-starter-amqp`（Spring AMQP 4.1.1，版本由 Boot BOM 管）、`spring-boot-starter-amqp-test`、`org.testcontainers:testcontainers-rabbitmq` 2.0.5 [S8] |
+| 引入時點與相依 | v0.1.0，與 outbox relay 同一張單：v0.1.0 驗收本來就測「中斷後恰好一則」，relay 與 consumer 冪等的形狀一次定案；延後則 relay 要從「直接執行」改寫成「推 MQ」。相依：`spring-boot-starter-amqp`（版本由 Boot BOM 管）、`spring-boot-starter-amqp-test`、`org.testcontainers:testcontainers-rabbitmq` 2.0.5 [S8] |
 
 ## 目錄結構與檔案分工
 | 路徑 | 內容 | 負責 |

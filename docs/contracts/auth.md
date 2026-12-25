@@ -37,6 +37,9 @@
 | journeys §3 草稿寫入（`POST /journeys/drafts`、`PUT`／`DELETE …/draft`）、`draft/validate`、`draft/submit`（送審）；§3.6 刪除未發佈的旅程（`DELETE /journeys/{journey_id}`，不經審核）；§3.5 停止（依 D-060 不經審核） | | | ✓ | ✓（草稿寫入、`validate`、送審、刪除僅 session；停止另收管理金鑰） |
 | journeys §3.2 `withdraw`（撤回送審） | | | ✓（僅自己送審的） | ✓ |
 | journeys §3.2 `approve`（核准）、`reject`（退回） | | | | ✓（不可核准自己送審的，依 D-060） |
+| `GET /api/v1/audiences*`、`GET /api/v1/fields*`、`GET /api/v1/event-definitions`（v0.5.0；`PENDING`／`DISABLED` 只有 `ADMIN`，fields §2） | | ✓ | ✓ | ✓ |
+| `POST`／`PUT`／`DELETE /api/v1/audiences*`（含 `/estimate`、`/sample` 的 `POST`；audience §2） | | | ✓ | ✓ |
+| `POST`／`PATCH /api/v1/fields*`、`/api/v1/event-definitions*`（fields §2） | | | | ✓ |
 | §4 `/api/v1/users*` | | | | ✓ |
 | §4.1 `GET /api/v1/user-audit`（v0.4.0） | | | | ✓ |
 | §3 `/api/v1/auth/*` | | session（不分角色） | | |

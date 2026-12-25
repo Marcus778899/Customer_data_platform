@@ -13,14 +13,14 @@
 | 7 | 回填：`EventStore.insertIfAbsent(NormalizedEvent, boolean backfill)`（新多載；原方法 = `false`）；`backfill` 時同一 `INSERT` 寫 `backfill = true`、`dispatched_at = received_at`、`dispatch_outcome = 'BACKFILL'`；`EventDispatcher` 不改 | D-058「回填不觸發旅程」：連喚醒也不做（`EventReactor` 不比對等待起點，舊事件會誤喚醒），比 DESIGN-04 #9 嚴格 |
 | 8 | 非預期例外：該列交易回滾，另一交易 `record*Failure(now + RETRY_INTERVAL)`，回傳值達 `MAX_ATTEMPTS` → `PROCESSING_FAILED`＋`log.error`；`PROFILE_NOT_FOUND` 記 `log.warn landing_rejected reason= source_id= batch_id= seq=`（不記識別碼）。**等待與失敗分開計數**：V14 在 `landing.event_import` 加 `failures`（spec 07 §12「V14」）；`deferEvent` = `attempts + 1`、`failures = 0`；`recordEventFailure` = `attempts + 1`、`failures + 1`，回傳 `failures`；客戶列沒有等待，照舊用 `attempts`、不加欄。`LandingImporter` 的判斷不改 | 同 `EventDispatcher.onFailure`；告警不外洩個資；等待只受 `PROFILE_WAIT` 限制，等多久都保有完整的重試次數 |
 | 9 | 清理：每個 tick 結尾 `deleteExpired(now − RETENTION, now − FAILED_RETENTION, 1000)` | 不再多一條迴圈 |
-| 10 | 送件帳號：`tools/landing/sender-create.sql`、`sender-revoke.sql`、`sender-rotate.sql`（psql `-v sender=…`），密碼由 `gen_random_uuid()` 兩個串接產生、`RAISE NOTICE` 顯示一次；建立時 `CONNECTION LIMIT 5`、`ALTER ROLE … SET statement_timeout = '5min'`；撤銷 = `NOLOGIN`＋`pg_terminate_backend` | 維運操作，不給核心 `CREATEROLE` 以外的權限、不開 API；做法屬待決定 2 |
+| 10 | 送件帳號：`tools/landing/sender-create.sql`、`sender-revoke.sql`、`sender-rotate.sql`（psql `-v sender=…`），密碼由 `gen_random_uuid()` 兩個串接產生、`RAISE NOTICE` 顯示一次；建立時 `CONNECTION LIMIT 5`、`ALTER ROLE … SET statement_timeout = '5min'`；撤銷 = `NOLOGIN`＋`pg_terminate_backend` | 維運操作，不給核心 `CREATEROLE` 以外的權限、不開 API；做法依 D-097 |
 | 11 | #155：`LoginRateLimiter` 加以 `user_id` 為鍵的改密碼計數（同門檻、同鎖定時間，與登入計數分開），`UserService` 改密碼前檢查、錯誤時計數。#156／#311：`seed.py` 加 `if __name__ == "__main__"`；預設不建也不重新啟用 ADMIN 示範帳號，`make demo-seed WITH_ADMIN=1`（傳 `--with-admin`）才建；`verify.py` 同步 | 照資安 v0.2.0 L-2 修法；沿用既有設定不新增變數；照資安 L-3 修法；uat 需要管理員時明確加旗標 |
 | 12 | #270：已由 48c8839 修掉（`ci.yml` 第 76–83 行 AE_TOKEN checkout 在第 118 行 `make ci-setup` 前，且 `persist-credentials: false`；資安 v0.3.0 重點二同判），manager 直接關閉，不開單 | 已查證 |
 ## 業務規則與術語：`rules.md` 新增「收件區」9 條、「登入限速」加 1 條；`glossary.md` 加 7 個術語；`README.md` 核心規則加 4 行
 ## 設定（寫進 .env.example，這裡不寫值）
 | 變數 | 用途 | 機密 |
 |---|---|---|
-| `CDP_LANDING_POLL_INTERVAL`、`CDP_LANDING_BATCH_SIZE`、`CDP_LANDING_RETRY_INTERVAL`、`CDP_LANDING_PROFILE_WAIT`、`CDP_LANDING_MAX_ATTEMPTS`；`CDP_LANDING_RETENTION`、`CDP_LANDING_FAILED_RETENTION`；既有 `CDP_SCHEDULER_POOL_SIZE` | 取件間隔（ISO-8601）、每輪續做前列數、事件等客戶的再認間隔與總等待、連續處理失敗上限（不含等客戶）；成功列、失敗列保留期（值依待決定 1）；迴圈變 5 個，建議值改 5 | 否 |
+| `CDP_LANDING_POLL_INTERVAL`、`CDP_LANDING_BATCH_SIZE`、`CDP_LANDING_RETRY_INTERVAL`、`CDP_LANDING_PROFILE_WAIT`、`CDP_LANDING_MAX_ATTEMPTS`；`CDP_LANDING_RETENTION`、`CDP_LANDING_FAILED_RETENTION`；既有 `CDP_SCHEDULER_POOL_SIZE` | 取件間隔（ISO-8601）、每輪續做前列數、事件等客戶的再認間隔與總等待、連續處理失敗上限（不含等客戶）；成功列、失敗列保留期（值依 D-096）；迴圈變 5 個，建議值改 5 | 否 |
 ## 威脅與對策
 | 資產 | 威脅 | 對策 |
 |---|---|---|
@@ -37,7 +37,7 @@
 ## 檔案分工與派工順序（驗收目錄 = `A/<task_id>/` 或 `WA/<task_id>/`；同時跑 Docker 驗收的單不超過 2 張）
 | task_id | 角色 | 負責檔案 | 驗收重點（對應布告欄驗收條件） | 相依／平行 |
 |---|---|---|---|---|
-| landing-profile-import | backend | `J/landing/**`（除事件處理器與 `EventIdDeriver` 實作）、`J/persistence/JdbcLandingStore`、`V12__landing.sql`（若需修，改成新 V13）、`application.yml`、`src/test/resources/application-test.yml`、`.env.example`、`tools/landing/**` | 條件 1（客戶列幾秒內可查）、2（重送不建新客戶）、3（衝突、格式錯附原因）、5（送件帳號 `permission denied` 逐項、看不到他人列）；清理與 `PROCESSING_FAILED` | 設計合併、待決定 1、2 答覆後開工；與 backlog 各單平行 |
+| landing-profile-import | backend | `J/landing/**`（除事件處理器與 `EventIdDeriver` 實作）、`J/persistence/JdbcLandingStore`、`V12__landing.sql`（若需修，改成新 V13）、`application.yml`、`src/test/resources/application-test.yml`、`.env.example`、`tools/landing/**` | 條件 1（客戶列幾秒內可查）、2（重送不建新客戶）、3（衝突、格式錯附原因）、5（送件帳號 `permission denied` 逐項、看不到他人列）；清理與 `PROCESSING_FAILED` | 設計合併、與 backlog 各單平行 |
 | landing-event-import | backend | `J/landing/` 的 `EventImportProcessor` 實作、`EventIdDeriver` 實作、`J/ingest/EventStore`、`J/persistence/JdbcEventStore`、`J/ingest/NormalizedEvent`（若需） | 條件 2（同 `external_key` → `DUPLICATE`、同 `event_id`）、3、4（回填不建旅程進度、不喚醒）；先到事件後到客戶 → `APPLIED`；等滿 → `PROFILE_NOT_FOUND`；遲到規則；契約 §4 `event_id` 向量 | landing-profile-import 合併後 |
 | landing-e2e（整合單；收件區無畫面，不另開前後端整合） | backend | `examples/landing/**`（純 SQL、dbt 專案、Airflow DAG、送件指南 README）、`A/landing-e2e/` 的支援程式由 qa 寫 | 條件 1 端到端：建送件帳號 → 以該帳號 JDBC 執行 `examples/landing/sql/*.sql` 與 Testcontainers 起 dbt-postgres 容器跑 dbt 專案 → `batch_summary` 完成 → 客戶頁 API、軌跡 API 看得到（縮減版場景一觸發）；Airflow DAG 只執行它引用的同一批 SQL | landing-event-import 合併後；需調查 2 先答 |
 | landing-retry-api | backend | `V14__landing_event_failures.sql`（新）、`J/landing/LandingStore`（Javadoc）、`J/landing/LandingImporter`（Javadoc；log 的 `attempts=` 改 `failures=`）、`J/persistence/JdbcLandingStore`、`.env.example`（`MAX_ATTEMPTS` 說明）、`api/src/test/java/com/cdp/landing/`、`JdbcLandingStoreIntegrationTest` | 等待次數已超過 `MAX_ATTEMPTS` 的事件列：遇一次暫時錯誤 → 仍 `PENDING`、之後客戶到 → `APPLIED`；連續失敗達 `MAX_ATTEMPTS` → `PROCESSING_FAILED`；失敗後又等一次 → 重新計；等滿仍 `PROFILE_NOT_FOUND`；升級前的列（`attempts` 已大於上限的 `PENDING`）仍有完整重試次數；V14 欄位、預設、CHECK，送件帳號指定 `failures` → `permission denied`。暫時錯誤用 `event` 上的 trigger 造，次數用 sequence 記（不隨交易回滾） | landing-event-import **與** user-audit-api（V13）都合併後才開（V14 先套用，之後的 V13 會被 Flyway 拒絕）；與 landing-e2e 平行 |
@@ -45,16 +45,16 @@
 | demo-seed-safety | backend | `tools/demo-seed/**`、`Makefile` 的 `demo-seed`／`demo-verify` 段 | #156、#311（#264 第二項）；無驗收目錄（`tools/*` 無測試套件），驗證寫實跑 `make demo-seed` 有無 `WITH_ADMIN=1` 的結果 | 平行 |
 | backlog-ui-spec | designer | `docs/ui/` | #263 F-22 文案、F-32 用語一致；#312 F-62「全部」列表顯示審核狀態；#264 F-36（含 F-58）被取消步驟的徽章、流程圖節點與進階資訊原因 | 平行 |
 | backlog-ui-fix | frontend | 依 backlog-ui-spec；另 #263 F-34 驗證面板不更新、F-35 旅程頁圖右側被切 | 開單時用規格改動的文字 grep `WA/`：候選 `WA/journey-review-ui/dialogs.test.tsx`、`queue-history.test.tsx`、`WA/trace-cancelled-fix/cancelled.test.tsx`、`WA/trace-plain-rewrite/advanced-states.test.tsx`（狀態字白名單）、`timeline.test.tsx`、`WA/trace-page/trace-page.test.tsx` | backlog-ui-spec 合併後 |
-| user-audit-design → user-audit-api | architect → backend | 依待決定 3 的答案定 | #269 | 待決定 3 答覆後；選 C 則不開單、manager 記錄後關閉 |
+| user-audit-design → user-audit-api | architect → backend | 依 D-098 | #269 | 已完成（D-098） |
 ## 自行決定
 | 項目 | 決定 |
 |---|---|
-| 建議值；`LOOP_COUNT`；回填；#155 鎖定 | 取件 `PT2S`、每輪 500 列、再認 `PT1M`、等客戶 `PT1H`、連續處理失敗 5 次（含第一次）；`LOOP_COUNT` 維持 3（只是下限檢查）；只改 `.env.example` 建議值為 5，避免既有 `.env` 與三個 relay 驗收（pool = 4）啟動失敗；回填完全不派發（做法 #7）；改密碼鎖定不登出 session |
+| 設定建議值 | 取件 `PT2S`、每輪 500 列、再認 `PT1M`、等客戶 `PT1H`、連續處理失敗 5 次（含第一次） |
+| `LOOP_COUNT` | 維持 3（只是下限檢查），只改 `.env.example` 建議值為 5，避免既有 `.env` 與三個 relay 驗收（pool = 4）啟動失敗 |
+| 回填；改密碼鎖定 | 回填完全不派發（做法 #7）；改密碼鎖定不登出 session |
 | 吸收細節 | 等客戶以總等待時間計（放棄後可重送，資料不失，不屬 ④）；客戶列內容沒變仍 `APPLIED`；每列識別碼 1–20 個、`properties` ≤ 32 KB（D-023 只管 HTTP）；撤銷後已送的列照常吸收 |
-| 等待與失敗計數（landing-retry-design） | 加欄位，不改成「等待不計 `attempts`」：送件方看得到的 `attempts` 語意不變，既有 `PENDING` 列自動從 0 起算、不必改資料，舊版程式可並存。計「連續」失敗：認人成功執行一次即歸零，長時間等待中零星的錯誤不會累積成放棄。`failures` 不放進結果 view（送件方用不到） |
+| 等待與失敗計數（landing-retry-design） | 加欄位，不改成「等待不計 `attempts`」：送件方看得到的 `attempts` 語意不變，既有 `PENDING` 列自動從 0 起算、不必改資料，舊版程式可並存。計「連續」失敗：認人查詢正常跑完、仍認不到客戶而繼續等時歸零；認到客戶後處理失敗、或認人查詢本身出錯才 +1，長時間等待中零星的錯誤不會累積成放棄。`failures` 不放進結果 view（送件方用不到） |
 ## 待甲方決定／需要調查
-- 待決定 1（④ 刪資料）收件區列的保留期：A. 成功 7 天、失敗（`REJECTED`／`CONFLICT`）30 天 ／ B. 成功 30 天、失敗 90 天 ／ C. 都不刪。建議 A：送件方通常當天對帳；失敗列留久一點供修正重送；收件區含明文個資，越短越好
-- 待決定 2（④ 權限）送件帳號由誰、怎麼開：A. 代管方維運以腳本建立、撤銷、換密碼（無 API、無畫面），每個 ETL 一個帳號 ／ B. 開 `ADMIN` API 自助建立（核心 DB 帳號需長期持有 `CREATEROLE`）。建議 A：權限面最小，v0.4.0 不做匯入畫面
-- 待決定 3（④ 權限，#269）`ADMIN` 自建分身繞過「不可核准自己送的」：A. 使用者建立與角色變更留稽核（建立者、時間），且送審者是核准者建立或升權的帳號時拒絕核准 ／ B. 只留稽核、不擋（事後可查）／ C. 接受風險、不修（`ADMIN` 本就完全受信任）。建議 B：A 會讓新進同仁的送審在只有兩位管理員時卡住；B 以最小成本讓繞過可被追查
+- 待決定 1（保留期）、2（送件帳號）、3（#269）已定案：D-096、D-097、D-098
 - 需調查：2 dbt-postgres 只有欄位級 `INSERT`、沒有底表 `SELECT` 時能否寫入既有表（incremental `append` 是否需要讀目標表或建暫存表；不行時的替代：dbt 寫自己的 schema、再以 `INSERT … SELECT` 送件）；3 代管雲端 PostgreSQL 對外連線（TLS、白名單、連線數、核心帳號是否有 `CREATEROLE`）；4 百萬筆回填吸收時間（併入 D-038 壓測）
 ## 風險：核心 DB 帳號沒有 `CREATEROLE` → V12 整支回滾、拒絕啟動（需調查 3；可由維運先建角色，V12 不存在才建）；每列一個交易、大量回填慢 → 非回填優先，需調查 4 實測再改；dbt 不能只靠欄位級 `INSERT` → 需調查 2，範例改兩段式、契約不變
