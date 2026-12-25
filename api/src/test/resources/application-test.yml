@@ -18,7 +18,7 @@ spring:
   task:
     scheduling:
       pool:
-        size: 5
+        size: 7
 server:
   port: 0
   servlet:
@@ -52,6 +52,17 @@ cdp:
     # D-096：成功列 7 天、失敗列 30 天
     retention: P7D
     failed-retention: P30D
+  platform:
+    time-zone: Asia/Taipei
+  field:
+    # 維持預設值 PT5S：間隔太短時，「先寫資料、再由管理員新增同鍵欄位」的驗收案例會先被自動登記而拿到 409
+    flush-interval: PT5S
+  audience:
+    query-timeout: PT10S
+    query-concurrency: 4
+    scan-interval: PT0.2S
+    scan-timeout: PT60S
+    entry-hold-threshold: 1000
   delivery:
     requeue-delay: PT0.2S
     shutdown-timeout: PT5S

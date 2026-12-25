@@ -11,6 +11,8 @@ import java.util.Map;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import com.cdp.field.FieldObserver;
+import com.cdp.field.FieldScope;
 import com.cdp.ingest.EventContext;
 import com.cdp.ingest.EventIdentity;
 import com.cdp.ingest.EventStore;
@@ -29,7 +31,10 @@ public class JdbcEventStore implements EventStore {
     private final JdbcClient jdbc;
     private final JsonMapper json;
 
-    public JdbcEventStore(JdbcClient jdbc, JsonMapper json) {
+    private final FieldObserver fields;
+
+    public JdbcEventStore(JdbcClient jdbc, JsonMapper json, FieldObserver fields) {
+        this.fields = fields;
         this.jdbc = jdbc;
         this.json = json;
     }
@@ -72,6 +77,10 @@ public class JdbcEventStore implements EventStore {
                         .param("properties", event.properties() == null ? null : json.writeValueAsString(event.properties()))
                         .param("context", event.context() == null ? null : json.writeValueAsString(event.context()))
                         .update();
+        if (rows == 1) {
+            // 自動登記字典（fields.md §2）：只記進記憶體，不增加這裡的交易寫入與鎖
+            fields.observeAfterCommit(FieldScope.EVENT, event.name(), event.properties());
+        }
         return rows == 1;
     }
 
