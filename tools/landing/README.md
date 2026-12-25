@@ -28,7 +28,7 @@ local     all        +cdp_landing_sender             reject
 - 只有第一行放行，而且只收 TLS 連線（`hostssl`）；第二行擋掉未加密連線與其他資料庫
 - 伺服器要開 `ssl` 並使用主機名相符的憑證，送件方以 `sslmode=verify-full` 驗證（`examples/landing/README.md`）
 - 改完執行 `SELECT pg_reload_conf();`；雲端代管的 PostgreSQL 用供應商對應的連線規則設定
-- reload 只影響新連線：改完 `pg_hba` 後也要中斷送件帳號的既有連線（下一節步驟 1 的查詢）
+- reload 只影響新連線：改完 `pg_hba` 後也要中斷送件帳號的既有連線（「暫存表權限與既有帳號」步驟 1 的查詢）
 
 ## 升級（V15）前確認
 
