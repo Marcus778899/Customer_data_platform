@@ -318,7 +318,7 @@ table.enr .enr-time { display: block; }
 /* >1100px 面板在畫布右側、畫布讓出面板寬（不蓋節點）；以下排到圖下方 */
 @media (min-width: 1101px) {
   .canvas-area { display: flex; align-items: flex-start; gap: var(--space-3); }
-  .canvas-area > .canvas-wrap { flex: 1 1 0; min-width: 0; }
+  .canvas-area > .cv-col { flex: 1 1 0; min-width: 0; }
   .canvas-area > .edside { flex: 0 0 calc(var(--panel-width) + var(--space-3)); width: calc(var(--panel-width) + var(--space-3)); max-height: clamp(480px, 70vh, 900px); overflow-y: auto; }
 }
 @media (max-width: 1100px) {
@@ -326,6 +326,7 @@ table.enr .enr-time { display: block; }
   .canvas-area:has(.edside:not([hidden])) .canvas-wrap { height: 300px; }
 }
 .canvas-area { position: relative; }
+.cv-col { min-width: 0; }
 .edrow { display: flex; align-items: flex-start; gap: var(--space-3); }
 .edrow > .canvas-area { flex: 1 1 0; min-width: 0; }
 .canvas-wrap { position: relative; height: clamp(480px, 70vh, 900px); background-color: var(--color-graph-bg); background-image: radial-gradient(var(--color-graph-dot) 1px, transparent 1px); background-size: 16px 16px; border: 1px solid var(--color-border); border-radius: var(--radius-md); overflow: hidden; }
@@ -335,7 +336,6 @@ table.enr .enr-time { display: block; }
 .canvas-wrap .react-flow__edge-path.e.sel { stroke: var(--color-primary); stroke-width: 4; stroke-dasharray: none; }
 .canvas-wrap .mk.sel path { fill: var(--color-primary); }
 .canvas-wrap .react-flow__edge { cursor: pointer; }
-.canvas-wrap .e-label { font-size: 16px; font-weight: 600; fill: var(--color-text-muted); paint-order: stroke; stroke: var(--color-graph-bg); stroke-width: 4px; }
 .canvas-wrap .mk path { fill: var(--color-edge); }
 .canvas-wrap .react-flow__node { pointer-events: all; }
 .cnode { width: 100%; height: 100%; text-align: left; font: inherit; padding: 10px 12px 10px 14px; background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border-strong); border-left: 6px solid var(--catc, var(--color-edge)); border-radius: var(--radius-sm); cursor: pointer; display: flex; flex-direction: column; justify-content: center; gap: 2px; overflow: hidden; }
@@ -355,11 +355,9 @@ table.enr .enr-time { display: block; }
 .zoombar { position: absolute; left: var(--space-3); bottom: var(--space-3); z-index: 5; display: flex; align-items: center; gap: var(--space-2); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-1) var(--space-2); }
 .zoombar .pct { min-width: 3.5em; text-align: center; color: var(--color-text-muted); }
 .zoombar .pct.low { background: var(--color-warning-bg); color: var(--color-warning-fg); font-weight: 700; border-radius: var(--radius-sm); }
-.zfnote { position: absolute; left: var(--space-3); bottom: calc(var(--space-3) + 52px); z-index: 5; display: flex; gap: var(--space-2); align-items: center; padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3); border-radius: var(--radius-md); background: var(--color-warning-bg); color: var(--color-warning-fg); border: 1px solid var(--color-warning-fg); font-size: var(--text-sm); font-weight: 600; }
+.zfnote { position: absolute; left: var(--space-3); bottom: var(--space-3); z-index: 5; display: flex; gap: var(--space-2); align-items: center; padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3); border-radius: var(--radius-md); background: var(--color-warning-bg); color: var(--color-warning-fg); border: 1px solid var(--color-warning-fg); font-size: var(--text-sm); font-weight: 600; }
 .zfnote .btn { background: var(--color-surface); }
 .zfhint { position: absolute; left: var(--space-3); top: var(--space-3); z-index: 5; margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--color-text); color: var(--color-surface); font-size: var(--text-sm); box-shadow: var(--shadow-popover); }
-/* 小地圖緊貼縮放列右邊 */
-.canvas-wrap .react-flow__minimap { left: calc(var(--space-3) + 232px); right: auto; bottom: 0; margin: var(--space-3) !important; }
 .ph-act { display: flex; gap: var(--space-2); margin-left: auto; flex: none; }
 .drtab { position: absolute; z-index: 6; right: 0; top: var(--space-4); width: 44px; min-height: 132px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); border: 1px solid var(--color-border-strong); border-right: 0; border-radius: var(--radius-md) 0 0 var(--radius-md); background: var(--color-surface); color: var(--color-text); font: inherit; font-weight: 700; font-size: var(--text-sm); cursor: pointer; box-shadow: var(--shadow-popover); }
 .drtab:hover { background: var(--color-bg); }
@@ -546,9 +544,6 @@ textarea { font: inherit; padding: var(--space-2) var(--space-3); border: 1px so
 /* 列表客戶欄第二行（ux-polish-web #180） */
 .cust-sub { display: block; color: var(--color-text-muted); font-size: var(--text-sm); }
 
-/* 窄畫布不放小地圖（Canvas.tsx 的 MINI_MIN_WIDTH 同值，符合視窗時不再為它讓位） */
-@media (max-width: 640px) { .canvas-wrap .react-flow__minimap { display: none; } }
-
 /* 編輯頁：側欄收成 56px 圖示軌，畫布多出 176px（>1024px；以下沿用頂列） */
 .shell.rail { grid-template-columns: 56px minmax(0, 1fr); }
 .rail .side { align-items: center; gap: var(--space-2); padding: var(--space-3) 0; }
@@ -609,9 +604,7 @@ textarea { font: inherit; padding: var(--space-2) var(--space-3); border: 1px so
 .react-flow__node:hover .out-btn::before, .cnode.selected ~ .out-hd .out-btn::before, .out-btn:focus-visible::before { opacity: 1; }
 .out-btn:focus-visible { outline: none; }
 .out-btn:focus-visible::before { box-shadow: var(--focus-ring); }
-.out-btn::after { content: attr(data-label); position: absolute; left: 50%; bottom: calc(100% - 4px); transform: translateX(-50%); white-space: nowrap; font-size: var(--text-sm); font-weight: 600; line-height: 1.2; background: var(--color-surface); border: 1px solid var(--color-border-strong); border-radius: var(--radius-pill); padding: 3px 8px; display: none; pointer-events: none; color: var(--color-text); }
-.react-flow__node:hover .out-btn[data-label]::after, .out-btn[data-label]:focus-visible::after { display: block; }
-.canvas-wrap.menuopen .out-btn::after { display: none !important; }
+.canvas-wrap.menuopen .port-tag { display: none; }
 /* 整張卡都是入口：只在拉線時接收放開 */
 .canvas-wrap .react-flow__handle.in-cover { left: 0; top: 0; width: 100%; height: 100%; transform: none; border: 0; border-radius: var(--radius-sm); background: transparent; opacity: 0; pointer-events: none; z-index: 2; }
 .canvas-wrap.linking .react-flow__handle.in-cover { pointer-events: all; }
@@ -649,7 +642,7 @@ textarea { font: inherit; padding: var(--space-2) var(--space-3); border: 1px so
 .jh-top { display: flex; gap: var(--space-4); align-items: flex-start; justify-content: space-between; }
 .jh .ttl { min-width: 0; flex: 1; }
 .jh h1 { line-height: 1.3; overflow-wrap: anywhere; }
-.jh .meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-1); margin: var(--space-1) 0 0; font-size: var(--text-sm); }
+.jh.notabs { padding-bottom: var(--space-4); }
 .jh-acts { display: flex; flex-wrap: wrap; flex: none; gap: var(--space-2); align-items: center; position: relative; justify-content: flex-end; }
 .jh-acts .btn { white-space: nowrap; }
 .btn.icon { width: 40px; padding: 0; }
@@ -694,6 +687,7 @@ textarea { font: inherit; padding: var(--space-2) var(--space-3); border: 1px so
 .flash p { margin: 0; }
 @media (max-width: 640px) {
   .jh { padding: var(--space-3) var(--space-3) 0; }
+  .jh.notabs { padding-bottom: var(--space-3); }
   .jh-top { flex-direction: column; gap: var(--space-3); }
   .jh-acts { width: 100%; justify-content: flex-start; }
   .jh-acts .btn:not(.icon) { flex: 1; min-height: var(--touch-target); }
@@ -773,3 +767,29 @@ table.jlist th { white-space: nowrap; }
 /* 視覺評審 #9：標頭狀態徽章前置同一個圖示 */
 .trace-page .head-act .badge { display: inline-flex; align-items: center; gap: var(--space-1); }
 .trace-page .head-act .badge svg { width: 1em; height: 1em; flex-shrink: 0; }
+
+/* ---------- 本輪修正（ui-polish-fix；docs/ui/audience/audience.css 第 7 節） ---------- */
+/* 審核頁標頭：按鈕同一排同高，停用原因在標題列下方整行 */
+.jh-why { text-wrap: pretty; }
+.jh h1, .eh h1 { text-wrap: balance; }
+/* #351 孤字：短說明平均分行；分隔點跟在前一項後面，換行時不會跑到行首 */
+.dlg p, .dlg-list li, .act-reason, .hint, .msg p { text-wrap: pretty; }
+.meta2 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) 0; margin: var(--space-1) 0 0; padding: 0; list-style: none; font-size: var(--text-sm); color: var(--color-text-muted); }
+.meta2 li { display: inline-flex; align-items: center; }
+.meta2 li:not(:last-child)::after { content: "・" / ""; }
+.meta2 li.b:not(:last-child)::after { content: ""; margin-right: var(--space-2); }
+/* #356 欄位名不從字中間斷 */
+table.idt td:first-child { white-space: nowrap; }
+table.idt th, table.idt td { padding-left: 0; padding-right: var(--space-2); }
+table.idt th:last-child, table.idt td:last-child { padding-right: 0; }
+.path { overflow-wrap: break-word; word-break: normal; }
+dl.kv.paths { grid-template-columns: minmax(0, 1fr); }
+dl.kv.paths dd { margin-bottom: var(--space-2); word-break: normal; overflow-wrap: anywhere; }
+/* #361 出口名放在圓點右側的欄距裡（不上卡片），縮放列與小地圖移到畫布下方 */
+.canvas-wrap.footed { border-radius: var(--radius-md) var(--radius-md) 0 0; }
+.port-tag { position: absolute; left: calc(50% + 12px); top: 50%; transform: translateY(-50%); max-width: 52px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); font-weight: 600; line-height: 1.4; padding: 1px 6px; background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border-strong); border-radius: var(--radius-pill); }
+.cv-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-top: 0; border-radius: 0 0 var(--radius-md) var(--radius-md); background: var(--color-surface); }
+.cv-foot .zoombar { position: static; border: 0; padding: 0; background: none; }
+.cv-map { position: relative; flex: none; width: 160px; height: 44px; border-radius: var(--radius-sm); background: var(--color-graph-bg); border: 1px solid var(--color-border); overflow: hidden; }
+.cv-map .react-flow__minimap { position: static; margin: 0; }
+@media (max-width: 640px) { .cv-foot { display: none; } .canvas-wrap.footed { border-radius: var(--radius-md); } }

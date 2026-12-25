@@ -247,21 +247,27 @@ export function JourneyPage({ id, loc }: { id: string; loc: Loc }) {
                 </>
               )}
             </h1>
-            <p className="meta muted">
-              {latest !== null ? `最新版本 v${latest}` : '尚未發佈'}
+            <ul className="meta2">
+              <li>{latest !== null ? `最新版本 v${latest}` : '尚未發佈'}</li>
               {detail.published_at && (
-                <>
-                  ・最近發佈 <Time iso={detail.published_at} />
-                </>
+                <li>
+                  最近發佈&nbsp;<Time iso={detail.published_at} />
+                </li>
               )}
-              ・最後更新 <Time iso={detail.updated_at} />
+              <li>
+                最後更新&nbsp;<Time iso={detail.updated_at} />
+              </li>
               {detail.review_status === 'PENDING' && detail.latest_review && (
                 <>
-                  ・草稿 v{(latest ?? 0) + 1}・{detail.latest_review.submitted_by?.display_name ?? '管理金鑰'}{' '}
-                  <Time iso={detail.latest_review.submitted_at} /> 送審
+                  <li>草稿 v{(latest ?? 0) + 1}</li>
+                  <li>
+                    {detail.latest_review.submitted_by?.display_name ?? '管理金鑰'}&nbsp;
+                    <Time iso={detail.latest_review.submitted_at} />
+                    &nbsp;送審
+                  </li>
                 </>
               )}
-            </p>
+            </ul>
           </div>
           <HeaderActions
             specs={specs}

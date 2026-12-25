@@ -12,7 +12,7 @@ import com.cdp.acceptance.security.AuthHttp.Resp;
 
 import tools.jackson.databind.JsonNode;
 
-/** journeys.md §3.5 停止、spec 05 §5 旅程層：立即生效（outbox CANCELLED、Mock 0 則）、Enrollment 背景轉 ABORTED 並寫軌跡。 */
+/** journeys.md §3.5 停止、spec 05 §5 旅程層：立即生效（outbox CANCELLED、Mock 0 則）、Enrollment 背景轉 ABORTED、補完未離開的軌跡列（§4.5，#354）。 */
 class JourneyStopAcceptanceTest extends LifecycleBase {
 
     /** 跑一輪背景清理（JourneyStopSweeper#runOnce）；直到沒有進行中的該旅程 Enrollment 或最多 20 輪。 */
@@ -54,8 +54,9 @@ class JourneyStopAcceptanceTest extends LifecycleBase {
         // B：剛進入，等在 wait_1
         String pb = ingest(ev, ulid(), Map.of());
         String eb = enrollmentOf(pb);
-        int traceBefore =
-                jdbc.queryForObject("select count(*) from node_trace where enrollment_id = ?", Integer.class, eb);
+        String traceCount = "select count(*) from node_trace where enrollment_id = ?";
+        int traceBeforeA = jdbc.queryForObject(traceCount, Integer.class, ea);
+        int traceBeforeB = jdbc.queryForObject(traceCount, Integer.class, eb);
 
         Resp r = stop(editor, id, Map.of("reason", "活動取消"));
         JsonNode d = ok(r, 200);
@@ -77,7 +78,7 @@ class JourneyStopAcceptanceTest extends LifecycleBase {
         assertThat(jdbc.queryForObject("select count(*) from mock_channel_message where enrollment_id in (?, ?)", Integer.class, ea, eb))
                 .isZero();
 
-        // 背景清理後 Enrollment 轉 ABORTED、寫軌跡、帶停止原因
+        // 背景清理後 Enrollment 轉 ABORTED、補完軌跡、帶停止原因
         sweepUntilDone(id);
         for (String e : new String[] {ea, eb}) {
             Map<String, Object> row =
@@ -87,8 +88,22 @@ class JourneyStopAcceptanceTest extends LifecycleBase {
             assertThat((String) row.get("termination_reason")).contains("活動取消");
             assertThat(row.get("terminated_at")).isNotNull();
         }
-        assertThat(jdbc.queryForObject("select count(*) from node_trace where enrollment_id = ?", Integer.class, eb))
-                .as("停止要寫軌跡").isGreaterThan(traceBefore);
+        assertThat(jdbc.queryForObject(traceCount, Integer.class, ea)).as("不另加列").isEqualTo(traceBeforeA);
+        assertThat(jdbc.queryForObject(traceCount, Integer.class, eb)).as("不另加列").isEqualTo(traceBeforeB);
+        for (String e : new String[] {ea, eb}) {
+            assertThat(jdbc.queryForObject(
+                            "select count(*) from node_trace where enrollment_id = ? and exited_at is null",
+                            Integer.class,
+                            e))
+                    .as("沒有未離開的列")
+                    .isZero();
+            assertThat(jdbc.queryForObject(
+                            "select decision_reason from node_trace where enrollment_id = ? order by seq desc limit 1",
+                            String.class,
+                            e))
+                    .as("停止要寫在軌跡上")
+                    .contains("活動取消");
+        }
 
         // 已停止後新事件不再進入
         String p3 = ingest(ev, ulid(), Map.of());
