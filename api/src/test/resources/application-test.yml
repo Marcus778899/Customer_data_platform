@@ -55,8 +55,7 @@ cdp:
   platform:
     time-zone: Asia/Taipei
   field:
-    # 維持預設值 PT5S：間隔太短時，「先寫資料、再由管理員新增同鍵欄位」的驗收案例會先被自動登記而拿到 409
-    flush-interval: PT5S
+    flush-interval: PT0.2S
   audience:
     query-timeout: PT10S
     query-concurrency: 4
