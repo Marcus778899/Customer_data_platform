@@ -132,6 +132,9 @@
 |---|---|---|---|---|
 | audience-design | architect | done | 2 | PR #372 |
 | audience-ui | designer | done | 2 | PR #371 |
+| landing-hardening-api | backend | done | 0 | PR #377 |
+| trace-stop-close-api | backend | qa | 0 | PR #376 |
+| ui-polish-fix | frontend | review | 0 | PR #378；qa PASS |
 
 ## 卡住／待甲方決定
 
@@ -205,6 +208,14 @@
 - 開 ui-polish-fix 或 field-registry-ui 時寫進背景：下拉箭頭規則寫在共用 select，既有頁面會一起換，要目視既有下拉；箭頭色寫死成 --color-text-muted 色值（data URI 不能用變數），改 token 要同步
 - 工具誤判（2026-12-25）：ae pr ruling audience-design 印「仲裁提到的測試 web/tests/acceptance、WA/canvas-fit-fix/editor-fit.test.tsx、WA/canvas-zoom-filter-fix/css-rules.test.ts 不在這張單的『驗收測試』範圍：先 ae task amend 寫一行…」；這張是 docs 設計單，仲裁只是在說之後的實作單會受影響，不該加進範圍。未加，直接照仲裁追加
 - 2026-12-25 v0.5.0 進度：兩張設計單甲方已核可並合併（PR #371、#372）。第一批 landing-hardening-api（V15）、trace-stop-close-api、ui-polish-fix 開工，先 qa A 寫驗收測試。接著開 audience-demo-data、audience-surge-ui（designer）、field-registry-api（V16，等 V15）；audience-core-api 合併後開 audience-perf-test（量查詢耗時與 V17 索引，D-038）。派工內容以 docs/design/audience.md 派工表為準
+- 開 journey-audience-api 時：把 A/trace-stop-close-api/TraceStopCloseAcceptanceTest.java 加進驗收測試範圍（準備資料處補啟用事件，斷言不改）；設計的受影響測試表沒有它
+- backlog 候選（trace-stop-close-api 回報）：DefaultEnrollmentAdvancer.terminateBySettings 補完軌跡列時傳空 map，會清掉該列原本的 evaluated（達成目標／全域退出的客戶看不到進入時的判斷紀錄），等 review 判斷是否開 issue
+- 下一張 designer 單（audience-surge-ui）追認 ui-polish-fix：KeyValues 一律一行欄名一行值（客戶頁客戶屬性從兩欄變單欄）；審核頁「退回」改紅色樣式、旅程頁標頭的「退回」未改；出口標籤用「發生」「逾時」；縮放列仍是文字符號（圖示要改 components/CanvasIcons.tsx）
+- 下張 architect 單順手：docs/design/audience.md 受影響測試表補 journey-review-ui/queue-history.test.tsx（ui-polish-fix）。下張 designer 單：rv-review-states 舊文字更新、註明 fx-review 標頭以下不變、追認審核頁非管理員提示「你可以查看送審內容；若是你送的，可在旅程頁撤回送審。」
+- v0.5.0 uat 目視（ui-polish-fix）：點出口標籤是否誤觸接點、最右欄節點標籤是否被畫布邊緣切掉、小地圖拖曳與滾輪縮放
+- 下一張 designer 單（audience-surge-ui）另加：A/B 分流 5 組以上出口標籤互疊的呈現；追認「縮小檢視中」提醒移到畫布左下
+- v0.5.0 部署注意（發版前告訴甲方）：V15 升級時 Flyway 帳號必須是核心資料庫擁有者或超級使用者，否則升級中止、核心起不來；升級期間收件區兩張表會鎖住、送件等待；送件帳號連其他資料庫要在 pg_hba.conf 限定並中斷既有連線（tools/landing/README.md）
+- uat 確認後關 issue：#362～#365（PR #377）、#354（PR #376）、#351 #356 #361（PR #378）
 
 ## 注意事項（踩過的坑）
 
