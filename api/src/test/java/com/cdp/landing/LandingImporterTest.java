@@ -98,6 +98,7 @@ class LandingImporterTest {
     private final FakeStore store = new FakeStore();
     private final List<String> txEvents = new ArrayList<>();
     private RuntimeException processFailure;
+    private Error processError;
 
     private final PlatformTransactionManager tm =
             new PlatformTransactionManager() {
@@ -127,6 +128,9 @@ class LandingImporterTest {
                     tm) {
                 @Override
                 public LandingOutcome process(ProfileUpsertRow row, Instant now) {
+                    if (processError != null && row.seq() == 1) {
+                        throw processError;
+                    }
                     if (processFailure != null) {
                         throw processFailure;
                     }
@@ -279,6 +283,50 @@ class LandingImporterTest {
         new LandingImporter(broken, profileProcessor, Optional.empty(), props,
                 new LoopProperties(Duration.ofMillis(1)), new TransactionTemplate(tm), Clock.fixed(NOW, ZoneOffset.UTC))
                 .tick();
+    }
+
+    @Test
+    void errorOnProfileRow_recordsFailureForThatRowOnly_andContinues() {
+        store.profiles.add(profile(1));
+        store.profiles.add(profile(2));
+        processError = new OutOfMemoryError("simulated");
+        assertThat(importer(10, 5, null).runOnce()).isEqualTo(2);
+        assertThat(store.calls)
+                .containsExactly("failProfile 1 " + NOW.plus(RETRY), "completeProfile 2 APPLIED null");
+    }
+
+    @Test
+    void errorOnEventRow_atMaxAttempts_writesProcessingFailed_andContinues() {
+        store.events.add(event(1));
+        store.events.add(event(2));
+        EventImportProcessor processor =
+                (row, now) -> {
+                    if (row.seq() == 1) throw new StackOverflowError("simulated");
+                    return LandingOutcome.appliedEvent("P", "E");
+                };
+        assertThat(importer(10, 1, processor).runOnce()).isEqualTo(2);
+        assertThat(store.calls)
+                .containsExactly(
+                        "failEvent 1 " + NOW.plus(RETRY), "completeEvent 1 REJECTED", "completeEvent 2 APPLIED");
+    }
+
+    @Test
+    void errorWhileRecordingFailure_doesNotStopCleanup() {
+        FakeStore broken =
+                new FakeStore() {
+                    @Override
+                    public int recordProfileFailure(long seq, Instant next) {
+                        throw new OutOfMemoryError("simulated");
+                    }
+                };
+        broken.profiles.add(profile(1));
+        processError = new OutOfMemoryError("simulated");
+        LandingProperties props =
+                new LandingProperties(Duration.ofSeconds(2), 5, RETRY, Duration.ofHours(1), 5, Duration.ofDays(7), Duration.ofDays(30));
+        new LandingImporter(broken, profileProcessor, Optional.empty(), props,
+                new LoopProperties(Duration.ofMillis(200)), new TransactionTemplate(tm), Clock.fixed(NOW, ZoneOffset.UTC))
+                .tick();
+        assertThat(broken.deleteCalls).isEqualTo(1);
     }
 
     @Test
