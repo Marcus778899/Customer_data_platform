@@ -18,7 +18,8 @@ import com.cdp.landing.LandingStore.ProfileUpsertRow;
 /**
  * 收件區取件迴圈（設計做法 #3、#8、#9；landing.md §4）：每個 tick 先客戶列、後事件列，各依 seq；滿批續做到
  * CDP_LOOP_MAX_DRAIN；結尾清理過期列。每列一個交易（{@code FOR UPDATE SKIP LOCKED}，多實例安全），失敗不連坐：
- * 非預期例外時該列交易回滾，另一交易記一次失敗並延後重試，連續失敗次數（客戶列 attempts、事件列 failures；等客戶不算）達上限寫 REJECTED（PROCESSING_FAILED）。
+ * 非預期例外或 {@code Error}（記憶體不足、堆疊溢位等，#362）時該列交易回滾，另一交易記一次失敗並延後重試，
+ * 連續失敗次數（客戶列 attempts、事件列 failures；等客戶不算）達上限寫 REJECTED（PROCESSING_FAILED）。
  *
  * <p>事件列的吸收由 {@link EventImportProcessor} 的實作承擔（landing-event-import）；沒有實作時不取事件列。
  */
@@ -61,7 +62,7 @@ public class LandingImporter {
             do {
                 n = runOnce();
             } while (n >= properties.batchSize() && System.nanoTime() < deadline);
-        } catch (RuntimeException e) {
+        } catch (Throwable e) { // 含 Error：取件失敗也要照常清理
             log.error("landing import failed", e);
         }
         cleanup(deadline);
@@ -120,7 +121,7 @@ public class LandingImporter {
                                 return Boolean.TRUE;
                             });
             return Boolean.TRUE.equals(found);
-        } catch (RuntimeException e) {
+        } catch (Throwable e) { // 含 Error：放過的話這一列永遠不會記失敗，佇列卡住（#362）
             ProfileUpsertRow row = current.get();
             if (row == null) {
                 throw e; // 連取件都失敗（資料庫斷線等）：交給 tick 記錄
@@ -160,7 +161,7 @@ public class LandingImporter {
                                 return Boolean.TRUE;
                             });
             return Boolean.TRUE.equals(found);
-        } catch (RuntimeException e) {
+        } catch (Throwable e) { // 同客戶列
             EventImportRow row = current.get();
             if (row == null) {
                 throw e;
@@ -187,7 +188,7 @@ public class LandingImporter {
             String batchId,
             FailureRecorder recorder,
             Completer completer,
-            RuntimeException cause) {
+            Throwable cause) {
         tx.executeWithoutResult(
                 status -> {
                     Instant now = clock.instant();

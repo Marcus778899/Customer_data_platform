@@ -10,4 +10,6 @@ landing_example:
       user: "{{ env_var('DBT_USER') }}"
       password: "{{ env_var('DBT_PASSWORD') }}"
       schema: landing
+      # 驗證伺服器憑證；只有沒開 TLS 的本機測試庫才可改成 disable（見 ../README.md「連線」）
+      sslmode: "{{ env_var('DBT_SSLMODE', 'verify-full') }}"
       threads: 1
