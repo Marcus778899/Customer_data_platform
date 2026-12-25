@@ -20,16 +20,18 @@ class ValueSuggestionAcceptanceTest extends FieldBase {
     @Test
     void publicString_returnsDistinctSortedStringValuesOnly() throws Exception {
         String k = "city_" + uniq();
+        JsonNode f = field(k, "STRING", "PUBLIC");
         for (Object v : Arrays.asList("tainan", "keelung", "tainan", 42, true)) putProfile(obj(k, v));
-        assertThat(values(field(k, "STRING", "PUBLIC"))).containsExactly("keelung", "tainan");
+        assertThat(values(f)).containsExactly("keelung", "tainan");
     }
 
     @Test
     void internalArray_returnsStringAndNumberElementsAsStrings() throws Exception {
         String k = "tags_" + uniq();
+        JsonNode f = field(k, "ARRAY", "INTERNAL");
         putProfile(obj(k, Arrays.asList(5, 2.5, "a", true, null, obj("x", "y"))));
         putProfile(obj(k, List.of("a", 5)));
-        assertThat(values(field(k, "ARRAY", "INTERNAL"))).containsExactly("2.5", "5", "a");
+        assertThat(values(f)).containsExactly("2.5", "5", "a");
     }
 
     @Test
@@ -38,10 +40,10 @@ class ValueSuggestionAcceptanceTest extends FieldBase {
         String other = "evt_" + uniq();
         createEvent(mine, "事件" + uniq());
         createEvent(other, "事件" + uniq());
+        JsonNode f = createField(mine, "channel", "管道", "STRING", "PUBLIC");
         ingest(mine, obj("channel", "web"));
         ingest(mine, obj("channel", "app"));
         ingest(other, obj("channel", "store"));
-        JsonNode f = createField(mine, "channel", "管道", "STRING", "PUBLIC");
         assertThat(values(f)).containsExactly("app", "web");
     }
 
@@ -49,8 +51,9 @@ class ValueSuggestionAcceptanceTest extends FieldBase {
     void atMostFiftyValues() throws Exception {
         String k = "many_" + uniq();
         List<String> all = IntStream.range(0, 60).mapToObj(i -> String.format("v%02d", i)).toList();
+        JsonNode f = field(k, "STRING", "PUBLIC");
         for (String v : all) putProfile(obj(k, v));
-        List<String> got = values(field(k, "STRING", "PUBLIC"));
+        List<String> got = values(f);
         assertThat(got).hasSize(50).isSorted().doesNotHaveDuplicates().isSubsetOf(all);
     }
 
@@ -59,8 +62,8 @@ class ValueSuggestionAcceptanceTest extends FieldBase {
         for (String sensitivity : List.of("PII", "RESTRICTED")) {
             for (String type : List.of("STRING", "ARRAY")) {
                 String k = "s_" + uniq();
-                putProfile(obj(k, "ARRAY".equals(type) ? List.of("secret@example.com") : "secret@example.com"));
                 JsonNode f = field(k, type, sensitivity);
+                putProfile(obj(k, "ARRAY".equals(type) ? List.of("secret@example.com") : "secret@example.com"));
                 assertThat(values(f)).as("%s %s", sensitivity, type).isEmpty();
             }
         }
@@ -69,8 +72,11 @@ class ValueSuggestionAcceptanceTest extends FieldBase {
     @Test
     void raisingSensitivity_takesEffectImmediately() throws Exception {
         String k = "r_" + uniq();
+        // 啟用前就有的資料：先寫入、等自動登記，再由管理員啟用
         putProfile(obj(k, "open"));
-        JsonNode f = field(k, "STRING", "PUBLIC");
+        JsonNode f = awaitField(null, k);
+        ok(patchField(f, obj("status", "ACTIVE", "display_name", "名" + uniq(), "data_type", "STRING",
+                "sensitivity", "PUBLIC")), 200);
         assertThat(values(f)).containsExactly("open");
         ok(patchField(f, obj("sensitivity", "PII")), 200);
         assertThat(values(f)).isEmpty();
@@ -83,14 +89,15 @@ class ValueSuggestionAcceptanceTest extends FieldBase {
         assertThat(values(awaitField(null, pending))).isEmpty();
 
         String off = "off_" + uniq();
-        putProfile(obj(off, "x"));
         JsonNode f = field(off, "STRING", "PUBLIC");
+        putProfile(obj(off, "x"));
         ok(patchField(f, obj("status", "DISABLED")), 200);
         assertThat(values(f)).isEmpty();
 
         String num = "num_" + uniq();
+        JsonNode n = field(num, "NUMBER", "PUBLIC");
         putProfile(obj(num, 7));
-        assertThat(values(field(num, "NUMBER", "PUBLIC"))).isEmpty();
+        assertThat(values(n)).isEmpty();
 
         assertThat(values(field("en_" + uniq(), "ENUM", "PII"))).containsExactly("GOLD", "SILVER");
     }
