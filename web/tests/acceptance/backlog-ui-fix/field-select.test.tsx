@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * backlog-ui-fix：條件節點與事件篩選的欄位下拉（#263 F-22）與比較用語。
  * canvas-dictionary-ui（D-101，docs/ui/audience.md「沒有手動輸入」）起：原生 select＋optgroup「客戶資料」（條件節點才有）、「這個事件的屬性」，
