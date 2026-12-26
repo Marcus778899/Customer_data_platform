@@ -50,6 +50,31 @@ public class AudienceVersions {
         return out;
     }
 
+    /**
+     * pins 裡屬於這個受眾與它間接引用受眾的部分。
+     *
+     * @throws MissingAudienceVersionException 缺任何一個版本
+     */
+    public Map<String, Integer> closure(String segmentId, Map<String, Integer> pins) {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        Deque<String> queue = new ArrayDeque<>();
+        queue.add(segmentId);
+        while (!queue.isEmpty()) {
+            String id = queue.poll();
+            if (out.containsKey(id)) {
+                continue;
+            }
+            Integer version = pins.get(id);
+            String stored = version == null ? null : store.definition(id, version).orElse(null);
+            if (stored == null) {
+                throw new MissingAudienceVersionException(id);
+            }
+            out.put(id, version);
+            queue.addAll(DefinitionParser.parse(json.readTree(stored)).definition().references());
+        }
+        return out;
+    }
+
     /** 目前名稱；已刪除的照常帶出。 */
     public Map<String, String> names(Collection<String> segmentIds) {
         return segmentIds.isEmpty() ? Map.of() : store.names(segmentIds);

@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.cdp.audience.AudienceEntries;
 import com.cdp.audience.AudienceVersions;
 import com.cdp.common.IdGenerator;
 import com.cdp.common.web.ApiException;
@@ -38,6 +39,7 @@ public class JourneyService {
             Map.of(
                     "StartNode", "next",
                     "EventSourceNode", "next",
+                    "AudienceSourceNode", "next",
                     "WaitDelayNode", "next",
                     "SendMessageNode", "sent");
 
@@ -50,6 +52,8 @@ public class JourneyService {
     private final ReviewPolicy policy;
     private final AudienceVersions audiences;
 
+    private final AudienceEntries entries;
+
     public JourneyService(
             JourneyDefinitionStore store,
             NodeRegistry nodes,
@@ -58,7 +62,9 @@ public class JourneyService {
             JourneyStore journeys,
             JourneyReviewStore reviews,
             ReviewPolicy policy,
-            AudienceVersions audiences) {
+            AudienceVersions audiences,
+            AudienceEntries entries) {
+        this.entries = entries;
         this.audiences = audiences;
         this.store = store;
         this.nodes = nodes;
@@ -116,19 +122,24 @@ public class JourneyService {
             journeys.insertPublished(journeyId, saved.version(), now);
         }
         reviews.insert(policy.adminKeyRecord(ids.newId(), journeyId, saved.version(), now));
+        entries.published(journeyId, saved.version());
         return new JourneyCreatedResponse(
                 saved.journeyId(), saved.version(), saved.status(), saved.publishedAt());
     }
 
     /** 金鑰建立版本：以建立當下的受眾版本為準（journeys.md §4.2）；不查字典（D-061）。 */
     private Map<String, Integer> pinAudiences(List<JourneyNodeDefinition> list) {
-        Map<String, Integer> references = new LinkedHashMap<>();
+        // 受眾 → 第一個用到它的欄位路徑
+        Map<String, String> references = new LinkedHashMap<>();
         Set<String> segments = new LinkedHashSet<>();
         for (int i = 0; i < list.size(); i++) {
             Set<String> used = new LinkedHashSet<>();
             JourneySegments.collect(list.get(i).type(), list.get(i).config() == null ? Map.of() : list.get(i).config(), used);
+            String path = "AudienceSourceNode".equals(list.get(i).type())
+                    ? "nodes[" + i + "].config.segment_id"
+                    : "nodes[" + i + "].config.profile_filter.segment_id";
             for (String id : used) {
-                references.putIfAbsent(id, i);
+                references.putIfAbsent(id, path);
             }
             segments.addAll(used);
         }
@@ -138,9 +149,9 @@ public class JourneyService {
         audiences.lockWrites();
         Map<String, Integer> pins = audiences.pin(segments);
         List<FieldError> errors = new ArrayList<>();
-        references.forEach((id, i) -> {
+        references.forEach((id, path) -> {
             if (!pins.containsKey(id)) {
-                errors.add(new FieldError("nodes[" + i + "].config.profile_filter.segment_id", "找不到這個受眾"));
+                errors.add(new FieldError(path, "找不到這個受眾"));
             }
         });
         if (!errors.isEmpty()) {
@@ -193,7 +204,7 @@ public class JourneyService {
                 errors.add(
                         new FieldError(
                                 base + ".type",
-                                "不支援的節點型別；v0.1.0 只接受 StartNode、EventSourceNode、"
+                                "不支援的節點型別；只接受 StartNode、EventSourceNode、AudienceSourceNode、"
                                         + "WaitDelayNode、SendMessageNode、EndNode"));
             }
         }
@@ -238,11 +249,13 @@ public class JourneyService {
             return;
         }
 
-        // Start 的 next 須指向 EventSourceNode
+        // Start 的 next 須指向入口節點
         if (starts.size() == 1) {
             for (String target : edges.getOrDefault(starts.get(0).id(), List.of())) {
-                if (!"EventSourceNode".equals(byId.get(target).type())) {
-                    errors.add(new FieldError("nodes", "StartNode.outputs.next 須指向 EventSourceNode：" + target));
+                String type = byId.get(target).type();
+                if (!"EventSourceNode".equals(type) && !"AudienceSourceNode".equals(type)) {
+                    errors.add(new FieldError(
+                            "nodes", "StartNode.outputs.next 須指向 EventSourceNode 或 AudienceSourceNode：" + target));
                 }
             }
         }

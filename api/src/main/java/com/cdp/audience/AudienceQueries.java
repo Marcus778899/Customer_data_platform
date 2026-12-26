@@ -229,7 +229,7 @@ public class AudienceQueries {
         }
     }
 
-    private static boolean canceled(Throwable e) {
+    static boolean canceled(Throwable e) {
         for (Throwable t = e; t != null; t = t.getCause()) {
             if (t instanceof SQLException sql && QUERY_CANCELED.equals(sql.getSQLState())) {
                 return true;

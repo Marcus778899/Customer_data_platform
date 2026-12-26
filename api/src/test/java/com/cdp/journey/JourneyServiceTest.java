@@ -60,6 +60,11 @@ class JourneyServiceTest {
     private final JourneyStore journeys = org.mockito.Mockito.mock(JourneyStore.class);
     private final JourneyReviewStore reviews = org.mockito.Mockito.mock(JourneyReviewStore.class);
 
+    private final com.cdp.audience.AudienceVersions audiences =
+            org.mockito.Mockito.mock(com.cdp.audience.AudienceVersions.class);
+    private final com.cdp.audience.AudienceEntries entries =
+            org.mockito.Mockito.mock(com.cdp.audience.AudienceEntries.class);
+
     private final JourneyService service =
             new JourneyService(
                     store,
@@ -69,14 +74,15 @@ class JourneyServiceTest {
                                     new EventSourceNode(),
                                     new WaitDelayNode(),
                                     new SendMessageNode(),
+                                    new com.cdp.engine.node.builtin.AudienceSourceNode(),
                                     new SpyEndNode(validatedJourneyId))),
                     new UlidGenerator(clock),
                     clock,
                     journeys,
                     reviews,
                     new ReviewPolicy(true),
-                    org.mockito.Mockito.mock(com.cdp.audience.AudienceVersions.class));
-
+                    audiences,
+                    entries);
 
     /** 包 EndNode，記下 validate 收到的 definition.journeyId。 */
     private static final class SpyEndNode implements com.cdp.engine.node.JourneyNode {
@@ -229,11 +235,64 @@ class JourneyServiceTest {
                         journeys,
                         reviews,
                         new ReviewPolicy(false),
-                        org.mockito.Mockito.mock(com.cdp.audience.AudienceVersions.class));
+                        audiences,
+                        entries);
         assertThatThrownBy(() -> disabled.create(request("m")))
                 .isInstanceOfSatisfying(
                         ApiException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.ADMIN_KEY_JOURNEY_CREATE_DISABLED));
         org.mockito.Mockito.verifyNoInteractions(reviews);
+    }
+
+    private static CreateJourneyRequest audienceRequest(Map<String, Object> config, Map<String, Object> settings) {
+        return new CreateJourneyRequest(
+                null,
+                "受眾旅程",
+                null,
+                settings,
+                "start",
+                List.of(
+                        new JourneyNodeDefinition("start", "StartNode", null, Map.of(), Map.of("next", "asrc_1")),
+                        new JourneyNodeDefinition(
+                                "asrc_1", "AudienceSourceNode", null, config, Map.of("next", "end_1")),
+                        new JourneyNodeDefinition("end_1", "EndNode", null, Map.of(), Map.of())));
+    }
+
+    @Test
+    void adminKeyAcceptsAnAudienceEntry_andRecordsWhoIsInside() {
+        org.mockito.Mockito.when(audiences.pin(org.mockito.ArgumentMatchers.any())).thenReturn(Map.of("s1", 2));
+
+        JourneyCreatedResponse created =
+                service.create(audienceRequest(Map.of("segment_id", "s1", "debounce", "PT5H"), Map.of()));
+
+        org.mockito.Mockito.verify(entries).published(created.journeyId(), created.version());
+    }
+
+    @Test
+    void adminKeyChecksAudienceEntrySettings_becauseItSkipsTheGraphValidator() {
+        for (CreateJourneyRequest request : List.of(
+                audienceRequest(Map.of(), Map.of()),
+                audienceRequest(Map.of("segment_id", "s1", "mode", "ON_EXIT"), Map.of()),
+                audienceRequest(Map.of("segment_id", "s1", "debounce", "PT30M"), Map.of()),
+                audienceRequest(Map.of("segment_id", "s1", "debounce", "P366D"), Map.of()),
+                audienceRequest(
+                        Map.of("segment_id", "s1"),
+                        Map.of("reentry", Map.of("mode", "DEDUP_KEY", "dedup_key_path", "$.trigger.properties.a"))))) {
+            assertThatThrownBy(() -> service.create(request))
+                    .isInstanceOfSatisfying(
+                            ApiException.class,
+                            e -> assertThat(e.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+        }
+        org.mockito.Mockito.verifyNoInteractions(entries);
+    }
+
+    @Test
+    void missingAudienceOfAnEntryPointsAtItsOwnField() {
+        org.mockito.Mockito.when(audiences.pin(org.mockito.ArgumentMatchers.any())).thenReturn(Map.of());
+
+        assertThatThrownBy(() -> service.create(audienceRequest(Map.of("segment_id", "gone"), Map.of())))
+                .isInstanceOfSatisfying(
+                        ApiException.class,
+                        e -> assertThat(e.errors().toString()).contains("nodes[1].config.segment_id"));
     }
 }

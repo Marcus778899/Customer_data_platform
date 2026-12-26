@@ -217,7 +217,8 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
                                 current.enrolledAt(),
                                 signal,
                                 now,
-                                current.journeyId());
+                                current.journeyId(),
+                                journey.audienceVersions());
                 result = impl.execute(context);
             } catch (RuntimeException e) {
                 // 受眾查詢失敗或逾時是暫時的：整批回滾，下一輪重來

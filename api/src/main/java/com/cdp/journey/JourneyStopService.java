@@ -6,6 +6,7 @@ import java.time.Instant;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.cdp.audience.AudienceEntries;
 import com.cdp.common.web.ApiException;
 import com.cdp.common.web.ErrorCode;
 import com.cdp.delivery.CancelReason;
@@ -25,12 +26,16 @@ public class JourneyStopService {
     private final JourneyQueryStore queries;
     private final Clock clock;
 
+    private final AudienceEntries entries;
+
     public JourneyStopService(
             JourneyStore journeys,
             JourneyReviewStore reviews,
             OutboxStore outbox,
             JourneyQueryStore queries,
-            Clock clock) {
+            Clock clock,
+            AudienceEntries entries) {
+        this.entries = entries;
         this.journeys = journeys;
         this.reviews = reviews;
         this.outbox = outbox;
@@ -57,6 +62,7 @@ public class JourneyStopService {
         if (row.status() != JourneyStatus.ABORTED) {
             Instant now = clock.instant();
             journeys.markAborted(journeyId, reason, caller.userId(), now);
+            entries.stopped(journeyId);
             outbox.cancelPendingByJourney(journeyId, CancelReason.JOURNEY_STOPPED, now);
             reviews.findPending(journeyId)
                     .ifPresent(

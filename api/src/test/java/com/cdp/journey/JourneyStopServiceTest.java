@@ -29,8 +29,9 @@ class JourneyStopServiceTest {
     private final JourneyReviewStore reviews = mock(JourneyReviewStore.class);
     private final OutboxStore outbox = mock(OutboxStore.class);
     private final JourneyQueryStore queries = mock(JourneyQueryStore.class);
+    private final com.cdp.audience.AudienceEntries entries = mock(com.cdp.audience.AudienceEntries.class);
     private final JourneyStopService service =
-            new JourneyStopService(journeys, reviews, outbox, queries, Clock.fixed(NOW, ZoneOffset.UTC));
+            new JourneyStopService(journeys, reviews, outbox, queries, Clock.fixed(NOW, ZoneOffset.UTC), entries);
 
     private static JourneyRow row(JourneyStatus status) {
         return new JourneyRow("j1", status, 1, null, null, 0, null, null, NOW, NOW, null, null, null);
@@ -38,7 +39,7 @@ class JourneyStopServiceTest {
 
     private static JourneyDetail detail() {
         return new JourneyDetail(
-                "j1", "n", JourneyStatus.ABORTED, 1, false, null, NOW, NOW, null, null, List.of(), NOW, "r", null);
+                "j1", "n", JourneyStatus.ABORTED, 1, false, null, NOW, NOW, null, null, List.of(), NOW, "r", null, false);
     }
 
     @Test
@@ -54,6 +55,7 @@ class JourneyStopServiceTest {
         assertThat(d.status()).isEqualTo(JourneyStatus.ABORTED);
         verify(journeys).markAborted("j1", "取消", "u2", NOW);
         verify(outbox).cancelPendingByJourney("j1", com.cdp.delivery.CancelReason.JOURNEY_STOPPED, NOW);
+        verify(entries).stopped("j1");
         verify(reviews).decide("r1", ReviewStatus.WITHDRAWN, "u2", NOW, "旅程已停止", null);
     }
 
@@ -64,6 +66,7 @@ class JourneyStopServiceTest {
         service.stop("j1", new ReasonRequest("第二次"), new Caller(null, true));
         verify(journeys, never()).markAborted(any(), any(), any(), any());
         verify(outbox, never()).cancelPendingByJourney(any(), any(), any());
+        verify(entries, never()).stopped(any());
     }
 
     @Test

@@ -10,6 +10,7 @@ import java.util.OptionalLong;
 
 import org.springframework.stereotype.Service;
 
+import com.cdp.audience.AudienceEntries;
 import com.cdp.audience.AudienceVersions;
 import com.cdp.common.web.ApiException;
 import com.cdp.common.web.ErrorCode;
@@ -26,8 +27,15 @@ public class DraftAudienceCountService {
     private final AudienceVersions audiences;
     private final Clock clock;
 
+    private final AudienceEntries entries;
+
     public DraftAudienceCountService(
-            JourneyStore journeys, JourneyReviewStore reviews, AudienceVersions audiences, Clock clock) {
+            JourneyStore journeys,
+            JourneyReviewStore reviews,
+            AudienceVersions audiences,
+            AudienceEntries entries,
+            Clock clock) {
+        this.entries = entries;
         this.journeys = journeys;
         this.reviews = reviews;
         this.audiences = audiences;
@@ -63,6 +71,6 @@ public class DraftAudienceCountService {
                         nodeId, segmentId, name, pins.get(segmentId), count.getAsLong()));
             }
         }
-        return new DraftAudienceCounts(items, List.of(), now);
+        return new DraftAudienceCounts(items, entries.cancelledHolds(journeyId, row.draft(), submitted), now);
     }
 }

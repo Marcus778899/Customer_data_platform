@@ -18,4 +18,5 @@ public record JourneyDetail(
         List<JourneyVersionRef> versions,
         Instant stoppedAt,
         String stopReason,
-        UserRef stoppedBy) {}
+        UserRef stoppedBy,
+        boolean hasEntryHold) {}

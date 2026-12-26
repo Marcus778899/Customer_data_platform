@@ -11,6 +11,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.cdp.audience.AudienceEntries;
 import com.cdp.audience.AudienceVersions;
 import com.cdp.common.IdGenerator;
 import com.cdp.common.web.ApiException;
@@ -40,6 +41,8 @@ public class JourneyReviewService {
     private final IdGenerator ids;
     private final Clock clock;
 
+    private final AudienceEntries entries;
+
     public JourneyReviewService(
             JourneyStore journeys,
             JourneyReviewStore reviews,
@@ -49,7 +52,9 @@ public class JourneyReviewService {
             ReviewPolicy policy,
             UserRefs users,
             IdGenerator ids,
-            Clock clock) {
+            Clock clock,
+            AudienceEntries entries) {
+        this.entries = entries;
         this.journeys = journeys;
         this.reviews = reviews;
         this.validator = validator;
@@ -132,9 +137,7 @@ public class JourneyReviewService {
             throw new ApiException(ErrorCode.DRAFT_CONFLICT, "草稿內容與送審時不一致，請退回後重新送審。");
         }
         Map<String, Object> definition = validator.normalize(row.draft());
-        if (!JourneySegments.of(definition).isEmpty()) {
-            audiences.lockWrites();
-        }
+        // 不取受眾寫入鎖：用到的受眾已被送審紀錄固定、刪不掉，記「已在內」可能很久，不擋別人存受眾
         ValidationReport report = validator
                 .validate(definition)
                 .with(dependencies.check(definition, journeyId, row.latestVersion(), caller.admin()));
@@ -149,6 +152,7 @@ public class JourneyReviewService {
             throw notPending();
         }
         journeys.markPublished(journeyId, version, true, now);
+        entries.published(journeyId, version);
         return reviews.find(journeyId, reviewId).orElseThrow();
     }
 
