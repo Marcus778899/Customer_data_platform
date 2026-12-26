@@ -139,9 +139,10 @@
 | landing-sender-guard-fix | backend | done | 1 | PR #383 |
 | audience-demo-data | backend | done | 0 | PR #385 |
 | field-registry-ui | frontend | done | 1 | PR #386 |
-| audience-surge-ui | designer | in-progress | 0 |  |
-| audience-core-api | backend | in-progress | 0 |  |
-| audience-builder-ui | frontend | in-progress | 0 |  |
+| audience-surge-ui | designer | done | 1 | PR #394 |
+| audience-core-api | backend | qa | 1 | PR #396；第 2 輪等 CI |
+| audience-builder-ui | frontend | qa | 0 | 等 CI 與 qa B |
+| audience-contract-clarify | architect | done | 0 | PR #395 |
 
 ## 卡住／待甲方決定
 
@@ -225,8 +226,13 @@
 - 注意（2026-12-26）：同時跑 3 個以上會執行 make check 的 agent 會讓本機負載過高、前端測試整批逾時（landing-sender-guard-fix qa 回報環境問題 1 次）。沒改前端的單，qa 的前端結果以 PR CI 為準，本機不跑；同時跑完整 make check 的 agent 最多 2 個
 - v0.5.0 部署注意（接在 V15 那條後）：Flyway 帳號不是資料庫擁有者時，換成另一個非超級使用者的擁有者跑 V15 仍會失敗（會回滾、不傷資料）；可行做法是帳號不變、先由擁有者執行 REVOKE TEMPORARY ON DATABASE … FROM PUBLIC 再重啟，或改用超級使用者。收件區維運文件的補充 issue 要在發版前做完（landing-sender-guard-fix review，fast 單）
 - 開 canvas-dictionary-ui 時順手（field-registry-ui review）：web/src/canvas/ValidationPanel.tsx 的 it.rule !== null 改成 != null（缺席時會顯示「規則 undefined」）；下次動 pages/fields/ 補 useActions.saved() 清提示的測試
-- 2026-12-26 v0.5.0 進度：第一批全部合併（PR #376 #377 #378 #383 #385 #386 #387），甲方已填 .env（50 項齊全）。第二批：audience-core-api（V17）、audience-builder-ui qa A 中，audience-surge-ui（designer）設計中。接著：audience-perf-test、suppression-export-design、journey-audience-api（audience-core-api 合併後）；canvas-dictionary-ui（audience-builder-ui 合併後）；#390 收件區維運文件補充（fast，發版前做完）；uat 要接真後端實跑欄位管理並目視全站下拉箭頭
-- audience-contract-clarify（architect）處理先前累積的 architect 順手事項；其中 audience-core-api 等兩點定案（NEQ 型別不符、深度與引用層數算法），合併後用 SendMessage 通知 backend。audience-perf-test 加三項：V16 在 10 萬客戶、100 萬事件下的耗時、/values 查客戶屬性、/event-definitions 的 recent_count
+- 前端重新拆單（audience-contract-clarify）：canvas-dictionary-ui（併入欄位管理 404、400 文案）→ canvas-card-ui（等 audience-surge-ui 合併）→ canvas-audience-ui → entry-hold-ui，負責檔案見 docs/design/audience.md 派工表。sandbox 跑 make check 的 mockito agent 要指定 mockito-core-5.23.0.jar（.m2 另有 5.3.1）
+- audience-contract-clarify qa 建議：開 entry-hold-ui 時負責檔案加 JourneyEditorPage.tsx（或由 canvas-audience-ui 先把旅程 ID 傳進送審對話框）；下次 designer 單把 audience-surge.md 的跟進單名改成派工表的（canvas-card-ui、canvas-dictionary-ui），「已處理」取消說明改成契約的三句；spec/06 第 90 行「巢狀無深度限制」下次 architect 單改掉
+- v0.5.0 部署注意（發版前告訴甲方）：V17 會在既有 event 表建索引，在核心啟動、開始寫入前執行，事件多時升級時間拉長；耗時併入 audience-perf-test 量測
+- 下一張 designer 單追認 audience-builder-ui：沒填完按儲存擋下並跳到第一張、沒改內容仍可儲存、各預設值、規格沒寫的文案；清單在 .agent/reports/audience-builder-ui.json 的 open_questions
+- 開 entry-hold-ui 時：按「恢復入口」若又有人在等，後端回 409，畫面換成放行對話框並重打人數（規格有寫、沒另畫）
+- audience-perf-test 要量：受眾人數與樣本查詢、V17 建索引、V16 在 10 萬客戶與 100 萬事件下的耗時、/values 查客戶屬性、/event-definitions 的 recent_count
+- 2026-12-26 v0.5.0 進度：第一批全部合併；設計 PR #394 #395 甲方核可並合併。audience-core-api（PR #396，V17）測試全過、CI 卡覆蓋率（AudienceLimits.java 只有常數）；audience-builder-ui（PR #397）CI 過、qa B 中。接著：journey-audience-api、audience-perf-test、suppression-export-design（audience-core-api 合併後）；canvas-dictionary-ui（audience-builder-ui 合併後）→ canvas-card-ui → canvas-audience-ui → entry-hold-ui；#390 收件區維運文件補充（fast，發版前做完）；uat 要接真後端實跑欄位管理並目視全站下拉箭頭
 
 ## 注意事項（踩過的坑）
 
