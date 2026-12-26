@@ -1,0 +1,105 @@
+/* audience-surge-ui（v0.5.0）：本單「新增」到 web/src/styles/app.css 的樣式（第 1～5 節 entry-hold-ui、第 6 節 canvas-card-ui 照抄；只用 tokens.css 的 token）。
+   載入順序：app.css → ../audience/audience.css → 這份。規格見 docs/ui/audience-surge.md */
+
+/* ---------- 1 待處理數：導覽、窄螢幕「選單」 ---------- */
+.nav-cnt { flex: none; min-width: 24px; padding: 0 var(--space-2); border-radius: var(--radius-pill); background: var(--color-warning-bg); color: var(--color-warning-fg); font-size: var(--text-xs); font-weight: 700; line-height: 1.7; text-align: center; font-variant-numeric: tabular-nums; }
+.menu > summary .nav-cnt { margin-left: var(--space-2); }
+
+/* ---------- 2 提示條：旅程列表、旅程頁 ---------- */
+.hold-bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-2) var(--space-4); align-items: center; margin-bottom: var(--space-4); padding: var(--space-3) var(--space-4); border-left: 4px solid var(--color-warning-fg); border-radius: 0 var(--radius-md) var(--radius-md) 0; background: var(--color-warning-bg); color: var(--color-warning-fg); }
+.hold-bar > .lucide { font-size: var(--text-xl); }
+.hold-bar p { margin: 0; text-wrap: pretty; }
+.hold-bar b { font-size: var(--text-md); }
+.hold-bar small { display: block; font-size: var(--text-sm); }
+.hold-bar .acts { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.hold-bar .btn.secondary { border-color: var(--color-warning-fg); color: var(--color-warning-fg); }
+.hold-bar.wait > .lucide { opacity: .6; }
+.hold-bar .skel { width: 60%; background: var(--color-surface); }
+.hold-tag { margin-top: var(--space-1); }
+
+/* ---------- 3 一批等待放行的客戶：左邊幾個人、中間從哪到哪、右邊決定 ---------- */
+.holds { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-4); }
+.hold { display: grid; grid-template-columns: 260px minmax(0, 1fr) auto; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.hold > * { padding: var(--space-5); min-width: 0; }
+.hold-n { border-right: 1px dashed var(--color-border-strong); }
+.hold-n p { margin: 0; }
+.hold-big { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); font-weight: 700; line-height: 1.15; }
+.hold-big strong { font-size: calc(var(--text-xl) * 1.75); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+/* 量尺：深色＝平常會直接進入的上限，斜紋＝多出來的人 */
+.hold-gauge { display: flex; height: 12px; margin: var(--space-2) 0; border-radius: 2px; overflow: hidden; background: var(--color-neutral-bg); }
+.hold-gauge i { flex: none; width: var(--in); min-width: 4px; background: var(--color-text); }
+.hold-gauge u { flex: 1; margin-left: 2px; background: repeating-linear-gradient(-45deg, var(--color-node-wait) 0 4px, var(--color-warning-bg) 4px 8px); }
+.hold-gauge.under u { background: none; } /* .none（0 人）沒有子元素，只剩空軌 */
+.hold-over { font-size: var(--text-sm); color: var(--color-text-muted); line-height: 1.5; text-wrap: pretty; }
+.hold-way { margin: 0; display: grid; grid-template-columns: 4.5em minmax(0, 1fr); gap: var(--space-2) var(--space-3); align-items: baseline; }
+.hold-way dt { font-size: var(--text-sm); color: var(--color-text-muted); }
+.hold-way dd { margin: 0; overflow-wrap: anywhere; }
+.hold-way .to { font-size: var(--text-lg); font-weight: 700; line-height: 1.35; }
+.hold-way small { font-size: var(--text-sm); font-weight: 400; color: var(--color-text-muted); }
+.hold .meta2 { margin-top: var(--space-3); }
+.hold-act { display: flex; flex-direction: column; justify-content: center; gap: var(--space-2); min-width: 152px; }
+.hold.closed .hold-big strong { color: var(--color-text-muted); }
+.hold-tools { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
+.hold-tools .muted { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; }
+.chip .n { margin-left: var(--space-1); font-variant-numeric: tabular-nums; }
+.hold-only { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); margin: 0 0 var(--space-3); font-size: var(--text-sm); }
+.hold-only a { display: inline-flex; align-items: center; min-height: 32px; }
+table.hold-done { table-layout: fixed; background: var(--color-surface); }
+table.hold-done td { vertical-align: baseline; padding: var(--space-3); }
+table.hold-done small { display: block; font-size: var(--text-sm); color: var(--color-text-muted); }
+@media (min-width: 641px) { table.hold-done th:nth-child(1) { width: 96px; } table.hold-done th:nth-child(2) { width: 112px; } table.hold-done th:nth-child(4) { width: 30%; } table.hold-done .r { text-align: right; padding-right: var(--space-5); font-variant-numeric: tabular-nums; } }
+
+/* ---------- 4 放行、略過對話框 ---------- */
+.hold-sum { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-1) var(--space-4); align-items: center; padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--color-bg); border: 1px solid var(--color-border); }
+.hold-cnt strong { display: block; font-size: calc(var(--text-xl) * 1.5); line-height: 1.2; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hold-cnt strong small { font-size: var(--text-sm); letter-spacing: 0; }
+.hold-sum p { font-size: var(--text-sm); line-height: 1.5; overflow-wrap: anywhere; }
+.hold-sum p b { font-size: var(--text-md); }
+.hold-sum.up strong { color: var(--color-warning-fg); }
+.hold-cnt span { color: var(--color-text-muted); font-size: var(--text-sm); }
+.hold-key input { max-width: 200px; font-size: var(--text-lg); font-variant-numeric: tabular-nums; }
+.hold-lead { font-weight: 600; }
+
+/* ---------- 5 送審、審核、停止：等待中的客戶會怎樣（接在 .wont 下面） ---------- */
+.wont strong { min-width: 4.75em; } /* 上下兩塊的說明對齊同一條線 */
+.rv-side .wont { grid-template-columns: minmax(0, 1fr); } /* 審核頁右欄只有 380px：人數一行、說明一行 */
+.wont.lost { background: var(--color-warning-bg); color: var(--color-warning-fg); }
+.wont .btn.link { display: flex; min-height: 32px; justify-content: flex-start; color: inherit; text-decoration: underline; font-size: var(--text-sm); }
+
+/* ---------- 6 A/B 分流 5 組以上：組名寫進卡片，一組一列、一列一個出口 ---------- */
+.cnode.many { justify-content: flex-start; padding-bottom: 0; }
+.cnode.many .n-name { -webkit-line-clamp: 1; line-clamp: 1; flex: none; }
+.n-vars { display: block; margin: 3px -12px 0 -14px; }
+.n-var { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); height: 28px; padding: 0 var(--space-4) 0 14px; border-top: 1px solid var(--color-border); font-size: var(--text-sm); line-height: 1.4; }
+.n-var > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.n-var > span:last-child { flex: none; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 1100px) {
+  .hold { grid-template-columns: 248px minmax(0, 1fr); }
+  .hold > * { padding: var(--space-4); }
+  .hold-act { grid-column: 1 / -1; flex-direction: row; justify-content: flex-end; border-top: 1px solid var(--color-border); padding-top: var(--space-3); padding-bottom: var(--space-3); }
+  .hold-act .btn { min-width: 152px; }
+}
+@media (max-width: 640px) {
+  .hold { grid-template-columns: minmax(0, 1fr); }
+  .hold-n { border-right: 0; border-bottom: 1px dashed var(--color-border-strong); }
+  .hold-act .btn { flex: 1 1 0; min-width: 0; min-height: var(--touch-target); }
+  .hold-bar { grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2) var(--space-3); padding: var(--space-3); }
+  .hold-bar > .lucide { align-self: start; margin-top: 2px; }
+  .hold-bar .acts { grid-column: 1 / -1; } .hold-bar .acts .btn { flex: 1 1 auto; min-height: var(--touch-target); }
+  .hold-only a, .hold-way dd a { min-height: var(--touch-target); display: inline-flex; align-items: center; }
+  .hold-way { gap: var(--space-1) var(--space-3); } /* 沿用 baseline：名稱換行時欄名對齊第一行 */
+  .hold-tools .chip, .hold-tools .btn { min-height: var(--touch-target); }
+  .hold-key input { max-width: none; }
+  table.hold-done { background: transparent; }
+  table.stack.hold-done td { padding: var(--space-1) var(--space-2); }
+  .wont .btn.link { min-height: var(--touch-target); }
+  /* 對話框裡只剩 280px：人數一行、說明一行，不擠成兩欄 */
+  .hold-sum, .wont, .wont.fail { grid-template-columns: minmax(0, 1fr); }
+  .wont strong { min-width: 0; }
+  .wont.fail .btn { justify-self: start; margin-top: var(--space-2); }
+}
+/* 編輯頁的圖示側欄：待處理數疊在圖示右上角 */
+.shell.rail .nav a { position: relative; }
+.shell.rail .nav-cnt { position: absolute; top: 0; right: 0; min-width: 18px; padding: 0 var(--space-1); }
+.card.msg p { text-wrap: balance; }

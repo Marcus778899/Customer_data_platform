@@ -119,12 +119,17 @@ public class PiiMasker {
                 maskIdentifierView(raw.profileIdentifier()));
     }
 
+    /** 受眾樣本的個資欄位（audience.md §2）：不看明文清單，樣子同契約 §4.4。 */
+    public Object maskSensitive(Object raw) {
+        return value(raw, Set.of(), "", new ArrayList<>());
+    }
+
     /** 姓名只在 name 在明文清單時帶出；否則 null（不回遮罩值）。 */
-    private String maskName(String name) {
+    public String maskName(String name) {
         return name != null && plainKeys().contains("name") ? name : null;
     }
 
-    private IdentifierView maskIdentifierView(IdentifierView raw) {
+    public IdentifierView maskIdentifierView(IdentifierView raw) {
         if (raw == null) {
             return null;
         }

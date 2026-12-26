@@ -69,9 +69,10 @@ public class FieldService {
         requireAdminForPending(statuses, admin);
 
         Map<JourneyReferences.Ref, Integer> usage = journeyUsage();
+        Map<String, List<String>> audiences = store.audienceNamesByField();
         return store.fields(parsedScope, eventName, statuses).stream()
                 .filter(f -> admin || f.status() != DefinitionStatus.DISABLED || f.displayName() != null)
-                .map(f -> view(f, usage))
+                .map(f -> view(f, usage, audiences))
                 .toList();
     }
 
@@ -181,7 +182,7 @@ public class FieldService {
         } catch (DuplicateKeyException e) {
             throw duplicate(e);
         }
-        return view(findField(field.fieldId()), journeyUsage());
+        return view(findField(field.fieldId()));
     }
 
     public FieldView updateField(String fieldId, JsonNode body, String actorId) {
@@ -192,7 +193,7 @@ public class FieldService {
         } catch (DuplicateKeyException e) {
             throw duplicate(e);
         }
-        return view(findField(fieldId), journeyUsage());
+        return view(findField(fieldId));
     }
 
     private void patchField(String fieldId, JsonNode body, String actorId) {
@@ -249,6 +250,7 @@ public class FieldService {
         failIfAny(errors);
 
         if (newType != current.dataType()) {
+            store.lockAudienceWrites();
             List<String> audiences = store.audienceNamesUsingField(fieldId);
             if (!audiences.isEmpty()) {
                 throw new ApiException(
@@ -343,10 +345,15 @@ public class FieldService {
         return store.findEvent(eventName).orElseThrow(FieldService::eventNotFound);
     }
 
-    private FieldView view(FieldDefinition f, Map<JourneyReferences.Ref, Integer> usage) {
+    private FieldView view(FieldDefinition f) {
+        return view(f, journeyUsage(), store.audienceNamesByField());
+    }
+
+    private FieldView view(
+            FieldDefinition f, Map<JourneyReferences.Ref, Integer> usage, Map<String, List<String>> audiences) {
         String event = f.eventName() == null ? "" : f.eventName();
         return FieldView.of(f, new UsedByCount(
-                store.audienceNamesUsingField(f.fieldId()).size(),
+                audiences.getOrDefault(f.fieldId(), List.of()).size(),
                 usage.getOrDefault(new JourneyReferences.Ref(event, f.key()), 0)));
     }
 
@@ -355,11 +362,12 @@ public class FieldService {
         Map<String, Integer> properties = store.activePropertyCounts();
         Map<String, Integer> recent = store.eventCounts(
                 events.stream().map(EventDefinition::eventName).toList(), now().minus(RECENT));
+        Map<String, List<String>> audiences = store.audienceNamesByEvent();
         return events.stream()
                 .map(e -> EventView.of(
                         e,
                         new UsedByCount(
-                                store.audienceNamesUsingEvent(e.eventName()).size(),
+                                audiences.getOrDefault(e.eventName(), List.of()).size(),
                                 usage.getOrDefault(new JourneyReferences.Ref(e.eventName(), ""), 0)),
                         properties.getOrDefault(e.eventName(), 0),
                         recent.getOrDefault(e.eventName(), 0)))
