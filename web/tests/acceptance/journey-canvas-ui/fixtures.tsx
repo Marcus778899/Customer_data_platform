@@ -1,6 +1,6 @@
 /**
  * journey-canvas-ui（FE-04）驗收測試共用 fixture（qa 撰寫，worker 不可改）。
- * 後端依 docs/contracts/journeys.md §3（草稿、validate）、§4（field-keys）mock；UI 文案與結構依
+ * 後端依 docs/contracts/journeys.md §3（草稿、validate）、fields.md §2（資料字典，見 ./dictionary）mock；UI 文案與結構依
  * docs/ui/journey-builder.md 與設計稿 index.html 的 ed-* 畫面（aria-label、按鈕文字照設計稿）。
  *
  * 對 worker 的假設（規格沒寫死、測試必須定下來的，全部列在這裡）：
@@ -14,6 +14,7 @@
  *     出現，欄位標籤同設計稿（名稱、管道代碼、範本代碼、時間／單位、等這個事件、最多等／單位／不設時限、
  *     下一步各出口：送出後、等完之後、事件發生時、逾時沒等到、是、否、會合後）。
  *   - 條件列：select/input 的 aria-label 為「欄位」「比較」「值」，option 的 value 是原始欄位代碼／運算子（EQ…）。
+ *   - 事件與欄位一律從字典下拉（canvas-dictionary-ui，D-101），下拉只寫顯示名稱。
  *   - jsdom 沒有 ResizeObserver、DOMMatrixReadOnly（@xyflow/react 需要），由 journey-customer-ui/fixtures 補 polyfill；時區 Asia/Taipei。
  */
 import { cleanup, screen, waitFor, within } from '@testing-library/react'
@@ -22,7 +23,9 @@ import { expect } from 'vitest'
 import { AMY, backend, bodyText, deferred, journeyDetail, json, problem, resetEnv, start, teardown } from '../journey-customer-ui/fixtures'
 import { user } from '../shell/helpers'
 import type { Call } from '../shell/helpers'
+import { dictionaryRoutes, type Dictionary } from './dictionary'
 
+export * from './dictionary'
 export { AMY, backend, bodyText, deferred, journeyDetail, json, problem, resetEnv, start, teardown, user, cleanup, screen, waitFor, within, userEvent }
 export type { Call }
 
@@ -97,6 +100,7 @@ export function editorBackend(opts: {
   def?: Def; revision?: number; layout?: unknown; me?: ReturnType<typeof user>
   routes?: Record<string, (c: Call) => Response | Promise<Response>>
   detail?: Record<string, unknown>
+  dictionary?: Dictionary
 } = {}): Editor {
   const state = { revision: opts.revision ?? 4, definition: opts.def ?? smallDef(), layout: (opts.layout ?? null) as unknown }
   const draft = () => draftBody({ revision: state.revision, definition: state.definition, layout: state.layout })
@@ -112,8 +116,9 @@ export function editorBackend(opts: {
     },
     [`GET /api/v1/journeys/${JID}`]: () => json(journeyDetail({ journey_id: JID, has_draft: true, ...opts.detail })),
     [`POST ${DRAFT_PATH}/validate`]: () => json({ valid: true, errors: [], warnings: [] }),
-    'GET /api/v1/journeys/field-keys': () =>
-      json({ profile_attributes: ['city', 'tier'], event_properties: ['cart_id', 'cart_total'], as_of: '2026-11-02T01:41:00Z' }),
+    ...dictionaryRoutes(opts.dictionary),
+    // journeys.md §4：端點保留到下一版、前端不再使用（canvas-dictionary-ui 有一條測試斷言沒人打它）
+    'GET /api/v1/journeys/field-keys': () => json({ profile_attributes: [], event_properties: [], as_of: '2026-11-02T01:41:00Z' }),
     ...opts.routes,
   }, opts.me ?? AMY)
   const puts = () => api.calls.filter((c) => c.method === 'PUT' && c.path === DRAFT_PATH)

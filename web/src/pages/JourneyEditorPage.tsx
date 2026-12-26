@@ -1,5 +1,5 @@
 // 旅程編輯畫布頁（FE-04）：載入／空／錯誤／權限狀態，頁首、工具列、畫布、狀態列、右側面板。
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Pt } from '../graph/route'
 import { AppLink } from '../components/AppLink'
 import { Icon } from '../components/CanvasIcons'
@@ -7,6 +7,8 @@ import { Crumbs } from '../components/Shell'
 import { Badge, ErrorBox } from '../components/ui'
 import { navigate, setNavigationBlocker } from '../router'
 import { useAuth } from '../auth'
+import { useDictionary } from '../audience/useDictionary'
+import { CanvasDictContext } from '../canvas/dictionary'
 import { BannerBar, friendlyTime } from '../canvas/Banners'
 import { Canvas } from '../canvas/Canvas'
 import {
@@ -549,8 +551,8 @@ function Editor({ id }: { id: string }) {
               key={sel.id}
               node={sel}
               def={def}
-              keys={ed.fieldKeys}
               onChange={(fn) => setDef((d) => updateNode(d, sel.id, fn))}
+              changeDef={setDef}
               onConnect={(port, target) => {
                 setDef((d) => updateNode(d, sel.id, (n) => setOutput(n, port, target)))
                 if (!target) setLive('已移除連線')
@@ -647,8 +649,19 @@ function Editor({ id }: { id: string }) {
   )
 }
 
+/** 字典整頁只抓一次，往下給節點卡、面板與旅程設定 */
+function WithDictionary({ isAdmin, children }: { isAdmin: boolean; children: ReactNode }) {
+  const dict = useDictionary({ audiences: false })
+  const value = useMemo(() => ({ dict, isAdmin }), [dict, isAdmin])
+  return <CanvasDictContext.Provider value={value}>{children}</CanvasDictContext.Provider>
+}
+
 export function JourneyEditorPage({ id }: { id: string }) {
   const { user } = useAuth()
   if (user.role === 'VIEWER') return <NoAccess id={id} />
-  return <Editor key={id} id={id} />
+  return (
+    <WithDictionary isAdmin={user.role === 'ADMIN'}>
+      <Editor key={id} id={id} />
+    </WithDictionary>
+  )
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { friendlyTime } from '../../../src/canvas/Banners'
 import {
   buildDuration, condValueText, durationText, fillLayout, findLoops, ID_RE, incomingOf, linkTargets, makeNode,
-  newId, outputSpecs, parseCondValue, parseDuration, placeNew, removeNode, setOutput, summaryOf, textOutline,
+  newId, outputSpecs, parseDuration, placeNew, removeNode, setOutput, summaryOf, textOutline,
   type Def,
 } from '../../../src/canvas/model'
 
@@ -29,10 +29,7 @@ describe('duration', () => {
 })
 
 describe('條件值', () => {
-  it('數字、陣列與文字', () => {
-    expect(parseCondValue('GT', '500')).toBe(500)
-    expect(parseCondValue('EQ', '500')).toBe('500')
-    expect(parseCondValue('IN', 'a, b')).toEqual(['a', 'b'])
+  it('清單以逗號連接、缺值為空字串', () => {
     expect(condValueText(['a', 'b'])).toBe('a,b')
     expect(condValueText(undefined)).toBe('')
   })

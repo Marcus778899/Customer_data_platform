@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Delivery, JourneyVersion, TraceEntry } from '../../../src/api/types'
 import { buildModel, deriveOverlay } from '../../../src/graph/model'
-import { unknownChoice } from '../../../src/canvas/NodePanel'
-import { choiceText, sortChoices } from '../../../src/canvas/FieldOptions'
 
 const def = {
   entry_node: 'e',
@@ -47,21 +45,5 @@ describe('deriveOverlay：節點最後一次經過的結局', () => {
     const loop = [...trace, entry(4, 's', 'SendMessageNode', true)]
     const m = buildModel(def, deriveOverlay(def, loop, 'COMPLETED', [cancelled(3, 'ENROLLMENT_ENDED')]))
     expect(stateOf(m, 's').state).toBe('visited')
-  })
-})
-
-describe('欄位下拉選項排序與文字', () => {
-  it('白話名（代碼）；沒有白話名只顯示代碼', () => {
-    expect(choiceText({ code: 'tier', label: '會員等級' })).toBe('會員等級（tier）')
-    expect(choiceText({ code: 'cart_id', label: 'cart_id' })).toBe('cart_id')
-  })
-  it('白話名在前（保留原順序），其餘照字母序', () => {
-    const c = (code: string, label = code) => ({ value: code, code, label })
-    expect(sortChoices([c('zzz'), c('tier', '會員等級'), c('aaa'), c('city', '居住城市')]).map((x) => x.code)).toEqual(['tier', 'city', 'aaa', 'zzz'])
-  })
-  it('不在建議清單的既有欄位也是「白話名（代碼）」，事件屬性去掉前綴', () => {
-    expect(choiceText(unknownChoice('tier'))).toBe('會員等級（tier）')
-    expect(choiceText(unknownChoice('trigger.properties.cart_total'))).toBe('購物車金額（cart_total）')
-    expect(choiceText(unknownChoice('trigger.properties.cart_id'))).toBe('cart_id')
   })
 })

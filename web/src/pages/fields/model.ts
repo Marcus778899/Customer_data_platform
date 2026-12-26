@@ -99,7 +99,15 @@ export const reactivateTakenMessage = (kind: string, name: string) =>
 export const inUseMessage = (detail: string | null) => detail || '有受眾正在用，不能改型別。'
 
 export const SAVE_FAILED = '沒有儲存成功，你填的內容還在。請再試一次。'
-export const failureMessage = (e: unknown) =>
-  e instanceof ApiError && e.status === 403 ? '你的帳號沒有權限執行這項操作。' : SAVE_FAILED
+const goneMessage = (kind: string) => `這個${kind}已經不存在，可能剛被別人改過。請關閉後重新整理。`
+const INVALID = '有內容不符合規則，沒有儲存。請檢查標紅的欄位；都沒有標紅時，請把請求編號給技術人員。'
+
+export function failureMessage(e: unknown): string {
+  if (!(e instanceof ApiError)) return SAVE_FAILED
+  if (e.status === 403) return '你的帳號沒有權限執行這項操作。'
+  if (e.status === 404) return goneMessage(e.code === 'EVENT_DEFINITION_NOT_FOUND' ? '事件' : '欄位')
+  if (e.status === 400) return e.requestId ? `${INVALID}（請求編號 ${e.requestId}）` : INVALID
+  return SAVE_FAILED
+}
 
 export const asApiError = (e: unknown) => (e instanceof ApiError ? e : new ApiError(0, null, null))

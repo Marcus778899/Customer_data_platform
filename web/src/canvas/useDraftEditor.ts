@@ -1,8 +1,8 @@
 // 草稿狀態與手動儲存：只有按「儲存草稿」（或送審、驗證前）才 PUT；同時只送一個請求；revision 取自上一次回應。
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, getDraft, getFieldKeys, getJourney, putDraft, submitDraft, validateDraft, withdrawReview } from '../api/client'
-import type { Draft, FieldKeys, Issue, JourneyDetail, Review, UserRef, ValidationReport } from '../api/types'
-import { entryEventName, fillLayout, isAutoLayout, layoutAll, topologyKey, type Def, type Layout } from './model'
+import { ApiError, getDraft, getJourney, putDraft, submitDraft, validateDraft, withdrawReview } from '../api/client'
+import type { Draft, Issue, JourneyDetail, Review, UserRef, ValidationReport } from '../api/types'
+import { fillLayout, isAutoLayout, layoutAll, topologyKey, type Def, type Layout } from './model'
 
 export type Banner =
   | { kind: 'conflict'; by: UserRef | null; at: string | null }
@@ -38,7 +38,6 @@ export function useDraftEditor(journeyId: string) {
   const [report, setReport] = useState<ValidationReport | null>(null)
   const [reportOpen, setReportOpen] = useState(false)
   const [validating, setValidating] = useState(false)
-  const [fieldKeys, setFieldKeys] = useState<FieldKeys | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [saveError, setSaveError] = useState<SaveError | null>(null)
 
@@ -278,30 +277,9 @@ export function useDraftEditor(journeyId: string) {
     }
   }, [flush, journeyId])
 
-  // ---------- 欄位建議（field-keys）：載入時與進入事件名稱改變時更新 ----------
-  const eventName = def ? entryEventName(def) : null
-  const keysFetched = useRef(false)
-  useEffect(() => {
-    if (eventName === null) return
-    let cancelled = false
-    // 載入後第一次立刻取；之後事件名稱改變（打字中）才等 400ms
-    const wait = eventName && keysFetched.current ? 400 : 0
-    keysFetched.current = true
-    const t = window.setTimeout(() => {
-      getFieldKeys(eventName || undefined).then(
-        (k) => !cancelled && setFieldKeys(k),
-        () => undefined,
-      )
-    }, wait)
-    return () => {
-      cancelled = true
-      window.clearTimeout(t)
-    }
-  }, [eventName])
-
   return {
     phase, loadError, reload, def, layout, meta, detail, review, dirty, saving, savedAt, banner, setBanner,
-    report, setReport, reportOpen, setReportOpen, validating, fieldKeys,
+    report, setReport, reportOpen, setReportOpen, validating,
     saveError, save, edit, flush, loadLatest, withdraw, validate, submit,
   }
 }

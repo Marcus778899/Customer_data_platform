@@ -1,33 +1,24 @@
 // 事件篩選（event_filter）的純邏輯：編輯用的樹、與契約（journeys.md §4）的互轉、白話摘要、驗證錯誤路徑對應。
 // 這個檔不 import model.ts（model.ts 要用這裡的摘要函式）。
+import type { DataType } from '../api/types'
+import { COMPARE_OPS, inferType, readValue, viewOf, type LeafView, type WireLeaf } from './leaf'
+
+export { COMPARE_OPS, type WireLeaf }
 
 export const MAX_DEPTH = 5
 export const FIELD_PREFIX = 'properties.'
-export const KEY_RE = /^[a-z][a-z0-9_]*$/
 const FIELD_RE = /^properties\.[a-z][a-z0-9_]*$/
 
-export interface WireLeaf {
-  type: 'attribute'
-  field: string
-  operator: string
-  value?: unknown
-}
 export interface WireGroup {
   op: 'AND' | 'OR' | 'NOT'
   children: unknown[]
 }
 
-export interface FLeaf {
+export interface FLeaf extends LeafView {
   kind: 'leaf'
   id: string
-  /** 清單選的欄位完整路徑（properties.<鍵>）；手動輸入時不用 */
-  field: string
-  /** null = 用清單；字串 = 手動輸入中（只含鍵，前綴固定） */
-  customKey: string | null
-  operator: string
-  text: string
-  /** 數字欄：EQ／NEQ／IN／NOT_IN 的值也送 number */
-  num: boolean
+  /** 值依此型別寫回；欄位管理查得到時用它的型別，否則由值推測 */
+  type: DataType
   /** 載入時的原樣；沒動過就原樣寫回，避免悄悄改掉伺服器上的內容 */
   raw?: WireLeaf
 }
@@ -47,7 +38,8 @@ export type FNode = FLeaf | FUnsup | FGroup
 let seq = 0
 export const newFid = () => `f${++seq}`
 
-// ---------- 欄位與比較 ----------
+// ---------- 名稱與比較用語 ----------
+/** 沒有欄位管理資料的地方（審核頁）用的內建名稱 */
 const KEY_LABEL: Record<string, string> = {
   cart_total: '購物車金額',
   order_total: '訂單金額',
@@ -59,21 +51,7 @@ const KEY_LABEL: Record<string, string> = {
 const keyOf = (field: string) => (field.startsWith(FIELD_PREFIX) ? field.slice(FIELD_PREFIX.length) : field)
 export const keyLabel = (key: string) => KEY_LABEL[key] ?? key
 export const filterFieldLabel = (field: string) => keyLabel(keyOf(field))
-
-/**
- * 內建欄位型別對照（F-33）：只列確定的欄位；沒列的（手動輸入、建議清單裡型別不明的鍵，例 amount）一律「型別不明」，
- * 比較全列、由使用者用「比大小」分組決定存成數字還是文字。契約不變，送出的 JSON 型別依 value（契約 §4「比較語意」）。
- */
-const NUMERIC_KEYS = new Set(['cart_total', 'order_total', 'item_count', 'price', 'quantity'])
-const TEXT_KEYS = new Set(['utm_source', 'payment_method'])
-export type FieldKind = 'num' | 'text' | 'unknown'
-/** 欄位代碼 → 型別（接受 properties.<鍵>、trigger.properties.<鍵>、或單純的鍵） */
-export function fieldKind(field: string): FieldKind {
-  const k = keyOf(field.startsWith('trigger.') ? field.slice('trigger.'.length) : field)
-  if (NUMERIC_KEYS.has(k) || /(_total|_amount|_count|_price|_qty|_quantity)$/.test(k)) return 'num'
-  return TEXT_KEYS.has(k) ? 'text' : 'unknown'
-}
-export const isNumericField = (field: string) => fieldKind(field) === 'num'
+export type FieldNamer = (field: string) => string
 
 export const FILTER_OPS: { value: string; label: string; menu: string; noValue?: boolean }[] = [
   { value: 'GT', label: '大於', menu: '大於（>）' },
@@ -87,114 +65,45 @@ export const FILTER_OPS: { value: string; label: string; menu: string; noValue?:
   { value: 'NOT_IN', label: '不是其中任何一個', menu: '不是其中任何一個' },
   { value: 'IS_NOT_NULL', label: '有填', menu: '有填', noValue: true },
   { value: 'IS_NULL', label: '沒填', menu: '沒填', noValue: true },
+  // 是或否欄位的畫面值（送出為 EQ true／false）
+  { value: 'TRUE', label: '是', menu: '是', noValue: true },
+  { value: 'FALSE', label: '否', menu: '否', noValue: true },
 ]
-const NUM_OPS = ['GT', 'GTE', 'LT', 'LTE', 'EQ', 'NEQ', 'IS_NOT_NULL', 'IS_NULL']
-const TEXT_OPS = ['EQ', 'NEQ', 'CONTAINS', 'IN', 'NOT_IN', 'IS_NOT_NULL', 'IS_NULL']
-export const COMPARE_OPS = ['GT', 'GTE', 'LT', 'LTE']
-const LIST_OPS = ['IN', 'NOT_IN']
 const opMeta = (op: string) => FILTER_OPS.find((o) => o.value === op)
 export const opNoValue = (op: string) => !!opMeta(op)?.noValue
 export const opLabel = (op: string) => opMeta(op)?.label ?? op
 /** 比較選單的選項文字（只寫比較方式，符號放括號） */
 export const opMenuLabel = (op: string) => opMeta(op)?.menu ?? op
 
-/** 比較的分組（條件節點與事件篩選同一套；「數字比大小」會把值存成數字） */
+/** 比較的分組（條件節點與事件篩選同一套） */
 export const OP_GROUPS: { label: string; ops: string[] }[] = [
   { label: '數字比大小', ops: COMPARE_OPS },
-  { label: '比對內容', ops: ['EQ', 'NEQ', 'CONTAINS', 'IN', 'NOT_IN'] },
+  { label: '比對內容', ops: ['EQ', 'NEQ', 'CONTAINS', 'IN', 'NOT_IN', 'TRUE', 'FALSE'] },
   { label: '有沒有填', ops: ['IS_NOT_NULL', 'IS_NULL'] },
 ]
 
-/** 該欄位適用的比較；型別不明（含沒選欄位）列全部，已選的比較一定留著（載入的舊資料） */
-export function opsFor(field: string, current: string) {
-  const kind = field ? fieldKind(field) : 'unknown'
-  const known = kind === 'unknown' ? FILTER_OPS.map((o) => o.value) : kind === 'num' ? NUM_OPS : TEXT_OPS
-  const keep = known.includes(current) || !current ? known : [...known, current]
-  return FILTER_OPS.filter((o) => keep.includes(o.value))
+/** 一個比較與值的白話：「大於 500」「有填」「是」 */
+export function opValueText(operator: string, value: unknown): string {
+  if (operator === 'EQ' && typeof value === 'boolean') return value ? '是' : '否'
+  if (opNoValue(operator)) return opLabel(operator)
+  return `${opLabel(operator)} ${Array.isArray(value) ? value.join('、') : valueText(value)}`
 }
-
-/** 型別不明欄位的說明（規格 canvas-interaction §3）；name 是欄位顯示名 */
-export const unknownKindHint = (name: string) =>
-  `系統不知道『${name}』是數字還是文字。要比大小，請在比較欄選『數字比大小』那一組的項目（大於、至少、小於、至多），500 會當成數字比對。`
-
-/** 「值當成：文字｜數字」只在型別不明欄位的 EQ／NEQ／IN／NOT_IN 出現 */
-export const needsKindToggle = (field: string, operator: string) =>
-  !!field && fieldKind(field) === 'unknown' && (operator === 'EQ' || operator === 'NEQ' || LIST_OPS.includes(operator))
-
-/** 值欄用數字鍵盤：比大小，或值當成數字 */
-export const numericInput = (operator: string, num: boolean) => COMPARE_OPS.includes(operator) || (num && (operator === 'EQ' || operator === 'NEQ' || LIST_OPS.includes(operator)))
-
-/** 值的型別標示（進階資訊用） */
-export const valueKindLabel = (operator: string, num: boolean) =>
-  opNoValue(operator) ? '' : COMPARE_OPS.includes(operator) || (num && operator !== 'CONTAINS') ? '（數字）' : '（文字）'
-
-export const leafField = (l: FLeaf) => (l.customKey !== null ? (l.customKey ? `${FIELD_PREFIX}${l.customKey}` : '') : l.field)
 
 export const valueText = (v: unknown): string => (Array.isArray(v) ? v.join(',') : v === undefined || v === null ? '' : String(v))
 
-type Parsed = { ok: true; value?: unknown } | { ok: false; error?: string }
-
-/** 只接受 -?\d+(\.\d+)?，最多 15 位數字（不含單位、千分位、科學記號、全形、空白） */
-const NUMBER_RE = /^-?\d+(\.\d+)?$/
-const asNumber = (s: string) => (NUMBER_RE.test(s) && s.replace(/\D/g, '').length <= 15 ? Number(s) : null)
-const numberError = (op: string) => `「${opLabel(op)}」要填數字，例如 500。不要加單位，1,000 請寫 1000。`
-
-/** 文字轉成要送的 JSON 值；沒填完回 { ok:false }，格式錯另帶 error */
-export function parseValue(l: Pick<FLeaf, 'operator' | 'text' | 'num'>): Parsed {
-  const op = l.operator
-  if (!op) return { ok: false }
-  if (opNoValue(op)) return { ok: true }
-  const t = l.text.trim()
-  if (!t) return { ok: false }
-  if (COMPARE_OPS.includes(op)) {
-    const n = asNumber(t)
-    return n === null ? { ok: false, error: numberError(op) } : { ok: true, value: n }
-  }
-  if (LIST_OPS.includes(op)) {
-    const items = t.split(',').map((s) => s.trim()).filter(Boolean)
-    if (!items.length) return { ok: false }
-    if (!l.num) return { ok: true, value: items }
-    const nums = items.map(asNumber)
-    const bad = nums.findIndex((n) => n === null)
-    return bad < 0 ? { ok: true, value: nums } : { ok: false, error: `第 ${bad + 1} 項『${items[bad]}』不是數字。多個值用逗號分隔，1,000 請寫 1000。` }
-  }
-  if (op === 'EQ' || op === 'NEQ') {
-    if (!l.num) return { ok: true, value: t }
-    const n = asNumber(t)
-    return n === null ? { ok: false, error: numberError(op) } : { ok: true, value: n }
-  }
-  return { ok: true, value: t }
-}
-
-/** 值當成文字、但看起來像數字時的說明（不是錯誤，不擋存檔）；沒有要提示回 null */
-export function textLooksNumber(l: Pick<FLeaf, 'operator' | 'text' | 'num'>, field: string): string | null {
-  if (l.num || !needsKindToggle(field, l.operator)) return null
-  const t = l.text.trim()
-  const items = LIST_OPS.includes(l.operator) ? t.split(',').map((s) => s.trim()).filter(Boolean) : [t]
-  const nums = items.filter((s) => asNumber(s) !== null)
-  if (!nums.length) return null
-  return `會當成文字 ${nums.map((s) => `"${s}"`).join('、')} 比對，事件送來的若是數字請改選數字，否則不會符合。`
-}
-
 export function leafWire(l: FLeaf): WireLeaf | null {
   if (l.raw) return l.raw
-  const field = leafField(l)
-  if (!FIELD_RE.test(field)) return null
-  const p = parseValue(l)
+  if (!FIELD_RE.test(l.field)) return null
+  const p = readValue(l, l.type)
   if (!p.ok) return null
-  return p.value === undefined ? { type: 'attribute', field, operator: l.operator } : { type: 'attribute', field, operator: l.operator, value: p.value }
+  return p.value === undefined ? { type: 'attribute', field: l.field, operator: p.operator } : { type: 'attribute', field: l.field, operator: p.operator, value: p.value }
 }
 
-export const KEY_FORMAT_ERROR = '格式不符：只能用小寫英文、數字與底線，且要以英文字母開頭。'
-
 /** 即時可判斷的行內錯誤（沒填完不算錯誤，只是「尚未完成」） */
-export function leafInlineErrors(l: FLeaf): { field?: string; value?: string } {
-  if (l.raw) return {}
-  const out: { field?: string; value?: string } = {}
-  if (l.customKey && !KEY_RE.test(l.customKey)) out.field = KEY_FORMAT_ERROR
-  const p = parseValue(l)
-  if (!p.ok && p.error) out.value = p.error
-  return out
+export function leafInlineError(l: FLeaf): string | undefined {
+  if (l.raw) return undefined
+  const p = readValue(l, l.type)
+  return p.ok ? undefined : p.error
 }
 
 // ---------- 樹與契約互轉 ----------
@@ -204,9 +113,8 @@ const isWireGroup = (v: unknown): v is WireGroup => isObj(v) && ['AND', 'OR', 'N
 function nodeFromWire(w: unknown): FNode {
   if (isWireGroup(w)) return { kind: 'group', id: newFid(), op: w.op, children: w.children.map(nodeFromWire) }
   if (isObj(w) && w.type === 'attribute' && typeof w.field === 'string' && typeof w.operator === 'string') {
-    const v = w.value
-    const num = typeof v === 'number' || (Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'number')) || isNumericField(w.field)
-    return { kind: 'leaf', id: newFid(), field: w.field, customKey: null, operator: w.operator, text: valueText(v), num, raw: w as unknown as WireLeaf }
+    const type = inferType(w.value)
+    return { kind: 'leaf', id: newFid(), type, ...viewOf(w as unknown as WireLeaf, type), raw: w as unknown as WireLeaf }
   }
   return { kind: 'unsup', id: newFid(), raw: w }
 }
@@ -216,8 +124,19 @@ export function treeFromWire(filter: unknown): FGroup {
   return { kind: 'group', id: newFid(), op: 'AND', children: filter ? [nodeFromWire(filter)] : [] }
 }
 
-export const emptyLeaf = (): FLeaf => ({ kind: 'leaf', id: newFid(), field: '', customKey: null, operator: '', text: '', num: false })
+export const emptyLeaf = (): FLeaf => ({ kind: 'leaf', id: newFid(), field: '', operator: '', text: '', list: [], type: 'STRING' })
 export const emptyGroup = (): FGroup => ({ kind: 'group', id: newFid(), op: 'AND', children: [] })
+
+/** 換事件：不適用的條件清成空白列（還沒填）；都適用時回傳原本的樹 */
+export function resetLeaves(g: FGroup, keeps: (leaf: FLeaf) => boolean): FGroup {
+  let changed = false
+  const children = g.children.map((c): FNode => {
+    const next = c.kind === 'group' ? resetLeaves(c, keeps) : c.kind === 'leaf' && c.field && !keeps(c) ? { ...emptyLeaf(), id: c.id } : c
+    if (next !== c) changed = true
+    return next
+  })
+  return changed ? { ...g, children } : g
+}
 
 const included = (n: FNode): boolean => (n.kind === 'unsup' ? true : n.kind === 'leaf' ? leafWire(n) !== null : n.children.some(included))
 
@@ -262,23 +181,17 @@ export function mapTree(g: FGroup, id: string, fn: (n: FNode) => FNode | null): 
 }
 
 // ---------- 白話句 ----------
-function sentenceOfWire(w: unknown, nested = false): string {
+function sentenceOfWire(w: unknown, name: FieldNamer, nested = false): string {
   if (isWireGroup(w)) {
-    const parts = w.children.map((c) => sentenceOfWire(c, true))
+    const parts = w.children.map((c) => sentenceOfWire(c, name, true))
     if (w.op === 'NOT') return `不是（${parts.join('、')}）`
     const s = parts.join(w.op === 'AND' ? ' 且 ' : ' 或 ')
     return nested && parts.length > 1 ? `（${s}）` : s
   }
-  if (isObj(w) && w.type === 'attribute' && typeof w.field === 'string') {
-    const op = String(w.operator)
-    const name = `「${filterFieldLabel(w.field)}」`
-    if (opNoValue(op)) return `${name}${opLabel(op)}`
-    const v = Array.isArray(w.value) ? w.value.join('、') : valueText(w.value)
-    return `${name}${opLabel(op)} ${v}`
-  }
+  if (isObj(w) && w.type === 'attribute' && typeof w.field === 'string') return `「${name(w.field)}」${opValueText(String(w.operator), w.value)}`
   return '（畫面無法編輯的條件）'
 }
-export const filterSentence = (filter: unknown) => sentenceOfWire(filter)
+export const filterSentence = (filter: unknown, name: FieldNamer = filterFieldLabel) => sentenceOfWire(filter, name)
 
 export function filterLeafCount(filter: unknown): number {
   if (isWireGroup(filter)) return filter.children.reduce<number>((s, c) => s + filterLeafCount(c), 0)
@@ -286,7 +199,7 @@ export function filterLeafCount(filter: unknown): number {
 }
 
 /** 節點卡第三行用：沒有篩選回 null（維持原摘要） */
-export function cardFilterSummary(kind: 'source' | 'wait', filter: unknown, lead = ''): string | null {
+export function cardFilterSummary(kind: 'source' | 'wait', filter: unknown, lead = '', nameOf: FieldNamer = filterFieldLabel): string | null {
   const k = filterLeafCount(filter)
   if (k === 0) return null
   if (kind === 'wait') return `${lead}・${k} 項條件`
@@ -294,10 +207,8 @@ export function cardFilterSummary(kind: 'source' | 'wait', filter: unknown, lead
     const leaf = singleLeaf(filter)
     if (leaf) {
       const op = String(leaf.operator)
-      const name = filterFieldLabel(String(leaf.field))
-      if (opNoValue(op)) return `${opLabel(op)}・${name}`
-      const v = Array.isArray(leaf.value) ? leaf.value.join('、') : valueText(leaf.value)
-      return `${opLabel(op)} ${v}・${name}`
+      const name = nameOf(String(leaf.field))
+      return `${opValueText(op, leaf.value)}・${name}`
     }
   }
   return `符合 ${k} 項條件`
@@ -310,7 +221,7 @@ function singleLeaf(w: unknown): Record<string, unknown> | null {
 }
 
 /** 面板上方的一句話（aria-live）。event 是事件名稱，未填時用提示字 */
-export function blockSummary(opts: { kind: 'source' | 'wait'; event: string; unlimited: boolean; filter: WireGroup | null; incomplete: number }): {
+export function blockSummary(opts: { kind: 'source' | 'wait'; event: string; unlimited: boolean; filter: WireGroup | null; incomplete: number; fieldName?: FieldNamer }): {
   text: string
   tone: 'ok' | 'todo'
 } {
@@ -321,7 +232,7 @@ export function blockSummary(opts: { kind: 'source' | 'wait'; event: string; unl
     const base = opts.kind === 'source' ? `沒有篩選時，所有 ${ev} 事件都會讓客戶進入這個旅程。` : `沒有篩選時，所有 ${ev} 事件都算等到。`
     return { text: opts.incomplete > 0 ? `條件尚未完成，還不會寫入草稿。${base}` : base, tone: 'todo' }
   }
-  const cond = filterSentence(opts.filter)
+  const cond = filterSentence(opts.filter, opts.fieldName)
   const main = opts.kind === 'source' ? `只有 ${cond} 的 ${ev} 事件，才會讓客戶進入這個旅程。` : `只有 ${cond} 的 ${ev} 事件才算等到；${tail}`
   return { text: `${main}${pending}`, tone: 'ok' }
 }

@@ -1,26 +1,28 @@
 // 右側節點屬性面板：名稱、各型別欄位、下一步（連線）、刪除。欄位標籤同設計稿 ed-*。
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import type { FieldKeys, Issue } from '../api/types'
-import { EventFilterEditor, type Locate } from './EventFilterEditor'
-import { fieldKind, needsKindToggle, numericInput, parseValue, textLooksNumber, unknownKindHint, valueKindLabel } from './eventFilter'
-import { CUSTOM_FIELD as CUSTOM, FieldOptions } from './FieldOptions'
+import type { Issue } from '../api/types'
+import { CondLeafFields } from './CondLeafFields'
+import { useCanvasDict, useNames } from './dictionary'
+import { EventFilterEditor, type FilterHandle, type Locate } from './EventFilterEditor'
+import { EventSelect } from './EventSelect'
+import { FieldsState, NoFieldsNote } from './FieldNotes'
 import { TryIt } from './TryIt'
 import { conditionSentence, isAttrLeaf } from './tryEval'
 import { useLocked } from './lock'
-import { KindToggle, OperatorOptions, PanelActions } from './ValueControls'
+import { retargetTrigger } from './retarget'
+import { removeAndFocus } from './rowFocus'
+import { useRowIds } from './useRowIds'
+import { PanelActions } from './ValueControls'
 import {
   buildDuration,
   condOf,
   displayName,
-  eventFieldLabel,
-  fieldLabel,
+  entryEventNames,
   incomingOf,
   isGroup,
   linkTargets,
   MAX_COND_DEPTH,
-  OPERATORS,
   outputSpecs,
-  condValueText,
   parseDuration,
   targetOfPort,
   typeLabel,
@@ -28,7 +30,6 @@ import {
   variantsOf,
   type Cond,
   type CondGroup,
-  type CondLeaf,
   type Def,
   type DefNode,
   type DurationUnit,
@@ -146,150 +147,6 @@ function DurationField({
 
 // ---------- 條件樹 ----------
 
-/** 這一列在編輯中的草稿：比較、文字、值當成。沒填完或格式錯的不寫進草稿（anchor 是開始編輯前的樣子，錯的時候退回它） */
-interface RowDraft {
-  op: string
-  text: string
-  num: boolean
-  anchor: CondLeaf
-  written: string
-}
-
-/** 不在建議清單的既有欄位：事件屬性去掉 trigger.properties. 前綴當代碼 */
-const EVENT_PREFIX = 'trigger.properties.'
-export const unknownChoice = (field: string) =>
-  field.startsWith(EVENT_PREFIX)
-    ? { value: field, code: field.slice(EVENT_PREFIX.length), label: eventFieldLabel(field.slice(EVENT_PREFIX.length)) }
-    : { value: field, code: field, label: fieldLabel(field) }
-
-function LeafRow({
-  leaf,
-  keys,
-  onChange,
-  onRemove,
-}: {
-  leaf: CondLeaf
-  keys: FieldKeys | null
-  onChange: (l: CondLeaf) => void
-  onRemove: () => void
-}) {
-  const known = new Set([...(keys?.profile_attributes ?? []), ...(keys?.event_properties ?? []).map((k) => `trigger.properties.${k}`)])
-  const locked = useLocked()
-  const uid = useId()
-  const [customPick, setCustom] = useState(false)
-  const [local, setLocal] = useState<RowDraft | null>(null)
-  // 以陣列位置當 key 時，刪列後狀態會落到別列：草稿只在草稿裡的這一列沒被外部換掉時沿用，否則改顯示值本身
-  const live = local && JSON.stringify(leaf) === local.written ? local : null
-  const unknownField = !!leaf.field && !known.has(leaf.field)
-  const custom = (customPick && unknownField) || (customPick && !leaf.field) || (!!keys && unknownField)
-  const kind = fieldKind(leaf.field)
-  const view = live ?? {
-    op: leaf.operator,
-    text: condValueText(leaf.value),
-    num: kind === 'num' || typeof leaf.value === 'number' || (Array.isArray(leaf.value) && leaf.value.length > 0 && leaf.value.every((x) => typeof x === 'number')),
-  }
-  const op = OPERATORS.find((o) => o.value === view.op)
-  const parsed = parseValue({ operator: view.op, text: view.text, num: view.num })
-  const error = !parsed.ok ? parsed.error : undefined
-  const hint = textLooksNumber({ operator: view.op, text: view.text, num: view.num }, leaf.field)
-  const setField = (f: string) => onChange({ ...leaf, field: f })
-  const edit = (patch: Partial<Pick<RowDraft, 'op' | 'text' | 'num'>>) => {
-    const next = { ...view, ...patch }
-    const anchor = live ? live.anchor : leaf
-    const p = parseValue({ operator: next.op, text: next.text, num: next.num })
-    let out: CondLeaf
-    if (p.ok) {
-      const { value: _drop, ...rest } = leaf
-      void _drop
-      out = p.value === undefined ? { ...rest, operator: next.op } : { ...rest, operator: next.op, value: p.value }
-    } else if (!p.error && !next.text.trim() && !numericInput(next.op, next.num)) {
-      // 文字型的比較清空：照舊寫入空值（IN 類是空陣列）
-      out = { ...leaf, operator: next.op, value: next.op === 'IN' || next.op === 'NOT_IN' ? [] : '' }
-    } else out = anchor
-    setLocal({ ...next, anchor, written: JSON.stringify(out) })
-    onChange(out)
-  }
-  const veId = `${uid}-ve`
-  return (
-    <li className={`cond-row${error ? ' bad' : ''}`}>
-      <div className="cond-line">
-        <select
-          aria-label="欄位"
-          value={custom ? CUSTOM : leaf.field}
-          disabled={locked}
-          onChange={(e) => {
-            if (e.target.value === CUSTOM) {
-              setCustom(true)
-              setField('')
-            } else {
-              setCustom(false)
-              setField(e.target.value)
-            }
-          }}
-        >
-          <FieldOptions
-            groups={[
-              { label: '客戶資料', choices: (keys?.profile_attributes ?? []).map((k) => ({ value: k, code: k, label: fieldLabel(k) })) },
-              {
-                label: '這個事件的屬性',
-                choices: (keys?.event_properties ?? []).map((k) => ({ value: `trigger.properties.${k}`, code: k, label: eventFieldLabel(k) })),
-              },
-            ]}
-            extra={leaf.field && !custom && !known.has(leaf.field) ? unknownChoice(leaf.field) : null}
-          />
-        </select>
-        <select className="cond-cmp" aria-label="比較" value={view.op} disabled={locked} onChange={(e) => edit({ op: e.target.value })}>
-          <OperatorOptions field={leaf.field} current={view.op} />
-        </select>
-        {!op?.noValue && (
-          <input
-            aria-label="值"
-            type="text"
-            value={view.text}
-            readOnly={locked}
-            inputMode={numericInput(view.op, view.num) ? 'decimal' : undefined}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? veId : undefined}
-            onChange={(e) => edit({ text: e.target.value })}
-          />
-        )}
-        <button type="button" className="btn ghost-dark sm" aria-label="移除這個條件" disabled={locked} onClick={onRemove}>
-          移除
-        </button>
-      </div>
-      {leaf.field && kind === 'unknown' && (
-        <p className="hint">{unknownKindHint(fieldLabel(leaf.field))}</p>
-      )}
-      {needsKindToggle(leaf.field, view.op) && <KindToggle num={view.num} disabled={locked} onChange={(num) => edit({ num })} />}
-      {error && (
-        <p className="ferr" role="alert" id={veId}>
-          <span>{error}</span>
-        </p>
-      )}
-      {hint && <p className="hint">{hint}</p>}
-      {custom && (
-        <input
-          aria-label="欄位代碼"
-          type="text"
-          placeholder="例：tier 或 trigger.properties.cart_total"
-          value={leaf.field}
-          readOnly={locked}
-          onChange={(e) => setField(e.target.value)}
-        />
-      )}
-      {leaf.field && (
-        <details className="adv">
-          <summary>進階資訊</summary>
-          <p className="mono">
-            欄位代碼：{leaf.field}
-            {view.op && !op?.noValue && view.text ? `（${valueKindLabel(view.op, view.num).replace(/[（）]/g, '')}）` : ''}
-          </p>
-        </details>
-      )}
-    </li>
-  )
-}
-
 const GROUP_OPS: { op: CondGroup['op']; label: string }[] = [
   { op: 'AND', label: '全部符合' },
   { op: 'OR', label: '任一符合' },
@@ -299,17 +156,22 @@ const GROUP_OPS: { op: CondGroup['op']; label: string }[] = [
 function GroupEditor({
   group,
   depth,
-  keys,
+  entry,
   onChange,
   onRemove,
 }: {
   group: CondGroup
   depth: number
-  keys: FieldKeys | null
+  entry: readonly string[]
   onChange: (g: CondGroup) => void
   onRemove?: () => void
 }) {
   const locked = useLocked()
+  const rows = useRowIds(group.children.length)
+  const removeChild = (i: number) => {
+    rows.remove(i)
+    setChild(i, null)
+  }
   const setChild = (i: number, c: Cond | null) =>
     onChange({ ...group, children: c ? group.children.map((x, j) => (j === i ? c : x)) : group.children.filter((_, j) => j !== i) })
   return (
@@ -321,7 +183,7 @@ function GroupEditor({
           </button>
         ))}
         {onRemove && (
-          <button type="button" className="btn ghost-dark sm" disabled={locked} onClick={onRemove}>
+          <button type="button" className="btn ghost-dark sm" disabled={locked} onClick={(e) => removeAndFocus(e.currentTarget, onRemove)}>
             移除群組
           </button>
         )}
@@ -329,23 +191,35 @@ function GroupEditor({
       <ul className="cond-list">
         {group.children.map((c, i) =>
           isGroup(c) ? (
-            <li key={i}>
-              <GroupEditor group={c} depth={depth + 1} keys={keys} onChange={(g) => setChild(i, g)} onRemove={() => setChild(i, null)} />
+            <li key={rows.ids[i]}>
+              <GroupEditor group={c} depth={depth + 1} entry={entry} onChange={(g) => setChild(i, g)} onRemove={() => removeChild(i)} />
             </li>
           ) : !isAttrLeaf(c) ? (
-            <li key={i} className="cond-row">
+            <li key={rows.ids[i]} className="cond-row">
               <div className="cond-line">
                 <select aria-label="欄位" disabled value="unsupported">
                   <option value="unsupported">（{(c as { type?: string }).type === 'segment' ? '客群' : (c as { type?: string }).type === 'behavior' ? '客戶行為' : '其他'}條件，畫面無法編輯）</option>
                 </select>
               </div>
               <p className="hint">這個條件畫面無法編輯，原樣保留；要改請先移除。</p>
-              <button type="button" className="btn ghost-dark sm" aria-label="移除這個條件" disabled={locked} onClick={() => setChild(i, null)}>
+              <button type="button" className="btn ghost-dark sm" aria-label="移除這個條件" disabled={locked} onClick={(e) => removeAndFocus(e.currentTarget, () => removeChild(i))}>
                 移除
               </button>
             </li>
           ) : (
-            <LeafRow key={i} leaf={c} keys={keys} onChange={(l) => setChild(i, l)} onRemove={() => setChild(i, null)} />
+            <li key={rows.ids[i]} className="cond-row">
+              <CondLeafFields
+                leaf={c}
+                entry={entry}
+                labels={{ field: '欄位', operator: '比較', value: '值' }}
+                onChange={(l) => setChild(i, l)}
+                action={
+                  <button type="button" className="btn ghost-dark sm" aria-label="移除這個條件" disabled={locked} onClick={(e) => removeAndFocus(e.currentTarget, () => removeChild(i))}>
+                    移除
+                  </button>
+                }
+              />
+            </li>
           ),
         )}
       </ul>
@@ -354,7 +228,7 @@ function GroupEditor({
           type="button"
           className="btn secondary sm"
           disabled={locked}
-          onClick={() => onChange({ ...group, children: [...group.children, { type: 'attribute', field: '', operator: 'EQ', value: '' }] })}
+          onClick={() => onChange({ ...group, children: [...group.children, { type: 'attribute', field: '', operator: '' }] })}
         >
           加入條件
         </button>
@@ -372,16 +246,16 @@ function GroupEditor({
 function Body({
   node,
   def,
-  keys,
   set,
+  changeDef,
   openSettings,
   issues,
   locate,
 }: {
   node: DefNode
   def: Def
-  keys: FieldKeys | null
   set: (fn: (n: DefNode) => DefNode) => void
+  changeDef: (fn: (d: Def) => Def) => void
   openSettings: () => void
   issues: readonly Issue[]
   locate?: Locate | null
@@ -395,14 +269,37 @@ function Body({
       else delete config.event_filter
       return { ...n, config }
     })
+  const filterRef = useRef<FilterHandle>(null)
+  const names = useNames()
+  const { dict, condField } = useCanvasDict()
+  const entry = entryEventNames(def)
+  /** 事件與它不適用的條件一起改：自己的篩選；進入事件另外影響引用觸發事件屬性的條件節點與退出屬性 */
+  const changeEvent = (event: string) => {
+    const reset = filterRef.current?.retarget(event)
+    const swap = (d: Def) => ({
+      ...d,
+      nodes: d.nodes.map((n) => {
+        if (n.id !== node.id) return n
+        const config: Record<string, unknown> = { ...n.config, event_name: event }
+        if (reset) {
+          if (reset.filter) config.event_filter = reset.filter
+          else delete config.event_filter
+        }
+        return { ...n, config }
+      }),
+    })
+    changeDef((d) => (node.type === 'EventSourceNode' && dict?.fields ? retargetTrigger(d, swap(d), condField) : swap(d)))
+  }
+  /** 欄位清單沒回來就沒辦法判斷哪些條件不適用，有條件時先不讓換事件 */
+  const eventBlocked = !dict?.fields && (!!node.config.event_filter || (node.type === 'EventSourceNode' && JSON.stringify(def).includes('"trigger.properties.')))
   const nodeIndex = def.nodes.findIndex((x) => x.id === node.id)
   const str = (k: string) => (typeof node.config[k] === 'string' ? (node.config[k] as string) : '')
   switch (node.type) {
     case 'EventSourceNode':
       return (
         <>
-          <TextField label="事件名稱" value={str('event_name')} onChange={(v) => cfg({ event_name: v })} hint="客戶做了這件事就進入旅程；小寫英文與底線，例如 cart_item_added" />
-          <EventFilterEditor kind="source" event={str('event_name')} unlimited={false} value={node.config.event_filter} onCommit={setFilter} issues={issues} nodeIndex={nodeIndex} locate={locate} />
+          <EventSelect label="哪件事" value={str('event_name')} onChange={changeEvent} disabled={eventBlocked} hint="客戶做了這件事就進入旅程" />
+          <EventFilterEditor ref={filterRef} kind="source" event={str('event_name')} unlimited={false} value={node.config.event_filter} onCommit={setFilter} issues={issues} nodeIndex={nodeIndex} locate={locate} />
         </>
       )
     case 'SendMessageNode':
@@ -418,7 +315,7 @@ function Body({
       const unlimited = node.config.timeout === null
       return (
         <>
-          <TextField label="等這個事件" value={str('event_name')} onChange={(v) => cfg({ event_name: v })} hint="事件名稱，小寫英文與底線" />
+          <EventSelect label="等這個事件" value={str('event_name')} onChange={changeEvent} disabled={eventBlocked} />
           {!unlimited && <DurationField amountLabel="最多等" value={str('timeout') || null} onChange={(v) => cfg({ timeout: v ?? undefined })} />}
           <div className="check-row">
             <label>
@@ -431,7 +328,7 @@ function Body({
               不設時限，一直等到事件發生
             </label>
           </div>
-          <EventFilterEditor kind="wait" event={str('event_name')} unlimited={unlimited} value={node.config.event_filter} onCommit={setFilter} issues={issues} nodeIndex={nodeIndex} locate={locate} />
+          <EventFilterEditor ref={filterRef} kind="wait" event={str('event_name')} unlimited={unlimited} value={node.config.event_filter} onCommit={setFilter} issues={issues} nodeIndex={nodeIndex} locate={locate} />
         </>
       )
     }
@@ -439,10 +336,12 @@ function Body({
       return (
         <div className="field">
           <p className="sub">符合這些條件的客戶走「是」</p>
-          <p className="cond-sentence">{conditionSentence(condOf(node))}</p>
-          <GroupEditor group={condOf(node)} depth={1} keys={keys} onChange={(g) => cfg({ condition: g })} />
-          <TryIt cond={condOf(node)} />
-          <span className="hint">最多 5 層。欄位選單列出客戶屬性與這個事件的屬性（取自最近的資料，不一定完整，也可手動輸入）。</span>
+          <p className="cond-sentence">{conditionSentence(condOf(node), names && ((f) => names.condField(f, entry)))}</p>
+          <FieldsState />
+          <NoFieldsNote />
+          <GroupEditor group={condOf(node)} depth={1} entry={entry} onChange={(g) => cfg({ condition: g })} />
+          <TryIt cond={condOf(node)} entry={entry} />
+          <span className="hint">最多 5 層。欄位選單列出客戶屬性與這個事件的屬性。找不到要的欄位？請管理員到「欄位管理」啟用。</span>
         </div>
       )
     case 'SplitTestNode':
@@ -535,8 +434,8 @@ function SplitEditor({ node, cfg }: { node: DefNode; cfg: (p: Record<string, unk
 export function NodePanel({
   node,
   def,
-  keys,
   onChange,
+  changeDef,
   onConnect,
   onDelete,
   onClose,
@@ -548,8 +447,9 @@ export function NodePanel({
 }: {
   node: DefNode
   def: Def
-  keys: FieldKeys | null
   onChange: (fn: (n: DefNode) => DefNode) => void
+  /** 改到節點以外的地方（換進入事件連帶清條件） */
+  changeDef: (fn: (d: Def) => Def) => void
   onConnect: (port: string, target: string) => void
   onDelete: () => void
   onClose: () => void
@@ -580,7 +480,7 @@ export function NodePanel({
         <PanelActions onCollapse={onCollapse} onClose={onClose} />
       </div>
       <TextField label="名稱" value={node.name ?? ''} onChange={(v) => onChange((n) => ({ ...n, name: v }))} />
-      <Body node={node} def={def} keys={keys} set={onChange} openSettings={openSettings} issues={issues} locate={locate} />
+      <Body node={node} def={def} set={onChange} changeDef={changeDef} openSettings={openSettings} issues={issues} locate={locate} />
       {specs.length > 0 && (
         <>
           <h3 className="sub">下一步</h3>
