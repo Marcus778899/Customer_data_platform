@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../src/api/client'
 import type { Definition, FieldDefinition } from '../../src/api/types'
 import { build, duration, fromDefinition, keyForPath, nodeAt, numbering, patchNode, stable } from '../../src/audience/draft'
-import { rangeText } from '../../src/audience/say'
+import { rangeText, summaryText } from '../../src/audience/say'
 import { serverErrors } from '../../src/audience/serverErrors'
 import { addDays, toIso, toLocal, zoneLabel } from '../../src/audience/zone'
 
@@ -95,5 +95,15 @@ describe('後端錯誤對到卡片', () => {
     const out = serverErrors(error([{ field: 'definition.tree.children[0].value', message: '不能用' }]), def, paths)
     expect([...out.byKey.values()]).toEqual(['不能用'])
     expect(out.detail).toBeNull()
+  })
+})
+
+describe('列表的一行說法', () => {
+  const names = { field: () => ({ display_name: '居住城市', data_type: 'STRING' }) as FieldDefinition, event: () => undefined, audience: (id: string) => ({ a: '客訴處理中', b: '黑名單' })[id], zone: 'Asia/Taipei' }
+  const say = (exclusions: Definition['exclusions']) => summaryText(fromDefinition({ tree: attr('city', '台北市'), exclusions }), names)
+
+  it('排除接在分號後面；沒有排除只收句號', () => {
+    expect(say([])).toBe('「居住城市」是台北市。')
+    expect(say([{ type: 'segment', segment_id: 'a' }, { type: 'segment', segment_id: 'b' }])).toBe('「居住城市」是台北市；不包含「客訴處理中」、「黑名單」。')
   })
 })
