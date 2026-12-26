@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { cleanup, resetEnv, teardown, userEvent, waitFor, within } from '../journey-canvas-ui/fixtures'
-import { andOf, cartLeaf, openCond, setSample, tierLeaf, tryBox, verdict } from './fixtures'
+import { andOf, cartLeaf, openCond, setSample, spentLeaf, tierLeaf, tryBox, verdict } from './fixtures'
 
 beforeEach(resetEnv)
 afterEach(() => { cleanup(); teardown() })
@@ -15,13 +15,13 @@ const YES = '這位客戶會符合'
 const NO = '這位客戶不會符合'
 
 describe('契約 §4.1 測試向量（UI 可表達者）：樣本輸入 → 這位客戶會符合／不會符合', () => {
-  // [#, 條件, 樣本文字（'' = 欄位不存在）, 期望成立]
+  // [#, 條件, 樣本文字（'' = 欄位不存在）, 期望成立]；樣本依欄位型別轉換（canvas-dictionary-ui）：數字向量用數字欄位「累積消費」
   const V: Array<[number, unknown, string, boolean]> = [
-    [1, tierLeaf('GT', 500), '600', true],
-    [2, tierLeaf('GT', 500), '500', false],
-    [3, tierLeaf('GTE', 500), '500', true],
-    [4, tierLeaf('LT', 500), '400', true],
-    [5, tierLeaf('EQ', 500), '500.0', true],
+    [1, spentLeaf('GT', 500), '600', true],
+    [2, spentLeaf('GT', 500), '500', false],
+    [3, spentLeaf('GTE', 500), '500', true],
+    [4, spentLeaf('LT', 500), '400', true],
+    [5, spentLeaf('EQ', 500), '500.0', true],
     [10, tierLeaf('EQ', 'gold'), 'Gold', false],
     [11, tierLeaf('IN', ['gold', 'vip']), 'gold', true],
     [13, tierLeaf('NOT_IN', ['gold', 'vip']), 'silver', true],
@@ -31,13 +31,13 @@ describe('契約 §4.1 測試向量（UI 可表達者）：樣本輸入 → 這�
     [21, tierLeaf('IS_NOT_NULL'), '', false],
     [22, tierLeaf('NEQ', 'gold'), '', false],
     [23, tierLeaf('NOT_IN', ['gold']), '', false],
-    [24, tierLeaf('GT', 500), '', false],
+    [24, spentLeaf('GT', 500), '', false],
     [25, { op: 'NOT', children: [tierLeaf('EQ', 'gold')] }, '', true],
   ]
   it.each(V)('#%i', async (_n, leaf, sample, expected) => {
     const { panel } = await openCond(andOf(leaf))
     const box = tryBox(panel)
-    await setSample(box, '會員等級', sample)
+    await setSample(box, (leaf as { field?: string }).field === 'total_spent' ? '累積消費' : '會員等級', sample)
     await waitFor(() => {
       const v = verdict(box)
       expect(v).toContain(expected ? YES : NO)
@@ -45,12 +45,12 @@ describe('契約 §4.1 測試向量（UI 可表達者）：樣本輸入 → 這�
     })
   })
 
-  it('值是數字時，非數字樣本（abc）比大小不成立；補空白不影響數字（" 600 " 大於 500 成立）', async () => {
-    const { panel } = await openCond(andOf(tierLeaf('GT', 500)))
+  it('數字欄位：非數字樣本（abc）比大小不成立；補空白不影響數字（" 600 " 大於 500 成立）', async () => {
+    const { panel } = await openCond(andOf(spentLeaf('GT', 500)))
     const box = tryBox(panel)
-    await setSample(box, '會員等級', 'abc')
+    await setSample(box, '累積消費', 'abc')
     await waitFor(() => expect(verdict(box)).toContain(NO))
-    await setSample(box, '會員等級', ' 600 ')
+    await setSample(box, '累積消費', ' 600 ')
     await waitFor(() => expect(verdict(box)).toContain(YES))
   })
 })

@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { saveDraftNow } from '../journey-canvas-ui/fixtures'
 import {
-  FK, SRC_LEGEND, WAIT_LEGEND, addCond, and, bodyText, choose, cleanup, efBackend, efDef, filterOf, leaf, open, optionCount,
+  SRC_LEGEND, WAIT_LEGEND, addCond, and, bodyText, choose, cleanup, efBackend, efDef, filterOf, leaf, open, optionCount,
   putWith, resetEnv, rowsOf, screen, selectNode, statusText, teardown, typeInto, userEvent, waitFor, within,
 } from './fixtures'
 
@@ -22,10 +22,18 @@ describe('入口節點：新增', () => {
     expect(ed.puts().length).toBe(0)
   })
 
-  it('開面板時以該節點事件名稱載入欄位建議 field-keys?event_name=add_to_cart', async () => {
-    const ed = efBackend()
-    await open('加入購物車')
-    await waitFor(() => expect(ed.api.calls.some((c) => c.path === FK && new URLSearchParams(c.search).get('event_name') === 'add_to_cart')).toBe(true))
+  it('欄位選單是欄位管理裡這個事件的屬性：value 是 properties.<鍵>、文字是顯示名稱，沒有客戶資料與手動輸入', async () => {
+    efBackend()
+    const g = await open('加入購物車')
+    await userEvent.click(within(g).getByRole('button', { name: '加入第一個條件' }))
+    const sel = within(g).getByLabelText('欄位') as HTMLSelectElement
+    await waitFor(() => expect(optionCount(sel)).toBeGreaterThan(2))
+    const options = [...sel.options].filter((o) => o.value !== '')
+    expect(options.map((o) => o.value).sort()).toEqual(
+      ['amount', 'cart_id', 'cart_total', 'coupon_code', 'item_count', 'order_total', 'utm_source'].map((k) => `properties.${k}`))
+    expect(options.find((o) => o.value === 'properties.cart_total')!.textContent?.trim()).toBe('購物車金額')
+    expect(g.textContent).not.toContain('手動輸入')
+    expect(within(g).queryByLabelText('欄位代碼')).toBeNull()
   })
 
   it('購物車金額 大於 500 → PUT event_filter = AND[attribute properties.cart_total GT 500（number）]；摘要句與節點卡「大於 500・購物車金額」', async () => {
@@ -67,19 +75,6 @@ describe('入口節點：新增', () => {
     await userEvent.click(within(within(g).getByRole('group', { name: '組合方式' })).getByRole('button', { name: '任一符合' }))
     const put = await putWith(ed, 'src_1', (f) => f?.op === 'OR')
     expect(filterOf(put, 'src_1')).toEqual({ op: 'OR', children: [leaf('properties.cart_total', 'GT', 500), leaf('properties.item_count', 'GTE', 3)] })
-  })
-
-  it('手動輸入欄位代碼：選「手動輸入欄位代碼…」→ 填鍵 my_key → field 為 properties.my_key', async () => {
-    const ed = efBackend()
-    const g = await open('加入購物車')
-    await userEvent.click(within(g).getByRole('button', { name: '加入第一個條件' }))
-    await waitFor(() => expect(optionCount(within(g).getByLabelText('欄位'))).toBeGreaterThan(2))
-    await choose(within(g).getByLabelText('欄位'), ['手動輸入欄位代碼'])
-    await userEvent.type(await within(g).findByLabelText('欄位代碼'), 'my_key')
-    await choose(within(g).getByLabelText('比較'), ['EQ', '等於'])
-    await userEvent.type(within(g).getByLabelText('值'), 'x')
-    const put = await putWith(ed, 'src_1', (f) => f !== null)
-    expect(filterOf(put, 'src_1')).toEqual(and(leaf('properties.my_key', 'EQ', 'x')))
   })
 
   it('條件沒填完不寫入草稿：只選欄位 → 提示「尚未完成」，PUT 沒有該葉節點', async () => {
@@ -189,11 +184,10 @@ describe('編輯與刪除', () => {
     expect(SRC_LEGEND.test('只讓符合條件的事件進入（選填）')).toBe(true)
   })
 
-  it('改事件名稱：已填條件保留，欄位建議以新名稱重載', async () => {
+  it('換事件（新事件有同一個屬性）：已填條件保留', async () => {
     const ed = efBackend(efDef(GT500))
     const g = await open('加入購物車')
-    await typeInto(/事件名稱/, 'cart_item_added')
-    await waitFor(() => expect(ed.api.calls.some((c) => c.path === FK && new URLSearchParams(c.search).get('event_name') === 'cart_item_added')).toBe(true))
+    await choose(screen.getByLabelText(/哪件事|事件名稱/), ['cart_item_added', '放入購物車'])
     expect(rowsOf(g).length).toBe(1)
     const put = await putWith(ed, 'src_1', () => JSON.stringify(ed.lastPut().definition.nodes[1].config).includes('cart_item_added'))
     expect(filterOf(put, 'src_1')).toEqual(GT500)

@@ -7,20 +7,18 @@
  *   - 篩選區塊是面板內的 fieldset（role=group），legend：進入條件「只讓符合條件的事件進入（選填）」、等事件「只算符合條件的事件（選填）」。
  *   - 空狀態：標題「目前沒有篩選」＋按鈕「加入第一個條件」；有條件後用「加入條件」「加入群組」「清除篩選」；每個條件有 aria-label「移除這個條件」。
  *   - 條件列沿用條件節點：select「欄位」、select「比較」、input「值」，一列在 li／.cond-row／.leaf 內。
- *     欄位 option 的 value 是完整路徑 `properties.<鍵>`（顯示文字用內建白話名，cart_total=購物車金額、order_total=訂單金額、
- *     沒有對照的顯示原代碼）；最後一個 option 文字「手動輸入欄位代碼…」，選了之後出現文字框「欄位代碼」（`properties.` 前綴固定，只填鍵）。
+ *     欄位 option 的 value 是完整路徑 `properties.<鍵>`，文字是欄位管理的顯示名稱；只能從選單選（canvas-dictionary-ui，D-101）。
  *   - 比較 option 的 value 是運算子（GT…）。cart_total／order_total／item_count 視為數字欄：GT／GTE／LT／LTE 送 number；
  *     coupon_code 等文字欄的 EQ／NEQ／CONTAINS 送 string，IN／NOT_IN 的值以逗號分隔、送去除空白的 string 陣列。
  *   - 「全部符合／任一符合」是 role=group「組合方式」內的兩個 aria-pressed 按鈕，對應 op AND／OR。
  *   - 一句摘要在 role=status（aria-live）；清除後出現「已清除 N 項條件」＋按鈕「復原」。
  *   - 條件沒填完（缺欄位／比較／值或值格式錯）不寫入 PUT：那一個葉節點不出現在 event_filter；
  *     若整棵篩選沒有任何完整條件，PUT 的 event_filter 為 null 或省略。
- *   - 欄位建議載入中：role=status aria-label「正在載入欄位建議」；失敗：警告「欄位建議暫時載不到」＋按鈕「重試」（3 秒逾時不測）。
  *   - 驗證錯誤：按「驗證」後，依 Issue.field 路徑把訊息顯示在對應那一列（值欄／欄位欄 aria-invalid），整個篩選層級的錯誤顯示在篩選區塊內。
  */
 import { expect } from 'vitest'
 import {
-  cleanup, screen, waitFor, within, userEvent, editorBackend, openEditor, selectNode, waitForPut, choose, json,
+  cleanup, screen, waitFor, within, userEvent, editorBackend, openEditor, selectNode, waitForPut, choose,
 } from '../journey-canvas-ui/fixtures'
 import type { Call, Def, Editor, PutBody } from '../journey-canvas-ui/fixtures'
 
@@ -47,18 +45,15 @@ export const efDef = (srcFilter?: Filter, waitFilter?: Filter, srcEvent = 'add_t
   ],
 })
 
-export const FIELD_KEYS = ['cart_total', 'coupon_code', 'item_count', 'order_total', 'utm_source']
 export const SRC_LEGEND = /^只讓符合條件的事件進入/
 export const WAIT_LEGEND = /^只算符合條件的事件/
-export const FK = '/api/v1/journeys/field-keys'
-export const fieldKeysBody = () => json({ profile_attributes: ['tier'], event_properties: FIELD_KEYS, as_of: '2026-11-02T01:41:00Z' })
 
 export function efBackend(
   def: Def = efDef(),
   routes: Record<string, (c: Call) => Response | Promise<Response>> = {},
   extra: { detail?: Record<string, unknown> } = {},
 ): Editor {
-  return editorBackend({ def, ...extra, routes: { [`GET ${FK}`]: fieldKeysBody, ...routes } })
+  return editorBackend({ def, ...extra, routes })
 }
 
 export async function open(node: string, legend: RegExp = SRC_LEGEND) {

@@ -92,7 +92,7 @@ describe('其他節點卡與卡片版型不受影響', () => {
     efBackend(waitDef())
     await openEditor()
     await waitFor(() => expect(nodeButton('結帳完成')).toBeTruthy())
-    expect(sumOf('加入購物車')).toBe('事件 add_to_cart')
+    expect(sumOf('加入購物車')).toBe('事件 新增到購物車')
     expect(sumOf('結帳完成')).toBe('purchase')
   }, 60000)
 
