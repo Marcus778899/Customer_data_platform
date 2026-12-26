@@ -258,17 +258,14 @@ class DictionaryCheckAcceptanceTest extends AudienceJourneyBase {
     }
 
     @Test
-    void audienceSourceNode_isValidatedButNotYetSupported() throws Exception {
+    void audienceSourceNode_isValidatedAndAccepted() throws Exception {
         DictionarySetup.enableProfileField(port, "city");
         String seg = audience(audienceDef(attr("city", "EQ", "asrc")));
         Actor editor = actor("EDITOR");
         String id = newDraft(editor, audienceSourceJourney(obj("segment_id", seg), obj()));
 
-        var submitted = submitRaw(editor, id);
-        assertProblem(submitted, 400, "VALIDATION_FAILED");
-        JsonNode issue = errorAt(submitted.json(), "asrc_1");
-        assertThat(issue).as(submitted.body()).isNotNull();
-        assertThat(issue.path("message").asString()).contains("尚未支援");
+        assertThat(ok(validateRaw(editor, id), 200).path("errors").toString()).isEqualTo("[]");
+        ok(submitRaw(editor, id), 201);
 
         // 節點設定照樣檢查（journeys.md §4、§4.2）
         Map<String, Map<String, Object>> bad = new LinkedHashMap<>();
@@ -280,8 +277,7 @@ class DictionaryCheckAcceptanceTest extends AudienceJourneyBase {
             JsonNode report = ok(validateRaw(editor, d), 200);
             boolean onConfig = false;
             for (JsonNode e : report.path("errors")) {
-                onConfig |= e.path("field").asString().startsWith("definition.nodes[1].config")
-                        && !e.path("message").asString().contains("尚未支援");
+                onConfig |= e.path("field").asString().startsWith("definition.nodes[1].config");
             }
             assertThat(onConfig).as(c.getKey() + " " + report).isTrue();
         }
