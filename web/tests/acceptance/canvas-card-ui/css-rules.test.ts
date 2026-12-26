@@ -33,3 +33,27 @@ describe('.cnode.many：一組一列', () => {
     expect(decl(/^\.n-var\s*>\s*span:last-child$/, 'flex')).toBe('none')
   })
 })
+
+describe('.cnode.many.has-error：邊框變 2px 時組名列不下移（出口仍在 y = 76＋28i）', () => {
+  it('上邊框＋上內距＋組名區上緣與沒有錯誤時相同（1＋10＋3 = 14px）', () => {
+    const px = (v: string | undefined) => Number.parseFloat(v ?? '')
+    // 只看這幾條規則會設的寫法：border／padding 簡寫與 -top 長寫、margin 簡寫
+    const top = (selectors: RegExp[], props: RegExp) => {
+      let out: number | undefined
+      for (const sel of selectors) {
+        for (const m of body(sel).matchAll(/(?:^|;)\s*([a-z-]+):\s*([^;]+)/g)) {
+          if (!props.test(m[1])) continue
+          const n = /(-?[\d.]+)(px)?/.exec(m[2].trim())
+          if (n) out = px(n[1])
+        }
+      }
+      return out
+    }
+    const card = [/^\.cnode$/, /^\.cnode\.has-error$/, /^\.cnode\.many$/, /^\.cnode(\.many)?\.has-error(\.many)?$/]
+    const vars = [/^\.n-vars$/, /^\.cnode(\.many)?\.has-error(\.many)?\s+\.n-vars$/]
+    const border = top(card, /^(border|border-width|border-top|border-top-width)$/)!
+    const padding = top(card, /^(padding|padding-top)$/)!
+    const margin = top(vars, /^(margin|margin-top)$/)!
+    expect(border + padding + margin, `border ${border}、padding ${padding}、margin ${margin}`).toBe(14)
+  })
+})
