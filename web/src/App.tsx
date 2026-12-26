@@ -4,7 +4,10 @@ import type { CurrentUser } from './api/types'
 import { AuthContext } from './auth'
 import { PRODUCT_NAME, Shell, type NavKey } from './components/Shell'
 import { ErrorBox } from './components/ui'
-import { AudiencePage } from './pages/AudiencePage'
+import { AudienceEditPage } from './pages/audience/AudienceEditPage'
+import { AudienceListPage } from './pages/audience/AudienceListPage'
+import { AudienceVersionPage } from './pages/audience/AudienceVersionPage'
+import { AudienceViewPage } from './pages/audience/AudienceViewPage'
 import { CustomerPage } from './pages/CustomerPage'
 import { CustomerSearchPage } from './pages/CustomerSearchPage'
 import { EnrollmentBrowsePage } from './pages/EnrollmentBrowsePage'
@@ -35,7 +38,7 @@ function currentNav(pathname: string): NavKey {
     return 'journeys'
   if (pathname === '/customers' || pathname.startsWith('/customers/') || pathname.startsWith('/enrollments/'))
     return 'customers'
-  if (pathname === '/audience') return 'audience'
+  if (pathname === '/audience' || pathname.startsWith('/audience/')) return 'audience'
   if (pathname === '/fields' || pathname.startsWith('/fields/')) return 'fields'
   return null
 }
@@ -184,6 +187,9 @@ export function App() {
   const historyRoute = /^\/journeys\/([^/]+)\/history\/?$/.exec(pathname)
   const customer = /^\/customers\/([^/]+)\/?$/.exec(pathname)
   const eventProps = /^\/fields\/events\/([^/]+)\/?$/.exec(pathname)
+  const audienceVersion = /^\/audience\/([^/]+)\/versions\/(\d+)\/?$/.exec(pathname)
+  const audienceEdit = /^\/audience\/([^/]+)\/edit\/?$/.exec(pathname)
+  const audience = /^\/audience\/([^/]+)\/?$/.exec(pathname)
   const here = pathname + search
   let page
   if (forbiddenAt === here) page = <ForbiddenPage />
@@ -199,7 +205,11 @@ export function App() {
   else if (trace) page = <TracePage id={decodeURIComponent(trace[1])} />
   else if (pathname === '/customers') page = <CustomerSearchPage loc={loc} />
   else if (customer) page = <CustomerPage id={decodeURIComponent(customer[1])} />
-  else if (pathname === '/audience') page = <AudiencePage />
+  else if (pathname === '/audience') page = <AudienceListPage loc={loc} />
+  else if (pathname === '/audience/new') page = <AudienceEditPage key="new" id={null} />
+  else if (audienceVersion) page = <AudienceVersionPage key={here} id={decodeURIComponent(audienceVersion[1])} version={Number(audienceVersion[2])} />
+  else if (audienceEdit) page = <AudienceEditPage key={audienceEdit[1]} id={decodeURIComponent(audienceEdit[1])} />
+  else if (audience) page = <AudienceViewPage key={audience[1]} id={decodeURIComponent(audience[1])} />
   else if (pathname === '/fields') page = <FieldsPage loc={loc} />
   else if (eventProps) page = <FieldPropsPage key={eventProps[1]} eventName={decodeURIComponent(eventProps[1])} loc={loc} />
   else if (pathname === '/account/password') page = <PasswordPage />
