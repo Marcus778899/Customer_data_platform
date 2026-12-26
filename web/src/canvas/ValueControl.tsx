@@ -80,7 +80,7 @@ export function ValueControl({
   }
   // 輸入框寫不出這份清單（值本身含分隔符號）時逐個列出，才看得到實際會送的值
   if (many && !writableAsText(view)) return chips([])
-  const numeric = COMPARE_OPS.includes(op) || (type === 'NUMBER' && op !== 'CONTAINS')
+  const numeric = COMPARE_OPS.includes(op) || type === 'NUMBER'
   return (
     <>
       <input

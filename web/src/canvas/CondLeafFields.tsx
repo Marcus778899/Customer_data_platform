@@ -34,18 +34,21 @@ export function CondLeafFields<T extends Leaf>({
   const uid = useId()
   const locked = useLocked()
   const { dict, isAdmin, condField, profileFields, triggerProps } = useCanvasDict()
-  const [local, setLocal] = useState<{ view: LeafView; written: string } | null>(null)
+  const [local, setLocal] = useState<{ view: LeafView; written: string; type: DataType } | null>(null)
   const field = leaf.field ?? ''
   const def = field ? condField(field, entry) : undefined
-  const type: DataType = def?.data_type ?? inferType(leaf.value)
   // 打到一半的字只在草稿裡的這一列沒被外部換掉時沿用，否則改顯示草稿本身
-  const view = local && JSON.stringify(leaf) === local.written ? local.view : viewOf({ field, operator: leaf.operator ?? '', value: leaf.value }, type)
+  const live = local && JSON.stringify(leaf) === local.written
+  // 未登記的欄位只能由值推測型別；值清空後沿用編輯前推得的，重打時存下的型別才會跟原本一致
+  const known = local?.view.field === field && (live || leaf.value === undefined) ? local.type : undefined
+  const type: DataType = def?.data_type ?? known ?? inferType(leaf.value)
+  const view = live ? local.view : viewOf({ field, operator: leaf.operator ?? '', value: leaf.value }, type)
   const read = readValue(view, type)
   const error = read.ok ? undefined : read.error
   const off = locked || !dict?.fields
   const commit = (next: LeafView, nextType: DataType = type) => {
     const out = writeLeaf(leaf, next, nextType)
-    setLocal({ view: next, written: JSON.stringify(out) })
+    setLocal({ view: next, written: JSON.stringify(out), type: nextType })
     onChange(out)
   }
   const errorId = `${uid}-ve`

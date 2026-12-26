@@ -20,7 +20,8 @@ describe('readValue：值的 JSON 型別依欄位型別', () => {
   it('數字欄位的等於送 number，文字欄位送 string 且不去空白', () => {
     expect(readValue(view('EQ', { text: '500' }), 'NUMBER')).toEqual({ ok: true, operator: 'EQ', value: 500 })
     expect(readValue(view('EQ', { text: ' 500 ' }), 'STRING')).toEqual({ ok: true, operator: 'EQ', value: ' 500 ' })
-    expect(readValue(view('CONTAINS', { text: '5' }), 'NUMBER')).toEqual({ ok: true, operator: 'CONTAINS', value: '5' })
+    expect(readValue(view('CONTAINS', { text: '5' }), 'NUMBER')).toEqual({ ok: true, operator: 'CONTAINS', value: 5 })
+    expect(readValue(view('CONTAINS', { text: '5' }), 'ARRAY')).toEqual({ ok: true, operator: 'CONTAINS', value: '5' })
     expect(readValue(view('TRUE'), 'BOOLEAN')).toEqual({ ok: true, operator: 'EQ', value: true })
   })
   it('沒填完與格式錯', () => {

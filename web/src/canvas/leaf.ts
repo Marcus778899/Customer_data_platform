@@ -57,7 +57,7 @@ export function setValue(view: LeafView, input: string | string[]): LeafView {
 const NUMBER_RE = /^-?\d+(\.\d+)?$/
 export const asNumber = (s: string) => (NUMBER_RE.test(s) && s.replace(/\D/g, '').length <= 15 ? Number(s) : null)
 
-const COMPARE_LABEL: Record<string, string> = { GT: '大於', GTE: '至少', LT: '小於', LTE: '至多', EQ: '等於', NEQ: '不等於' }
+const COMPARE_LABEL: Record<string, string> = { GT: '大於', GTE: '至少', LT: '小於', LTE: '至多', EQ: '等於', NEQ: '不等於', CONTAINS: '包含' }
 const numberError = (op: string) => `「${COMPARE_LABEL[op] ?? op}」要填數字，例如 500。不要加單位，1,000 請寫 1000。`
 
 export type Read = { ok: true; operator: string; value?: unknown } | { ok: false; error?: string }
@@ -77,7 +77,7 @@ export function readValue(view: Omit<LeafView, 'field'>, type: DataType): Read {
   }
   const trimmed = view.text.trim()
   if (!trimmed) return { ok: false }
-  if (COMPARE_OPS.includes(op) || (type === 'NUMBER' && op !== 'CONTAINS')) {
+  if (COMPARE_OPS.includes(op) || type === 'NUMBER') {
     const n = asNumber(trimmed)
     return n === null ? { ok: false, error: numberError(op) } : { ok: true, operator: op, value: n }
   }
