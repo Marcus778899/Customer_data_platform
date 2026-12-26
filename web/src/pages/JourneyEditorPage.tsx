@@ -552,6 +552,7 @@ function Editor({ id }: { id: string }) {
               node={sel}
               def={def}
               onChange={(fn) => setDef((d) => updateNode(d, sel.id, fn))}
+              changeDef={setDef}
               onConnect={(port, target) => {
                 setDef((d) => updateNode(d, sel.id, (n) => setOutput(n, port, target)))
                 if (!target) setLive('已移除連線')

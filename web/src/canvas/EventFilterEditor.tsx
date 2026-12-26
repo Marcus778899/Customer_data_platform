@@ -25,10 +25,11 @@ import {
   type FNode,
   type FUnsup,
 } from './eventFilter'
-import { FieldsFailed, FieldStatusNote } from './FieldNotes'
+import { FieldsState, FieldStatusNote } from './FieldNotes'
 import { FieldSelect } from './FieldSelect'
 import { isNoValueOp, pickField, pickOperator, setValue, type LeafView } from './leaf'
 import { useLocked } from './lock'
+import { fits } from './retarget'
 import { OperatorSelect } from './OperatorSelect'
 import { ValueControl } from './ValueControl'
 
@@ -242,10 +243,7 @@ export interface FilterHandle {
 
 /** 新事件有沒有同名、同型別、選項也容得下原值的屬性 */
 function keepsLeaf(leaf: FLeaf, before: FieldDefinition | undefined, after: FieldDefinition | undefined) {
-  if (!after || after.status !== 'ACTIVE' || after.data_type !== (before?.data_type ?? leaf.type)) return false
-  if (after.data_type !== 'ENUM') return true
-  const values = leaf.list.length ? leaf.list : leaf.text ? [leaf.text] : []
-  return values.every((v) => after.allowed_values.includes(v))
+  return fits(leaf.list.length ? leaf.list : leaf.text ? [leaf.text] : [], before?.data_type ?? leaf.type, after)
 }
 
 export function EventFilterEditor({
@@ -350,7 +348,7 @@ export function EventFilterEditor({
         {sum.text}
       </p>
       <Err id={`${uid}-be`} messages={[...blockErrs.row, ...blockErrs.field, ...blockErrs.operator, ...blockErrs.value]} />
-      <FieldsFailed />
+      <FieldsState />
       {!event && <p className="hint">先選上面的事件，才能列出這個事件的欄位。</p>}
       {event && dict?.fields && dict.events && eventProps(event, FIELD_PREFIX).length === 0 && (
         <p className="hint">這個事件沒有可選的屬性。請管理員到「欄位管理」啟用。</p>

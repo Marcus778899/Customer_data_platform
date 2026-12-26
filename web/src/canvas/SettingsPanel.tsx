@@ -3,9 +3,10 @@ import { useId, useState } from 'react'
 import { CondLeafFields } from './CondLeafFields'
 import { useCanvasDict } from './dictionary'
 import { EventSelect } from './EventSelect'
-import { FieldsFailed, FieldStatusNote } from './FieldNotes'
+import { FieldsState, FieldStatusNote, NoFieldsNote } from './FieldNotes'
 import { FieldSelect } from './FieldSelect'
 import { entryEventNames, withSettings, type Def } from './model'
+import { useRowIds } from './useRowIds'
 import { useLocked } from './lock'
 import { TextField } from './NodePanel'
 import { PanelActions } from './ValueControls'
@@ -42,6 +43,7 @@ export function SettingsPanel({ def, onChange, onClose, onCollapse }: { def: Def
   const goal = def.settings.goal as { goal_id?: string; condition?: { event?: string } } | undefined
   const gx = (def.settings.global_exit ?? { conditions: [], on_match: 'EXITED' }) as { conditions?: ExitCond[]; on_match?: string }
   const conds = gx.conditions ?? []
+  const rows = useRowIds(conds.length)
   const key = reentry.dedup_key_path?.startsWith(PREFIX) ? reentry.dedup_key_path.slice(PREFIX.length) : (reentry.dedup_key_path ?? '')
   const cooldown = /^P(\d+)D$/.exec(reentry.cooldown ?? '')?.[1] ?? ''
   const [days, setDays] = useState(cooldown)
@@ -105,6 +107,7 @@ export function SettingsPanel({ def, onChange, onClose, onCollapse }: { def: Def
           />
           <span className="hint">同一個值只進入一次</span>
           <FieldStatusNote field={keyRef} def={keyDef} />
+          {dict?.fields && dict.events && triggerProps(entry).length === 0 && <p className="ef-warn">這個事件沒有可選的屬性。請管理員到「欄位管理」啟用。</p>}
         </div>
       )}
       {mode.includes('COOLDOWN') && (
@@ -141,10 +144,11 @@ export function SettingsPanel({ def, onChange, onClose, onCollapse }: { def: Def
       />
 
       <h3 className="sub">隨時退出（任何一步、含等待中都有效）</h3>
-      <FieldsFailed />
+      <FieldsState />
+      {conds.some((c) => c.type !== 'event') && <NoFieldsNote />}
       <ul className="cond-list">
         {conds.map((c, i) => (
-          <li className="cond-row" key={i}>
+          <li className="cond-row" key={rows.ids[i]}>
             {c.type === 'event' ? (
               <>
                 <EventSelect label={`退出事件 ${i + 1}`} value={c.event ?? ''} onChange={(v) => setCond(i, { event: v })} />
@@ -167,7 +171,10 @@ export function SettingsPanel({ def, onChange, onClose, onCollapse }: { def: Def
                 onChange={(leaf) => setConds(conds.map((x, j) => (j === i ? leaf : x)))}
               />
             )}
-            <button type="button" className="btn ghost-dark sm" disabled={locked} onClick={() => setConds(conds.filter((_, j) => j !== i))}>
+            <button type="button" className="btn ghost-dark sm" disabled={locked} onClick={() => {
+              rows.remove(i)
+              setConds(conds.filter((_, j) => j !== i))
+            }}>
               移除這個退出條件
             </button>
           </li>

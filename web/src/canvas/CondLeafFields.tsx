@@ -4,7 +4,7 @@ import type { DataType } from '../api/types'
 import { useCanvasDict } from './dictionary'
 import { FieldStatusNote } from './FieldNotes'
 import { FieldSelect } from './FieldSelect'
-import { inferType, isNoValueOp, pickField, pickOperator, readValue, setValue, viewOf, writeLeaf, type LeafView } from './leaf'
+import { inferType, pickField, pickOperator, readValue, setValue, viewOf, writeLeaf, type LeafView } from './leaf'
 import { useLocked } from './lock'
 import { OperatorSelect } from './OperatorSelect'
 import { ValueControl } from './ValueControl'
@@ -15,7 +15,7 @@ interface Leaf {
   value?: unknown
 }
 
-const kindLabel = (value: unknown) => (typeof value === 'number' || (Array.isArray(value) && typeof value[0] === 'number') ? '（數字）' : typeof value === 'boolean' ? '（是或否）' : '（文字）')
+const kindLabel = (value: unknown) => (typeof value === 'number' || (Array.isArray(value) && typeof value[0] === 'number') ? '數字' : typeof value === 'boolean' ? '是或否' : '文字')
 
 export function CondLeafFields<T extends Leaf>({
   leaf,
@@ -86,7 +86,8 @@ export function CondLeafFields<T extends Leaf>({
           <summary>進階資訊</summary>
           <p className="mono">
             欄位代碼：{field}
-            {read.ok && !isNoValueOp(view.operator) && read.value !== undefined ? `・${kindLabel(read.value).slice(1, -1)}` : ''}
+            {/* 型別照草稿實際存的寫，不是照欄位定義重讀 */}
+            {leaf.value !== undefined ? `・${kindLabel(leaf.value)}` : ''}
           </p>
         </details>
       )}

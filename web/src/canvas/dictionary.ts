@@ -19,23 +19,23 @@ export interface FieldChoice {
 
 export function lookups(dict: Dictionary | undefined) {
   const events = new Map<string, EventDefinition>((dict?.events ?? []).map((e) => [e.event_name, e]))
-  const fields = new Map<string, FieldDefinition>((dict?.fields ?? []).map((f) => [`${f.event_name ?? ''}|${f.key}`, f]))
+  // 事件停用時，它的屬性也算停用（fields.md §4），畫面才說得出原因
+  const all = (dict?.fields ?? []).map((f) =>
+    f.event_name && events.get(f.event_name)?.status === 'DISABLED' ? { ...f, status: 'DISABLED' as const } : f,
+  )
+  const fields = new Map<string, FieldDefinition>(all.map((f) => [`${f.event_name ?? ''}|${f.key}`, f]))
   const eventField = (event: string, key: string) => fields.get(`${event}|${key}`)
   const profileField = (key: string) => fields.get(`|${key}`)
   /** 條件節點、退出屬性的寫法：客戶屬性鍵或 trigger.properties.<鍵>（任一進入事件的屬性） */
   const condField = (ref: string, entry: readonly string[]) => {
     if (!ref.startsWith(TRIGGER_PREFIX)) return profileField(ref)
     const key = keyOfRef(ref)
-    for (const e of entry) {
-      const found = eventField(e, key)
-      if (found) return found
-    }
-    return undefined
+    const found = entry.flatMap((e) => eventField(e, key) ?? [])
+    return found.find((f) => f.status === 'ACTIVE') ?? found[0]
   }
-  const active = (dict?.fields ?? []).filter((f) => f.status === 'ACTIVE')
-  /** 事件停用時它的屬性也不能新選（fields.md §4） */
+  const active = all.filter((f) => f.status === 'ACTIVE')
   const eventProps = (event: string, prefix: string): FieldChoice[] =>
-    events.get(event)?.status === 'DISABLED' ? [] : active.filter((f) => f.event_name === event).map((f) => ({ ref: `${prefix}${f.key}`, def: f }))
+    active.filter((f) => f.event_name === event).map((f) => ({ ref: `${prefix}${f.key}`, def: f }))
   const profileFields = (): FieldChoice[] => active.filter((f) => f.scope === 'PROFILE').map((f) => ({ ref: f.key, def: f }))
   const triggerProps = (entry: readonly string[]): FieldChoice[] => {
     const seen = new Map<string, FieldChoice>()

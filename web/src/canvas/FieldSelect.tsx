@@ -1,6 +1,6 @@
 // 欄位下拉（條件節點、事件篩選、退出屬性、重複進入的判斷欄位共用）：只列使用中的、寫顯示名稱，沒有手動輸入。
 import type { FieldDefinition } from '../api/types'
-import { keyOfRef, type FieldChoice } from './dictionary'
+import { keyOfRef, useCanvasDict, type FieldChoice } from './dictionary'
 
 export interface FieldGroup {
   label: string
@@ -34,6 +34,9 @@ export function FieldSelect({
   invalid?: boolean
   describedBy?: string
 }) {
+  // 清單還沒回來（載入中或失敗）時不知道它的狀態，原樣顯示，不歸到舊項目
+  const { dict } = useCanvasDict()
+  const unknown = !!dict && !dict.fields
   const locked = (f: FieldDefinition) => f.sensitivity === 'RESTRICTED' && !isAdmin
   const listed = groups.some((g) => g.choices.some((c) => c.ref === value))
   const legacyText = !current
@@ -54,7 +57,8 @@ export function FieldSelect({
             ))}
           </optgroup>
         ))}
-      {value && !listed && (
+      {value && !listed && unknown && <option value={value}>{keyOfRef(value)}</option>}
+      {value && !listed && !unknown && (
         <optgroup label={LEGACY_GROUP}>
           <option value={value}>{legacyText}</option>
         </optgroup>
