@@ -20,14 +20,15 @@ import {
   type NodeProps,
 } from '@xyflow/react'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { HANDLE_R, outletY, pickZoom } from '../graph/card'
+import { HANDLE_R, isMany, outletY, pickZoom } from '../graph/card'
 import { Icon } from '../components/CanvasIcons'
 import { placeLinkMenu, type LinkMenu } from './menu'
-import { placeRemove, routeEdge, type Pt, type Route } from '../graph/route'
+import { placeRemove, routeEdge, type CardPos, type Pt, type Route } from '../graph/route'
 import {
   canTarget,
   CARD_H,
   CARD_W,
+  cardHeights,
   categoryOf,
   displayName,
   fillLayout,
@@ -39,11 +40,13 @@ import {
   targetsOf,
   topologyKey,
   typeLabel,
+  variantsOf,
   type Def,
   type Layout,
   type OutputSpec,
 } from './model'
 import { useNames } from './dictionary'
+import { VariantRows } from '../graph/VariantRows'
 
 interface PortView {
   port: string
@@ -61,6 +64,8 @@ interface CardData extends Record<string, unknown> {
   categoryLabel: string
   category: string
   summary: string
+  /** 5 組以上的 A/B 分流：組名與百分比一組一列寫在卡片上（其他節點是 null） */
+  rows: { port: string; label: string; weight: number }[] | null
   selected: boolean
   hasError: boolean
   locked: boolean
@@ -85,7 +90,7 @@ const CardView = memo(function CardView({ data }: NodeProps<CardNode>) {
     <div className={`cwrap${nogo ? ' nogo' : ''}`}>
       <button
         type="button"
-        className={`cnode cat-${data.category}${data.selected ? ' selected' : ''}${data.hasError ? ' has-error' : ''}`}
+        className={`cnode${data.rows ? ' many' : ''} cat-${data.category}${data.selected ? ' selected' : ''}${data.hasError ? ' has-error' : ''}`}
         aria-pressed={data.selected}
         onClick={() => data.onSelect(data.id)}
       >
@@ -94,7 +99,7 @@ const CardView = memo(function CardView({ data }: NodeProps<CardNode>) {
           {data.hasError && <span className="n-err">有錯誤</span>}
         </span>
         <span className="n-name" title={data.name}>{data.name}</span>
-        <span className="n-sum" title={data.summary}>{data.summary}</span>
+        {data.rows ? <VariantRows rows={data.rows} /> : <span className="n-sum" title={data.summary}>{data.summary}</span>}
       </button>
       {/* 整張卡都是入口：拉線放開在卡片上任何位置都連到這個節點 */}
       <Handle id="in" type="target" position={Position.Left} className="in-cover nodrag nopan" isConnectableStart={false} isConnectable={!data.locked && data.targetable} />
@@ -104,7 +109,7 @@ const CardView = memo(function CardView({ data }: NodeProps<CardNode>) {
           id={p.port}
           type="source"
           position={Position.Right}
-          className="out-hd nodrag nopan"
+          className={`out-hd nodrag nopan${data.rows ? ' row' : ''}`}
           style={{ top: p.y }}
           isConnectableEnd={false}
           isConnectable={!data.locked}
@@ -224,7 +229,8 @@ const REVEAL_GAP = 16
 /** 畫布右緣漸層寬（同 app.css）：選取節點的出口圓點不可落在漸層下 */
 const EDGE_FADE_W = 48
 
-type Positions = () => Record<string, { x: number; y: number }>
+/** 各節點的左上角與卡片高（自動縮放、平移、小地圖都用實際高度） */
+type Positions = () => Record<string, { x: number; y: number; h: number }>
 type Size = { w: number; h: number }
 type Rf = ReturnType<typeof useReactFlow>
 type Wrap = React.RefObject<HTMLDivElement | null>
@@ -251,7 +257,7 @@ function bounds(positions: Positions) {
   const minX = Math.min(...pos.map((p) => p.x))
   const maxX = Math.max(...pos.map((p) => p.x + CARD_W))
   const minY = Math.min(...pos.map((p) => p.y))
-  const maxY = Math.max(...pos.map((p) => p.y + CARD_H))
+  const maxY = Math.max(...pos.map((p) => p.y + p.h))
   return { minX, minY, bw: maxX - minX, bh: maxY - minY }
 }
 
@@ -278,7 +284,7 @@ function place(rf: Rf, wrap: Wrap, positions: Positions) {
   if (isNarrow(w) && b.bh * zoom > availH) {
     // 主幹列＝最左邊（開始）那張卡所在的列
     const start = Object.values(positions()).reduce((a, p) => (p.x < a.x ? p : a))
-    const centered = h / 2 - (start.y + CARD_H / 2) * zoom
+    const centered = h / 2 - (start.y + start.h / 2) * zoom
     y = Math.min(PAD - b.minY * zoom, Math.max(h - PAD - (b.minY + b.bh) * zoom, centered))
   }
   apply(rf, x, y, zoom)
@@ -392,7 +398,7 @@ function RevealSelected({
       const top = vp.y + p.y * vp.zoom
       if (isStacked(w)) {
         const nx = w / 2 - (p.x + CARD_W / 2) * vp.zoom
-        const ny = top < 8 || top + CARD_H * vp.zoom > h ? 8 - p.y * vp.zoom : vp.y
+        const ny = top < 8 || top + p.h * vp.zoom > h ? 8 - p.y * vp.zoom : vp.y
         if (Math.abs(nx - vp.x) > 0.5 || Math.abs(ny - vp.y) > 0.5) apply(rf, nx, ny, vp.zoom)
         return
       }
@@ -468,19 +474,19 @@ function ZoomBar({ wrap, positions }: { wrap: Wrap; positions: Positions }) {
   return (
     <div className="zoombar" role="group" aria-label="縮放">
       <button type="button" className="btn secondary sm" aria-label="縮小" onClick={() => void rf.zoomOut()}>
-        −
+        <Icon name="minus" size={16} />
       </button>
       <span className={`pct${low ? ' low' : ''}`} aria-live="off">
         {Math.round(zoom * 100)}%
       </span>
       <button type="button" className="btn secondary sm" aria-label="放大" onClick={() => void rf.zoomIn()}>
-        +
+        <Icon name="plus" size={16} />
       </button>
       <button type="button" className="btn secondary sm" aria-label="看全圖" title="看全圖：整張圖縮進畫布" onClick={() => fitAll(rf, wrap, positions)}>
-        ⤢
+        <Icon name="maximize" size={16} />
       </button>
       <button type="button" className="btn secondary sm" aria-label="符合寬度" title="符合寬度：放大到填滿畫布寬（最大 100%）" onClick={() => fitWidth(rf, wrap, positions)}>
-        ⇔
+        <Icon name="move-horizontal" size={16} />
       </button>
     </div>
   )
@@ -547,11 +553,16 @@ function CanvasBody({
   const full = useMemo(() => fillLayout(def, layout), [def, layout])
   const signature = useMemo(() => topologyKey(def), [def])
   const wrap = useRef<HTMLDivElement>(null)
-  const fullRef = useRef(full)
+  const heights = useMemo(() => cardHeights(def), [def])
+  const placed = useMemo(
+    () => Object.fromEntries(Object.entries(full.nodes).map(([id, p]) => [id, { ...p, h: heights[id] ?? CARD_H }])),
+    [full, heights],
+  )
+  const placedRef = useRef(placed)
   useLayoutEffect(() => {
-    fullRef.current = full
-  }, [full])
-  const positions = useCallback(() => fullRef.current.nodes, [])
+    placedRef.current = placed
+  }, [placed])
+  const positions = useCallback(() => placedRef.current, [])
   const size = useBoxSize(wrap)
   // 手機沒有底列（縮放列與小地圖）
   const foot = !(size.w > 0 && isNarrow(size.w))
@@ -581,13 +592,16 @@ function CanvasBody({
         const specs = outputSpecs(n)
         const name = displayName(n)
         const used = new Set(targetsOf(n).map((t) => t.port))
+        const many = n.type === 'SplitTestNode' && isMany(specs.length)
+        const variants = variantsOf(n)
+        const height = heights[n.id] ?? CARD_H
         const ports: PortView[] = specs.map((s, i) => ({
           port: s.port,
           y: outletY(i, specs.length),
           connected: used.has(s.port),
           optional: !!s.optional,
           label: tagText(n.type, s),
-          multi: specs.length > 1,
+          multi: specs.length > 1 && !many,
           aria: specs.length > 1 ? `從『${name}』的『${portName(s)}』出口拉線到下一步` : `從『${name}』的出口拉線到下一步`,
         }))
         return {
@@ -595,19 +609,20 @@ function CanvasBody({
           type: 'card',
           position: drag[n.id] ?? full.nodes[n.id] ?? { x: 0, y: 0 },
           width: CARD_W,
-          height: CARD_H,
+          height,
           selectable: false,
           focusable: false,
           dragHandle: '.n-head',
           handles: [
-            { id: 'in', type: 'target', position: Position.Left, x: 0, y: CARD_H / 2, width: 1, height: 1 },
+            { id: 'in', type: 'target', position: Position.Left, x: 0, y: height / 2, width: 1, height: 1 },
             ...ports.map((p) => ({ id: p.port, type: 'source' as const, position: Position.Right, x: CARD_W, y: p.y, width: 1, height: 1 })),
           ],
           data: {
             id: n.id,
             name,
             category: meta.category,
-            categoryLabel: meta.label,
+            categoryLabel: many ? `${meta.label}・${specs.length} 組` : meta.label,
+            rows: many ? specs.map((s, i) => ({ port: s.port, label: s.label, weight: variants[i].weight })) : null,
             summary: summaryOf(n, names),
             selected: n.id === selectedId,
             hasError: errorIds.has(n.id),
@@ -619,21 +634,22 @@ function CanvasBody({
           },
         }
       }),
-    [def, full, drag, selectedId, errorIds, locked, onSelect, onPortKey, names],
+    [def, full, heights, drag, selectedId, errorIds, locked, onSelect, onPortKey, names],
   )
 
   const edges = useMemo<Edge<LinkData>[]>(() => {
     const ids = new Set(def.nodes.map((n) => n.id))
-    const cards = def.nodes.map((n) => drag[n.id] ?? full.nodes[n.id]).filter((p): p is Pt => !!p)
+    const cardOf = (id: string): CardPos => ({ ...(drag[id] ?? full.nodes[id] ?? { x: 0, y: 0 }), h: heights[id] })
+    const cards = def.nodes.filter((n) => drag[n.id] ?? full.nodes[n.id]).map((n) => cardOf(n.id))
     const out: Edge<LinkData>[] = []
     for (const n of def.nodes) {
       const specs = outputSpecs(n)
       for (const t of targetsOf(n)) {
         if (!ids.has(t.target)) continue
-        const a = drag[n.id] ?? full.nodes[n.id] ?? { x: 0, y: 0 }
-        const b = drag[t.target] ?? full.nodes[t.target] ?? { x: 0, y: 0 }
+        const a = cardOf(n.id)
+        const b = cardOf(t.target)
         const idx = specs.findIndex((s) => s.port === t.port)
-        const from = { x: a.x + CARD_W, y: a.y + (idx >= 0 ? outletY(idx, specs.length) : CARD_H / 2) }
+        const from = { x: a.x + CARD_W, y: a.y + (idx >= 0 ? outletY(idx, specs.length) : (a.h ?? CARD_H) / 2) }
         const id = `${n.id}:${t.port}`
         out.push({
           id,
@@ -656,7 +672,7 @@ function CanvasBody({
       }
     }
     return out
-  }, [def, full, drag, selectedEdge, size.w, locked, onRemoveLink])
+  }, [def, full, heights, drag, selectedEdge, size.w, locked, onRemoveLink])
 
   const isValidConnection = useCallback(
     (c: Edge | Connection) => c.source !== c.target && canTarget(def.nodes.find((n) => n.id === c.target)),
@@ -686,7 +702,7 @@ function CanvasBody({
       box: { left: rect?.left ?? 0, top: rect?.top ?? 0, w: wrap.current?.offsetWidth ?? 0, h: wrap.current?.offsetHeight ?? 0 },
       flow: rf.screenToFlowPosition({ x: pt.clientX, y: pt.clientY }),
       from: { id: fromId, port },
-      node: fullRef.current.nodes[fromId],
+      node: placedRef.current[fromId],
       outputs: specs.length,
       index: Math.max(0, specs.findIndex((s) => s.port === port)),
       viewport: rf.getViewport(),

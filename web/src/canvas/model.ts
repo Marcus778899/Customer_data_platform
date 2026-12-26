@@ -2,7 +2,7 @@
 // 契約：docs/contracts/journeys.md §3（節點 id 規則）、§4（節點與條件）；spec 03 §4。
 import { Graph, layout as dagreLayout } from '@dagrejs/dagre'
 import type { DraftDefinition, DraftLayout, JourneyNode } from '../api/types'
-import { CARD_H, CARD_W } from '../graph/card'
+import { CARD_H, CARD_W, cardHeight } from '../graph/card'
 import type { Names } from './dictionary'
 import { cardFilterSummary, keyLabel } from './eventFilter'
 
@@ -359,6 +359,11 @@ function countLeaves(c: Cond): number {
 }
 
 // ---------- 排版 ----------
+/** 節點卡高度：只有 5 組以上的 A/B 分流比一般卡高 */
+export const heightOf = (n: DefNode): number => cardHeight(outputSpecs(n).length)
+export type Heights = Readonly<Record<string, number>>
+export const cardHeights = (def: Def): Heights => Object.fromEntries(def.nodes.map((n) => [n.id, heightOf(n)]))
+
 /** 以 dagre 由左到右排版；只回傳 layout 缺少的節點座標，已有的原樣保留 */
 export function fillLayout(def: Def, layout: Layout | null): Layout {
   const have = layout?.nodes ?? {}
@@ -378,13 +383,13 @@ export function layoutAll(def: Def): Layout {
   g.setGraph({ rankdir: 'LR', nodesep: GAP_Y, ranksep: GAP_X, marginx: 0, marginy: 0, acyclicer: 'greedy' })
   g.setDefaultEdgeLabel(() => ({}))
   const ids = new Set(def.nodes.map((n) => n.id))
-  for (const n of def.nodes) g.setNode(n.id, { width: CARD_W, height: CARD_H })
+  for (const n of def.nodes) g.setNode(n.id, { width: CARD_W, height: heightOf(n) })
   for (const n of def.nodes) for (const t of targetsOf(n)) if (ids.has(t.target)) g.setEdge(n.id, t.target)
   dagreLayout(g)
   const nodes: Layout['nodes'] = {}
   for (const n of def.nodes) {
     const p = g.node(n.id)
-    nodes[n.id] = { x: Math.round(p.x - CARD_W / 2), y: Math.round(p.y - CARD_H / 2) }
+    nodes[n.id] = { x: Math.round(p.x - CARD_W / 2), y: Math.round(p.y - heightOf(n) / 2) }
   }
   return { nodes }
 }
@@ -398,38 +403,34 @@ export function isAutoLayout(def: Def, layout: Layout): boolean {
   })
 }
 
-/** 節點與連線的組成；變了才需要重新排版（改名、改設定不算） */
+/** 節點、連線與卡片高度的組成；變了才需要重新排版（改名、改設定不算） */
 export function topologyKey(def: Def): string {
   return def.nodes
-    .map((n) => `${n.id}>${targetsOf(n).map((t) => `${t.port}:${t.target}`).join(',')}`)
+    .map((n) => `${n.id}${heightOf(n) > CARD_H ? `^${heightOf(n)}` : ''}>${targetsOf(n).map((t) => `${t.port}:${t.target}`).join(',')}`)
     .join('|')
 }
 
+/** 在 (x, y) 放一張新卡（一般高度）會不會碰到既有的卡；heights 給比一般高的卡 */
+const occupied = (layout: Layout, existing: string[], x: number, y: number, heights: Heights) =>
+  existing.some((id) => {
+    const p = layout.nodes[id]
+    return !!p && Math.abs(p.x - x) < CARD_W + 8 && y < p.y + (heights[id] ?? CARD_H) + 8 && p.y < y + CARD_H + 8
+  })
+
 /** 新節點放在錨點右側，被占用就往下推 */
-export function placeNew(layout: Layout, anchorId: string | null, existing: string[]): { x: number; y: number } {
+export function placeNew(layout: Layout, anchorId: string | null, existing: string[], heights: Heights = {}): { x: number; y: number } {
   const anchor = (anchorId && layout.nodes[anchorId]) || existing.map((id) => layout.nodes[id]).filter(Boolean).at(-1)
   let x = anchor ? anchor.x + CARD_W + GAP_X : 0
-  const y0 = anchor ? anchor.y : 0
-  let y = y0
-  const taken = (px: number, py: number) =>
-    existing.some((id) => {
-      const p = layout.nodes[id]
-      return p && Math.abs(p.x - px) < CARD_W + 8 && Math.abs(p.y - py) < CARD_H + 8
-    })
-  for (let i = 0; taken(x, y) && i < 200; i++) y += CARD_H + GAP_Y
+  let y = anchor ? anchor.y : 0
+  for (let i = 0; occupied(layout, existing, x, y, heights) && i < 200; i++) y += CARD_H + GAP_Y
   if (!Number.isFinite(x)) x = 0
   return { x, y }
 }
 
 /** 放在指定座標（卡片左上角）；與其他卡重疊就往下挪 */
-export function nudgeFree(layout: Layout, existing: string[], at: { x: number; y: number }): { x: number; y: number } {
-  const taken = (py: number) =>
-    existing.some((id) => {
-      const p = layout.nodes[id]
-      return p && Math.abs(p.x - at.x) < CARD_W + 8 && Math.abs(p.y - py) < CARD_H + 8
-    })
+export function nudgeFree(layout: Layout, existing: string[], at: { x: number; y: number }, heights: Heights = {}): { x: number; y: number } {
   let y = at.y
-  for (let i = 0; taken(y) && i < 200; i++) y += CARD_H + GAP_Y
+  for (let i = 0; occupied(layout, existing, at.x, y, heights) && i < 200; i++) y += CARD_H + GAP_Y
   return { x: at.x, y }
 }
 

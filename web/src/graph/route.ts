@@ -7,6 +7,11 @@ export interface Pt {
   x: number
   y: number
 }
+/** 卡片左上角；h 省略時是一般高度 */
+export interface CardPos extends Pt {
+  h?: number
+}
+const heightOf = (p: CardPos) => p.h ?? CARD_H
 export type RouteKind = 'forward' | 'back' | 'column'
 /** 移除鈕相對路線中點的偏好方向 */
 export type Side = 'up' | 'down' | 'right'
@@ -63,10 +68,11 @@ export function routeKind(a: Pt, b: Pt): RouteKind {
  * @param a 來源卡左上角；@param b 目標卡左上角
  * @param cards 所有卡的左上角（繞行時避開）
  */
-export function routeEdge(from: Pt, a: Pt, b: Pt, cards: readonly Pt[]): Route {
+export function routeEdge(from: Pt, a: CardPos, b: CardPos, cards: readonly CardPos[]): Route {
   const kind = routeKind(a, b)
+  const [ha, hb] = [heightOf(a), heightOf(b)]
   if (kind === 'forward') {
-    const end = { x: b.x, y: b.y + CARD_H / 2 }
+    const end = { x: b.x, y: b.y + hb / 2 }
     const c = Math.max(32, (end.x - from.x) / 2)
     return {
       d: `M${at(from)} C${fmt(from.x + c)} ${fmt(from.y)} ${fmt(end.x - c)} ${fmt(end.y)} ${at(end)}`,
@@ -79,20 +85,20 @@ export function routeEdge(from: Pt, a: Pt, b: Pt, cards: readonly Pt[]): Route {
     }
   }
   if (kind === 'back') {
-    const end = { x: b.x, y: b.y + CARD_H / 2 }
+    const end = { x: b.x, y: b.y + hb / 2 }
     const x1 = from.x + ROUTE_OUT
     const x2 = end.x - ROUTE_OUT
     const inSpan = cards.filter((p) => p.x + CARD_W > x2 && p.x < x1)
-    const yc = Math.max(a.y, b.y, ...inSpan.map((p) => p.y)) + CARD_H + ROUTE_OUT
+    const yc = Math.max(a.y + ha, b.y + hb, ...inSpan.map((p) => p.y + heightOf(p))) + ROUTE_OUT
     const points = [from, { x: x1, y: from.y }, { x: x1, y: yc }, { x: x2, y: yc }, { x: x2, y: end.y }, end]
     return { d: polyPath(points), kind, points, end, mid: { x: (x1 + x2) / 2, y: yc }, side: 'down', length: lengthOf(points) }
   }
   const down = b.y > a.y
   const xr = Math.max(a.x, b.x) + CARD_W + ROUTE_OUT
-  const end = { x: b.x + CARD_W / 2, y: down ? b.y : b.y + CARD_H }
-  const gap = down ? b.y - (a.y + CARD_H) : a.y - (b.y + CARD_H)
-  const near = down ? b.y - ROUTE_OUT : b.y + CARD_H + ROUTE_OUT
-  const yy = gap >= SMALL_GAP || gap < 0 ? near : down ? (a.y + CARD_H + b.y) / 2 : (b.y + CARD_H + a.y) / 2
+  const end = { x: b.x + CARD_W / 2, y: down ? b.y : b.y + hb }
+  const gap = down ? b.y - (a.y + ha) : a.y - (b.y + hb)
+  const near = down ? b.y - ROUTE_OUT : b.y + hb + ROUTE_OUT
+  const yy = gap >= SMALL_GAP || gap < 0 ? near : down ? (a.y + ha + b.y) / 2 : (b.y + hb + a.y) / 2
   const points = [from, { x: xr, y: from.y }, { x: xr, y: yy }, { x: end.x, y: yy }, end]
   return { d: polyPath(points), kind, points, end, mid: { x: xr, y: (from.y + yy) / 2 }, side: 'right', length: lengthOf(points) }
 }

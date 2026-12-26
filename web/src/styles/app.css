@@ -1074,3 +1074,21 @@ fieldset.cd-sub { border: 0; min-width: 0; }
 .au-use { background: var(--color-surface); }
 .au-say, .au-say b, .spl-who, .au-name, .cd-body, .au-ex li a { overflow-wrap: anywhere; }
 .dlg:has(> .au-wide) { max-width: 860px; }
+
+/* ---------- A/B 分流 5 組以上：組名寫進卡片，一組一列、一列一個出口（audience-surge.md .cnode.many） ---------- */
+.cnode.many { justify-content: flex-start; padding-bottom: 0; }
+.cnode.many .n-name { -webkit-line-clamp: 1; line-clamp: 1; flex: none; }
+.n-vars { display: block; margin: 3px -12px 0 -14px; }
+.n-var { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); height: 28px; padding: 0 var(--space-4) 0 14px; border-top: 1px solid var(--color-border); font-size: var(--text-sm); line-height: 1.4; }
+.n-var > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.n-var > span:last-child { flex: none; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+/* 列距 28px：出口觸控區跟著收成 28 高，不蓋到上下列 */
+.canvas-wrap .react-flow__handle.out-hd.row, .out-hd.row .out-btn { height: 28px; }
+/* 唯讀圖的節點卡同一套；gap 與編輯畫布一致，出口才對得到列。狀態框加粗時上內距扣回來 */
+.node.many { justify-content: flex-start; gap: 2px; padding-bottom: 0; }
+.node.many .n-name { -webkit-line-clamp: 1; line-clamp: 1; flex: none; }
+.node.many.visited, .node.many.cancelled { padding-top: 9px; }
+.node.many.current, .node.many.stopped, .node.many.failed { padding-top: 8px; }
+.node.many .n-vars + .n-type, .node.many .n-vars + .n-stat { margin-top: auto; margin-bottom: auto; }
+/* 圖示鈕在窄螢幕寬高都要有觸控大小 */
+@media (max-width: 640px) { .zbar .btn.sm { min-width: var(--touch-target); } }

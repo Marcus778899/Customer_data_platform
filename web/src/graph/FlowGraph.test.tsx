@@ -18,6 +18,7 @@ const model = (state: NodeState): GraphModel => ({
       id: 'n1',
       x: 16,
       y: 16,
+      h: CARD_H,
       data: { name: '一個相當長的節點名稱用來測試截斷', type: 'SendMessageNode', typeText: '發送訊息', category: 'send', categoryLabel: '發送', state },
     },
   ],

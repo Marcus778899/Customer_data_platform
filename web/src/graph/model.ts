@@ -2,7 +2,8 @@ import { Graph, layout } from '@dagrejs/dagre'
 import type { Delivery, EnrollmentStatus, JourneyVersion, NodeStat, TraceEntry } from '../api/types'
 import { TERMINAL } from '../format'
 import { cancelWhy, foldStopped, nodeTypeText } from '../plain'
-import { CARD_H, CARD_H_STAT, CARD_W } from './card'
+import { outputSpecs, variantsOf } from '../canvas/model'
+import { CARD_H, CARD_H_STAT, CARD_W, cardHeight, isMany, outletY } from './card'
 
 export const RANK_SEP = 32
 export const NODE_SEP = 32
@@ -45,16 +46,22 @@ export interface FlowNodeData extends Record<string, unknown> {
   cancelNote?: string
   /** 節點統計（旅程頁）；沒有 = 不顯示人數 */
   stat?: { entered: number; current: number }
+  /** 5 組以上的 A/B 分流：組名寫進卡片，y 是該組出口相對卡片上緣的位置 */
+  rows?: { port: string; label: string; weight: number; y: number }[]
 }
 export interface PlacedNode {
   id: string
   x: number
   y: number
+  /** 這張卡的實際高度 */
+  h: number
   data: FlowNodeData
 }
 export interface PlacedEdge {
   id: string
   source: string
+  /** 來源出口 */
+  port: string
   target: string
   taken: boolean
   /** 有軌跡且這條線沒走過 */
@@ -66,7 +73,7 @@ export interface GraphModel {
   edges: PlacedEdge[]
   width: number
   height: number
-  /** 卡片高（同一張圖不混用）：有統計或軌跡 144，其餘 120 */
+  /** 一般卡片高：有統計或軌跡 144，其餘 120（5 組以上的 A/B 分流另看各節點的 h） */
   cardH: number
   /** 文字版節點清單（依連線順序） */
   textOrder: string[]
@@ -164,12 +171,26 @@ export function buildModel(def: JourneyVersion, overlay: TraceOverlay | null, st
   const g = new Graph()
   g.setGraph({ rankdir: 'LR', nodesep: NODE_SEP, ranksep: RANK_SEP, marginx: MARGIN, marginy: MARGIN, acyclicer: 'greedy' })
   g.setDefaultEdgeLabel(() => ({}))
-  for (const n of def.nodes) g.setNode(n.id, { width: CARD_W, height: cardH })
-  const rawEdges: { id: string; source: string; target: string }[] = []
+  // 5 組以上的 A/B 分流：比一般卡高；軌跡次數那行字只有需要時才另留一列
+  const rowsById = new Map<string, FlowNodeData['rows']>()
+  for (const n of def.nodes) {
+    if (n.type !== 'SplitTestNode') continue
+    const variants = variantsOf(n)
+    if (!isMany(variants.length)) continue
+    rowsById.set(n.id, outputSpecs(n).map((s, i) => ({ port: s.port, label: s.label, weight: variants[i].weight, y: outletY(i, variants.length) })))
+  }
+  const heightOf = (id: string) => {
+    const rows = rowsById.get(id)
+    if (!rows) return cardH
+    const extra = statById.has(id) || (overlay?.passes?.get(id) ?? 0) >= 2
+    return cardHeight(rows.length, extra)
+  }
+  for (const n of def.nodes) g.setNode(n.id, { width: CARD_W, height: heightOf(n.id) })
+  const rawEdges: { id: string; source: string; port: string; target: string }[] = []
   for (const n of def.nodes) {
     for (const [port, target] of Object.entries(outsOf(n))) {
       if (!ids.has(target)) continue
-      rawEdges.push({ id: edgeId(n.id, port), source: n.id, target })
+      rawEdges.push({ id: edgeId(n.id, port), source: n.id, port, target })
       g.setEdge(n.id, target)
     }
   }
@@ -183,7 +204,7 @@ export function buildModel(def: JourneyVersion, overlay: TraceOverlay | null, st
     if (s && Number.isFinite(s.x) && Number.isFinite(s.y)) pos.set(n.id, { x: s.x, y: s.y })
     else {
       const p = g.node(n.id)
-      pos.set(n.id, { x: p.x - CARD_W / 2, y: p.y - cardH / 2 })
+      pos.set(n.id, { x: p.x - CARD_W / 2, y: p.y - heightOf(n.id) / 2 })
     }
   }
 
@@ -206,7 +227,8 @@ export function buildModel(def: JourneyVersion, overlay: TraceOverlay | null, st
     if (state === 'current' && (overlay?.currentVisit ?? 1) >= 2) data.visit = overlay!.currentVisit
     const st = statById.get(n.id)
     if (st) data.stat = { entered: st.entered, current: st.current }
-    return { id: n.id, ...pos.get(n.id)!, data }
+    data.rows = rowsById.get(n.id)
+    return { id: n.id, ...pos.get(n.id)!, h: heightOf(n.id), data }
   })
   const edges: PlacedEdge[] = rawEdges.map((e) => ({
     ...e,
@@ -215,7 +237,7 @@ export function buildModel(def: JourneyVersion, overlay: TraceOverlay | null, st
     back: pos.get(e.target)!.x <= pos.get(e.source)!.x,
   }))
   const width = Math.max(...nodes.map((n) => n.x + CARD_W), 0) + MARGIN
-  const height = Math.max(...nodes.map((n) => n.y + cardH), 0) + MARGIN * 2
+  const height = Math.max(...nodes.map((n) => n.y + n.h), 0) + MARGIN * 2
   return { nodes, edges, width, height, cardH, textOrder: textOrder(def) }
 }
 
