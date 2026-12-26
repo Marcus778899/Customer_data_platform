@@ -311,6 +311,20 @@ class LandingImporterTest {
     }
 
     @Test
+    void errorOnEventRow_belowMaxAttempts_rollsBackThatRow_defersRetry_andTickStillCleansUp() {
+        store.events.add(event(1));
+        EventImportProcessor processor =
+                (row, now) -> {
+                    throw new StackOverflowError("simulated");
+                };
+        importer(10, 5, processor).tick();
+        assertThat(store.calls).containsExactly("failEvent 1 " + NOW.plus(RETRY)); // 未達上限：不寫終態
+        // 客戶佇列空取件、事件列回滾、新交易記失敗、事件佇列空取件、清理
+        assertThat(txEvents).containsExactly("commit", "rollback", "commit", "commit", "commit");
+        assertThat(store.deleteCalls).isEqualTo(1);
+    }
+
+    @Test
     void errorWhileRecordingFailure_doesNotStopCleanup() {
         FakeStore broken =
                 new FakeStore() {
