@@ -514,6 +514,7 @@ textarea { font: inherit; padding: var(--space-2) var(--space-3); border: 1px so
 .sentence > select { grid-area: o; }
 .sentence > input, .sentence > .lv, .sentence > select ~ select { grid-area: v; }
 .sentence > .x2 { grid-area: x; min-width: 44px; }
+.sentence > .chips { grid-area: auto; grid-column: 1 / -1; }
 .sentence .sf { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .sentence select, .sentence input { width: 100%; min-width: 0; }
 .sentence .x2 { padding: 0; }
