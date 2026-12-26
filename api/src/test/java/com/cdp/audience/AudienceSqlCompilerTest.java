@@ -15,11 +15,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -71,7 +72,26 @@ class AudienceSqlCompilerTest {
                 .doesNotContain("city")
                 .doesNotContain("50000");
         assertThat(f.params().values())
-                .contains("y_value", "%_value", "abc_value", "buy", "amount", "city", new BigDecimal("5"));
+                .contains("y_value", "%_value", "[\"5\",5,\"abc_value\"]", "buy", "amount", "city");
+    }
+
+    @Test
+    void arrayValuesAreOneParameterWhateverTheirCount() {
+        String many = IntStream.range(0, 100)
+                .mapToObj(i -> "'" + i + "'")
+                .collect(Collectors.joining(",", "[", "]"));
+        for (String op : List.of("CONTAINS_ANY", "CONTAINS_ALL")) {
+            SqlFragment one = sql(attr("tags", op, "['1']"));
+            SqlFragment hundred = sql(attr("tags", op, many));
+            assertThat(hundred.sql()).isEqualTo(one.sql());
+            assertThat(hundred.params()).hasSameSizeAs(one.params());
+        }
+    }
+
+    @Test
+    void arrayValuesKeepCommasQuotesAndOnlyNumericTextAsNumbers() {
+        SqlFragment f = sql(attr("tags", "CONTAINS_ALL", "['a,b','5.0','x\\'y']"));
+        assertThat(f.params().values()).contains("[{\"s\":\"a,b\"},{\"s\":\"5.0\",\"n\":5.0},{\"s\":\"x\\\"y\"}]");
     }
 
     @Test
@@ -90,7 +110,7 @@ class AudienceSqlCompilerTest {
         assertThat(sql(attr("city", "IS_NOT_NULL", null)).sql()).contains("<> 'null'");
         assertThat(sql(attr("tags", "IS_EMPTY", null)).sql()).contains("'[]'::jsonb");
         assertThat(sql(attr("tags", "NOT_CONTAINS", "'a'")).sql()).contains("not exists");
-        assertThat(sql(attr("tags", "CONTAINS_ALL", "['a','b']")).sql()).contains(" and exists");
+        assertThat(sql(attr("tags", "CONTAINS_ALL", "['a','b']")).sql()).contains("not exists (select 1");
         assertThat(sql(attr("age", "BETWEEN", "[1,2]")).sql()).contains(" between ");
         assertThat(sql(attr("vip", "EQ", "true")).sql()).contains("to_jsonb");
         for (String op : List.of("BEFORE", "AFTER")) {

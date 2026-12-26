@@ -207,22 +207,44 @@ public class AudienceSqlCompiler {
             return n + " " + COMPARISONS.get(op) + " " + param(Values.number(value));
         }
 
+        /**
+         * 值一律合成一個 JSON 參數：佔位符數不隨值的個數增加，展開引用受眾後才不會超過協定上限。字串元素要完全相同；number 元素在 value
+         * 是數字寫法時比數值（jsonb 的包含判斷對數字比的是數值）。
+         */
         private String array(String v, String op, JsonNode value) {
-            if (op.equals("NOT_CONTAINS")) {
-                return "not " + element(v, value.asString());
+            if (op.equals("CONTAINS_ALL")) {
+                // 每個值是 {"s": 字串, "n": 數值}；不是數字寫法就沒有 n，number 元素比不到
+                List<Map<String, Object>> wanted = new ArrayList<>();
+                value.forEach(x -> wanted.add(wanted(x.asString())));
+                return "not exists (select 1 from jsonb_array_elements(" + jsonParam(wanted)
+                        + ") as want(w) where not exists (select 1 from jsonb_array_elements(" + v
+                        + ") as el(x) where case jsonb_typeof(el.x) when 'string' then el.x = want.w -> 's' "
+                        + "when 'number' then el.x = want.w -> 'n' else false end))";
             }
-            List<String> parts = new ArrayList<>();
-            value.forEach(x -> parts.add(element(v, x.asString())));
-            return "(" + String.join(op.equals("CONTAINS_ALL") ? " and " : " or ", parts) + ")";
+            List<Object> candidates = new ArrayList<>();
+            if (value.isArray()) {
+                value.forEach(x -> candidates.addAll(wanted(x.asString()).values()));
+            } else {
+                candidates.addAll(wanted(value.asString()).values());
+            }
+            String any = "exists (select 1 from jsonb_array_elements(" + v
+                    + ") as el(x) where case when jsonb_typeof(el.x) in ('string', 'number') then " + jsonParam(candidates)
+                    + " @> el.x else false end)";
+            return op.equals("NOT_CONTAINS") ? "not " + any : "(" + any + ")";
         }
 
-        /** 字串元素要完全相同；number 元素在 value 是數字寫法時比數值。 */
-        private String element(String v, String value) {
-            String text = "when 'string' then (el.x #>> '{}') = cast(" + param(value) + " as text) ";
+        private Map<String, Object> wanted(String value) {
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("s", value);
             BigDecimal n = Values.numeric(value);
-            String number = n == null ? "" : "when 'number' then cast(el.x #>> '{}' as numeric) = " + param(n) + " ";
-            return "exists (select 1 from jsonb_array_elements(" + v + ") as el(x) where case jsonb_typeof(el.x) "
-                    + text + number + "else false end)";
+            if (n != null) {
+                out.put("n", n);
+            }
+            return out;
+        }
+
+        private String jsonParam(Object value) {
+            return "cast(" + param(json.writeValueAsString(value)) + " as jsonb)";
         }
 
         /** 字串不是合法日期（時間）就不成立，不讓轉型錯誤弄壞整個查詢。 */
