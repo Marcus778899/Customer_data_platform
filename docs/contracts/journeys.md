@@ -273,8 +273,8 @@ journey-engine §3.1 `POST /api/v1/journeys` 第二版仍可用（金鑰、demo-
 | `waiting_count` | int | `OPEN`：等待名單目前人數；其他：結束當下的人數 |
 | `threshold` | int | 觸發暫停時的門檻 |
 | `held_at` `updated_at` | time | 開始暫停；最近一次重算更新的時間 |
-| `resolved_by` `resolved_at` | `UserRef` \| null、time \| null | 放行或略過的人與時間；`OPEN` 皆為 `null`；管理金鑰與 `CANCELLED` 的 `resolved_by` 為 `null` |
-| `note` | string \| null | 放行或略過時的說明，≤ 200 字；`CANCELLED` 為系統寫的原因 |
+| `resolved_by` `resolved_at` | `UserRef` \| null、time \| null | 放行、略過的人；結束的時間（含取消）。`OPEN` 兩者皆 `null`；`RELEASED` `SKIPPED` `CANCELLED` 的 `resolved_at` 必有值；`resolved_by` 在管理金鑰操作與 `CANCELLED` 為 `null` |
+| `note` | string \| null | 放行或略過時的說明，≤ 200 字，沒填為 `null`；`CANCELLED` 必有值，畫面直接顯示，為下列之一（白話中文，不含任何 ID、代碼）：「旅程已停止，等待的客戶不會進入。」「新版本改了這個入口的受眾，等待的客戶不會進入。」「新版本拿掉了這個入口，等待的客戶不會進入。」 |
 
 | Method | Path | Request | 成功 | 錯誤 |
 |---|---|---|---|---|
@@ -283,6 +283,7 @@ journey-engine §3.1 `POST /api/v1/journeys` 第二版仍可用（金鑰、demo-
 | POST | `/api/v1/entry-holds/{hold_id}/release` | `waiting_count`（管理員看到的人數，必填）、`note`? | `200` `EntryHold`（`RELEASED`）；旅程進度由背景逐筆建立 | `400`、`404`、`409` `ENTRY_HOLD_CHANGED`（目前人數比 `waiting_count` 多）／`ENTRY_HOLD_CLOSED`（不是 `OPEN`） |
 | POST | `/api/v1/entry-holds/{hold_id}/skip` | 同上 | `200` `EntryHold`（`SKIPPED`） | 同上 |
 
+- `waiting_count` 為整數 ≥ 0；放行與略過都接受 0。目前人數 ≤ `waiting_count` 就成功，處理的是當下的等待名單，回應的 `waiting_count` 為實際人數。目前人數為 0 時照樣轉 `RELEASED`／`SKIPPED`、入口恢復，不建任何旅程進度；帶 0 但目前已有人 → `409` `ENTRY_HOLD_CHANGED`
 - 四個端點都只有 `ADMIN`（含管理金鑰）。紀錄不提供刪除；已刪除的旅程不列出、以 `hold_id` 查為 `404`
 - 管理員從哪裡知道：`open_count` 供導覽或旅程列表顯示待處理數（前端在載入頁面時查，沒有推播或寄信）；旅程頁看 `has_entry_hold`，再以 `journey_id` 查明細。開始暫停時後端另記 `log.warn`（只含 ID 與人數）
 - 送審前人數（§4.2）的回應另帶 `cancelled_holds`：`{ "node_id", "waiting_count" }[]`，發佈這份草稿會取消的暫停與人數（沒有為 `[]`），讓送審與核准的人知道這些人不會進旅程
