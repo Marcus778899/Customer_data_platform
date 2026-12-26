@@ -166,6 +166,66 @@ class AudienceServiceTest {
     }
 
     @Test
+    void cycleFromASingleLeafRootIsReportedOnSaveTrialAndSample() {
+        given("A", definitionJson(LEAF));
+        given("B", definitionJson(segment("A", true)));
+        String back = definitionJson(segment("B", true));
+        JsonNode trial = body("n", back, ",'segment_id':'A'");
+
+        for (Runnable call : List.<Runnable>of(
+                () -> service.update("A", body("名A", back, ",'version':1"), EDITOR),
+                () -> service.estimateDraft(trial, EDITOR),
+                () -> service.sampleDraft(trial, EDITOR))) {
+            ApiException e = failure(call);
+            assertThat(e.code()).isEqualTo(ErrorCode.AUDIENCE_CYCLE);
+            assertThat(e.getMessage()).contains("名A → 名B → 名A");
+            assertThat(e.errors())
+                    .isEqualTo(List.of(new FieldError(
+                            "definition.tree.segment_id", "「名B」已經用到「名A」，不能再反過來引用它，請改選別的受眾。")));
+        }
+        verify(store, never()).insertVersion(any());
+    }
+
+    @Test
+    void cycleThroughAnExclusionIsReportedOnTrialAndSample() {
+        given("A", definitionJson(LEAF));
+        given("B", definitionJson(LEAF, "A"));
+        JsonNode trial = body("n", definitionJson(LEAF, "B"), ",'segment_id':'A'");
+
+        for (Runnable call : List.<Runnable>of(
+                () -> service.estimateDraft(trial, EDITOR), () -> service.sampleDraft(trial, EDITOR))) {
+            assertThat(failure(call).errors())
+                    .extracting(x -> ((FieldError) x).field())
+                    .containsExactly("definition.exclusions[0].segment_id");
+        }
+    }
+
+    @Test
+    void referencingItselfIsACycle() {
+        given("A", definitionJson(LEAF));
+
+        ApiException e = failure(() ->
+                service.update("A", body("名A", definitionJson(segment("A", true)), ",'version':1"), EDITOR));
+
+        assertThat(e.getMessage()).contains("名A → 名A");
+        assertThat(e.errors())
+                .isEqualTo(List.of(new FieldError("definition.tree.segment_id", "受眾不能引用自己，請改選別的受眾。")));
+    }
+
+    @Test
+    void nestedGroupReferenceHasItsFullPath() {
+        given("A", definitionJson(LEAF));
+        String tree = "{'op':'AND','children':[" + LEAF + ",{'op':'NOT','children':[" + segment("A", true) + "]}]}";
+
+        ApiException e =
+                failure(() -> service.estimateDraft(body("n", definitionJson(tree), ",'segment_id':'A'"), EDITOR));
+
+        assertThat(e.errors())
+                .extracting(x -> ((FieldError) x).field())
+                .containsExactly("definition.tree.children[1].children[0].segment_id");
+    }
+
+    @Test
     void deleteIsBlockedWhileReferenced() {
         given("A", definitionJson(LEAF));
         given("B", definitionJson(LEAF, "A"));
