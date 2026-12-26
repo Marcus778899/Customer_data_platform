@@ -25,6 +25,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import com.cdp.acceptance.engine.EngineTestSupport;
 import com.cdp.acceptance.engine.EngineTestSupport.MutableClock;
+import com.cdp.acceptance.journeyaudienceapi.DictionarySetup;
 import com.cdp.acceptance.security.AuthHttp;
 import com.cdp.acceptance.security.AuthHttp.Resp;
 import com.cdp.engine.runtime.AdvanceLoop;
@@ -322,6 +323,7 @@ class TraceStopCloseAcceptanceTest {
                         node("wait_2", "WaitDelayNode", Map.of("duration", "P1D"), Map.of("next", "end_1")),
                         node("end_1", "EndNode", Map.of(), Map.of()))));
 
+        DictionarySetup.enableFor(port, d);
         String editor = login("EDITOR");
         String admin = login("ADMIN");
         String id = ok(session(editor, "POST", "/api/v1/journeys/drafts", Map.of("name", d.get("name"))), 201)

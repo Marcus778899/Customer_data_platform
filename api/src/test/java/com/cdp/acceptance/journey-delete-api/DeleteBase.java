@@ -18,6 +18,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import com.cdp.acceptance.engine.EngineTestSupport;
 import com.cdp.acceptance.engine.EngineTestSupport.MutableClock;
+import com.cdp.acceptance.journeyaudienceapi.DictionarySetup;
 import com.cdp.acceptance.security.AuthHttp;
 import com.cdp.acceptance.security.AuthHttp.Resp;
 
@@ -122,7 +123,9 @@ abstract class DeleteBase {
     protected Resp saveRaw(Actor a, String id, int revision) throws Exception {
         Map<String, Object> b = new LinkedHashMap<>();
         b.put("revision", revision);
-        b.put("definition", plainDef("刪除-" + uniq(), "evt_" + uniq()));
+        Map<String, Object> definition = plainDef("刪除-" + uniq(), "evt_" + uniq());
+        DictionarySetup.enableFor(port, definition);
+        b.put("definition", definition);
         b.put("layout", null);
         return as(a, "PUT", "/api/v1/journeys/" + id + "/draft", b);
     }

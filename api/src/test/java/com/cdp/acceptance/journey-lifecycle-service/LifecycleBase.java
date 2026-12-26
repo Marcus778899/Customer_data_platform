@@ -22,6 +22,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import com.cdp.acceptance.engine.EngineTestSupport;
 import com.cdp.acceptance.engine.EngineTestSupport.MutableClock;
+import com.cdp.acceptance.journeyaudienceapi.DictionarySetup;
 import com.cdp.acceptance.security.AuthHttp;
 import com.cdp.acceptance.security.AuthHttp.Resp;
 import com.cdp.delivery.relay.OutboxRelay;
@@ -191,6 +192,7 @@ abstract class LifecycleBase {
     }
 
     protected Resp saveRaw(Actor a, String journeyId, int revision, Object definition) throws Exception {
+        if (definition instanceof Map<?, ?> d) DictionarySetup.enableFor(port, d);
         Map<String, Object> b = new LinkedHashMap<>();
         b.put("revision", revision);
         b.put("definition", definition);
