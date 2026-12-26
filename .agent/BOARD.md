@@ -140,8 +140,8 @@
 | audience-demo-data | backend | done | 0 | PR #385 |
 | field-registry-ui | frontend | done | 1 | PR #386 |
 | audience-surge-ui | designer | done | 1 | PR #394 |
-| audience-core-api | backend | qa | 1 | PR #396；第 2 輪等 CI |
-| audience-builder-ui | frontend | qa | 0 | 等 CI 與 qa B |
+| audience-core-api | backend | done | 2 | PR #396 |
+| audience-builder-ui | frontend | qa-fail | 1 | PR #397；qa FAIL 1 |
 | audience-contract-clarify | architect | done | 0 | PR #395 |
 
 ## 卡住／待甲方決定
@@ -211,17 +211,13 @@
 - v0.5.0 後續單：audience-surge-ui（designer，D-108 放行／略過畫面，等兩張設計單合併）；suppression-export-design／-ui（D-102～D-105，audience-core-api 合併後）；條件句、人數、樣本三個元件補進 MASTER.md。後端單在 sandbox 跑 make check 要用 JAVA_TOOL_OPTIONS 指定 tmpdir 與 mockito agent（寫法見 .agent/reports/audience-ui.qa.md）
 - v0.5.0 排程（docs/design/audience.md 派工表）：前端 5 張都改 app.css 必須依序 ui-polish-fix → field-registry-ui → audience-builder-ui → canvas-dictionary-ui → canvas-audience-ui（後者偏大，開單時考慮拆出 D-108 畫面）；後端第 2 批起依序；前後端可平行
 - 工具誤判（2026-12-25）：ae pr ruling audience-design 印「仲裁提到的測試 web/tests/acceptance、WA/canvas-fit-fix/editor-fit.test.tsx、WA/canvas-zoom-filter-fix/css-rules.test.ts 不在這張單的『驗收測試』範圍：先 ae task amend 寫一行…」；這張是 docs 設計單，仲裁只是在說之後的實作單會受影響，不該加進範圍。未加，直接照仲裁追加
-- 開 journey-audience-api 時：把 A/trace-stop-close-api/TraceStopCloseAcceptanceTest.java 加進驗收測試範圍（準備資料處補啟用事件，斷言不改）；設計的受影響測試表沒有它
 - 下張 architect 單順手：docs/design/audience.md 受影響測試表補 journey-review-ui/queue-history.test.tsx（ui-polish-fix）。下張 designer 單：rv-review-states 舊文字更新、註明 fx-review 標頭以下不變、追認審核頁非管理員提示「你可以查看送審內容；若是你送的，可在旅程頁撤回送審。」
 - v0.5.0 uat 目視（ui-polish-fix）：點出口標籤是否誤觸接點、最右欄節點標籤是否被畫布邊緣切掉、小地圖拖曳與滾輪縮放
 - v0.5.0 部署注意（發版前告訴甲方）：V15 升級時 Flyway 帳號必須是核心資料庫擁有者或超級使用者，否則升級中止、核心起不來；升級期間收件區兩張表會鎖住、送件等待；送件帳號連其他資料庫要在 pg_hba.conf 限定並中斷既有連線（tools/landing/README.md）
 - uat 確認後關 issue：#362～#365（PR #377）、#354（PR #376）、#351 #356 #361（PR #378）
-- 開 journey-audience-api 時併入缺陷修正：DefaultEnrollmentAdvancer.terminate 補完軌跡列時清掉 evaluated（達成目標、全域退出、喚醒後結束），修法與驗收條件見 .agent/reports/trace-stop-close-api.review.md
 - 開 audience-entry-engine 時：保留 JourneyStopSweeper 的補完行為，並把 A/trace-stop-close-api/ 列為須維持通過。下張 architect 單：spec 07 §5 補「非喚醒的結束補完該列時保留原 evaluated」。uat 目視一筆新的停止資料（軌跡停在等待節點顯示已中止、進階資訊沒有尚未離開）
 - uat 實跑（audience-demo-data）：make demo-customers 跑兩次（客戶 300、事件 1101 筆不重複、landing 全部 APPLIED、demo_seed_etl 為 NOLOGIN、沒有新增旅程進度）、make demo-seed WITH_ADMIN=1（事件欄位出現 amount）；剛好 90 天的客戶 23 小時後會過期，核對人數前先重跑；欄位要先由管理員啟用
 - 開 audience-core-api／audience-entry-engine 時寫進背景（field-registry-api 回報）：cdp.audience.* 設定的空字串要當預設值，@Scheduled(fixedDelayString) 直接讀會失敗，比照 FieldObserver 用 SchedulingConfigurer；接點 FieldStore.audienceNamesUsingField／audienceNamesUsingEvent 目前回空清單，由 audience-core-api 補；V16 回填與 /values 對大資料量的耗時併入 audience-perf-test
-- 開 journey-audience-api 時併入（audience-demo-data review）：customers.py 三項小修——SIGHUP 也撤銷送件帳號、刪 event 加 AND backfill、查帳號狀態失敗時提示手動撤銷；細節見 .agent/reports/audience-demo-data.review.md
-- 偶發測試（2026-12-25）：RowErrorIsolationAcceptanceTest.errorOnOneEventRow_failsOnlyThatRow_andQueuesAndCleanupContinue（landing-hardening-api，已合併）在 PR #383 的 CI（run 51809931547）出現 UnfinishedStubbing，跟該 PR 無關，已重跑；原因待查，再出現或確認是競態就開 fix 單
 - v0.5.0 部署注意（發版前告訴甲方，接在 V15 那條後）：V16 會展開全部客戶屬性與事件來回填，跑完前新版核心不會啟動，耗時未量（併入 audience-perf-test）；甲方把 .env 的 CDP_SCHEDULER_POOL_SIZE 從 5 改成 7
 - 注意（2026-12-26）：同時跑 3 個以上會執行 make check 的 agent 會讓本機負載過高、前端測試整批逾時（landing-sender-guard-fix qa 回報環境問題 1 次）。沒改前端的單，qa 的前端結果以 PR CI 為準，本機不跑；同時跑完整 make check 的 agent 最多 2 個
 - v0.5.0 部署注意（接在 V15 那條後）：Flyway 帳號不是資料庫擁有者時，換成另一個非超級使用者的擁有者跑 V15 仍會失敗（會回滾、不傷資料）；可行做法是帳號不變、先由擁有者執行 REVOKE TEMPORARY ON DATABASE … FROM PUBLIC 再重啟，或改用超級使用者。收件區維運文件的補充 issue 要在發版前做完（landing-sender-guard-fix review，fast 單）
@@ -232,7 +228,9 @@
 - 下一張 designer 單追認 audience-builder-ui：沒填完按儲存擋下並跳到第一張、沒改內容仍可儲存、各預設值、規格沒寫的文案；清單在 .agent/reports/audience-builder-ui.json 的 open_questions
 - 開 entry-hold-ui 時：按「恢復入口」若又有人在等，後端回 409，畫面換成放行對話框並重打人數（規格有寫、沒另畫）
 - audience-perf-test 要量：受眾人數與樣本查詢、V17 建索引、V16 在 10 萬客戶與 100 萬事件下的耗時、/values 查客戶屬性、/event-definitions 的 recent_count
-- 2026-12-26 v0.5.0 進度：第一批全部合併；設計 PR #394 #395 甲方核可並合併。audience-core-api（PR #396，V17）測試全過、CI 卡覆蓋率（AudienceLimits.java 只有常數）；audience-builder-ui（PR #397）CI 過、qa B 中。接著：journey-audience-api、audience-perf-test、suppression-export-design（audience-core-api 合併後）；canvas-dictionary-ui（audience-builder-ui 合併後）→ canvas-card-ui → canvas-audience-ui → entry-hold-ui；#390 收件區維運文件補充（fast，發版前做完）；uat 要接真後端實跑欄位管理並目視全站下拉箭頭
+- 開 audience-entry-engine 時：重算直接用 memberSql、不走 AudienceQueries.limited；新設定 CDP_AUDIENCE_SCAN_TIMEOUT 空字串 = 預設值（audience-core-api review 建議 6）
+- 開 audience-perf-test 時：另量受眾 500 個時列表、單筆、試算與存檔的耗時（每次都載入全部受眾；audience-core-api review 建議 8）；要在電腦不休眠、沒有其他 agent 跑測試時做
+- 2026-12-26 v0.5.0 進度：受眾後端已合併（PR #396）。audience-builder-ui（PR #397）qa A 補 5 個問題的測試中（因電腦休眠中斷過兩次，已寫 locked-disabled、operator-switch 兩檔）→ lock → frontend 修。開單：landing-row-error-flaky-fix（偶發測試出現第 2 次）、journey-audience-api（V18）、suppression-export-design（V20 起）。接著：audience-entry-engine（V19）、suppression-export-ui（designer）、audience-perf-test；canvas-dictionary-ui（audience-builder-ui 合併後）→ canvas-card-ui → canvas-audience-ui → entry-hold-ui；#390 fast（發版前做完）；uat 要接真後端實跑欄位管理並目視全站下拉箭頭
 
 ## 注意事項（踩過的坑）
 
