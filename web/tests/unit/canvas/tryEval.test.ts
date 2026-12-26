@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { FILTER_OPS, opMenuLabel, opsFor, OP_GROUPS, unknownKindHint } from '../../../src/canvas/eventFilter'
-import { OPERATORS, type Cond, type CondLeaf } from '../../../src/canvas/model'
-import { buildExamples, conditionSentence, evalLeaf, evalTree, exampleFor, fragment, hasBadNot, hasUnsupported, isAttrLeaf, leavesOf, parseSample, prune, sampleFields } from '../../../src/canvas/tryEval'
+import { FILTER_OPS, opMenuLabel, OP_GROUPS } from '../../../src/canvas/eventFilter'
+import { type Cond, type CondLeaf } from '../../../src/canvas/model'
+import { buildExamples, conditionSentence, evalLeaf, evalTree, exampleFor, fragment, hasBadNot, hasUnsupported, isAttrLeaf, leavesOf, parseSample, prune, sampleFields, sampleValue } from '../../../src/canvas/tryEval'
 
 const MISSING = undefined
 // 契約 docs/contracts/journeys.md §4.1 共用測試向量（逐條）：[#, actual, operator, value, 結果]
@@ -334,19 +334,44 @@ describe('buildExamples：有解就找得到、無解才說矛盾', () => {
 })
 
 describe('比較選單文字與分組（canvas-interaction §3）', () => {
-  it('11 個比較依序、符號在全形括號內；model.OPERATORS 同一套文字', () => {
-    expect(FILTER_OPS.map((o) => opMenuLabel(o.value))).toEqual(['大於（>）', '至少（≥）', '小於（<）', '至多（≤）', '等於', '不等於', '包含', '是其中之一', '不是其中任何一個', '有填', '沒填'])
-    expect(OPERATORS.map((o) => o.label)).toEqual(FILTER_OPS.map((o) => o.menu))
-    expect(OPERATORS.filter((o) => o.noValue).map((o) => o.value)).toEqual(['IS_NOT_NULL', 'IS_NULL'])
+  it('比較依序、符號在全形括號內；是或否列「是」「否」', () => {
+    expect(FILTER_OPS.map((o) => opMenuLabel(o.value))).toEqual(['大於（>）', '至少（≥）', '小於（<）', '至多（≤）', '等於', '不等於', '包含', '是其中之一', '不是其中任何一個', '有填', '沒填', '是', '否'])
+    expect(OP_GROUPS.map((g) => g.label)).toEqual(['數字比大小', '比對內容', '有沒有填'])
     expect(opMenuLabel('X')).toBe('X')
   })
-  it('分組名與 opsFor：型別已知不列不適用項目', () => {
-    expect(OP_GROUPS.map((g) => g.label)).toEqual(['數字比大小', '比對內容', '有沒有填'])
-    expect(opsFor('properties.utm_source', '').map((o) => o.value)).not.toContain('GT')
-    expect(opsFor('properties.cart_total', '').map((o) => o.value)).not.toContain('IN')
-    expect(opsFor('', '').length).toBe(11)
+})
+
+describe('依欄位型別的試算（journeys.md §4.1 向量 26～29）', () => {
+  it.each([
+    [26, [5, 7], '5', true],
+    [27, [5.0], '5', true],
+    [28, [5], 'abc', false],
+    [29, ['1'], 1, false],
+  ] as const)('#%i', (_n, actual, value, pass) => {
+    expect(evalLeaf(actual, 'CONTAINS', value)).toBe(pass)
   })
-  it('型別不明說明文字', () => {
-    expect(unknownKindHint('amount')).toBe('系統不知道『amount』是數字還是文字。要比大小，請在比較欄選『數字比大小』那一組的項目（大於、至少、小於、至多），500 會當成數字比對。')
+  it('樣本依型別轉換：清單用分隔符號切開、數字樣子的元素當數字', () => {
+    expect(sampleValue('5, 7、a', 'ARRAY')).toEqual([5, 7, 'a'])
+    expect(sampleValue('true', 'BOOLEAN')).toBe(true)
+    expect(sampleValue('false', 'BOOLEAN')).toBe(false)
+    expect(sampleValue('500', 'STRING')).toBe('500')
+    expect(sampleValue('500', 'NUMBER')).toBe(500)
+    expect(sampleValue(' ', 'NUMBER')).toBeUndefined()
+    expect(sampleValue('500', undefined, true)).toBe(500)
+  })
+  const kinds: Record<string, { type: 'BOOLEAN' | 'ARRAY' | 'ENUM'; allowed: string[] }> = {
+    vip: { type: 'BOOLEAN', allowed: [] },
+    tags: { type: 'ARRAY', allowed: [] },
+    level: { type: 'ENUM', allowed: ['金卡', '銀卡'] },
+  }
+  const rows = (field: string, operator: string, value?: unknown) => {
+    const ex = buildExamples({ type: 'attribute', field, operator, value }, undefined, (f) => kinds[f])!
+    return [ex.yes?.[0].value, ex.no?.[0].value]
+  }
+  it('範例客戶的值跟欄位型別相符', () => {
+    expect(rows('vip', 'EQ', false)).toEqual([false, true])
+    expect(rows('tags', 'CONTAINS', '蝦')).toEqual([['蝦'], ['其他值']])
+    expect(rows('level', 'EQ', '金卡')).toEqual(['金卡', '銀卡'])
+    expect(rows('tags', 'IS_NULL')).toEqual([undefined, ['其他值']])
   })
 })

@@ -1,7 +1,17 @@
 // 條件「試試看」試算的純邏輯：判斷規則同契約 docs/contracts/journeys.md §4「比較語意」與 §4.1 測試向量（引擎 ConditionEvaluator 同一套）。
 // 純前端：只用使用者輸入的樣本，不讀客戶、不呼叫 API。
-import { COMPARE_OPS, opLabel, opNoValue } from './eventFilter'
+import type { DataType } from '../api/types'
+import { COMPARE_OPS, opValueText } from './eventFilter'
+import { asNumber } from './leaf'
 import { condValueText, eventFieldLabel, fieldLabel, isGroup, type Cond, type CondGroup, type CondLeaf } from './model'
+
+export type FieldNamer = (field: string) => string
+/** 欄位型別（fields.md）；查不到回 undefined，改由值推測 */
+export interface FieldKindInfo {
+  type: DataType
+  allowed: string[]
+}
+export type KindOf = (field: string) => FieldKindInfo | undefined
 
 /** 可以判斷的葉節點（attribute）；behavior、segment 等不支援 */
 export const isAttrLeaf = (c: unknown): c is CondLeaf =>
@@ -45,7 +55,8 @@ export function evalLeaf(actual: unknown, operator: string, value: unknown): boo
       return Array.isArray(value) && !value.some((x) => sameJson(actual, x))
     case 'CONTAINS':
       if (typeof actual === 'string') return typeof value === 'string' && actual.includes(value)
-      return Array.isArray(actual) && actual.some((x) => sameJson(x, value))
+      // 元素是數字時，字串的數字寫法依數值比（journeys.md §4.1 向量 26～29）
+      return Array.isArray(actual) && actual.some((x) => sameJson(x, value) || (typeof x === 'number' && typeof value === 'string' && asNumber(value) === x))
     default:
       return false
   }
@@ -71,10 +82,23 @@ export function parseSample(text: string, asNumber: boolean): unknown {
   if (asNumber && NUMBER_RE.test(t)) return Number(t)
   return text
 }
+/** 依欄位型別把樣本文字轉成 JSON 值；型別不明時 asNumberHint 決定要不要當數字 */
+export function sampleValue(text: string, type: DataType | undefined, asNumberHint = false): unknown {
+  const t = text.trim()
+  if (!t) return undefined
+  if (type === 'BOOLEAN') return t === 'true'
+  if (type === 'ARRAY') {
+    const items = t.split(/[,，、]/).map((v) => v.trim()).filter(Boolean)
+    return items.map((v) => (NUMBER_RE.test(v) ? Number(v) : v))
+  }
+  return parseSample(text, type ? type === 'NUMBER' : asNumberHint)
+}
+
 const numberish = (v: unknown) => typeof v === 'number' || (Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'number'))
 
 /** 欄位白話名：常見欄位用對照；事件屬性（trigger.properties.<鍵>）有白話名寫白話名、沒有就寫代碼 */
-export const nameOf = (field: string): string => {
+export const nameOf = (field: string, namer?: FieldNamer): string => {
+  if (namer) return namer(field)
   const named = fieldLabel(field)
   return named === field && field.startsWith('trigger.properties.') ? eventFieldLabel(field.slice('trigger.properties.'.length)) : named
 }
@@ -94,30 +118,30 @@ export function leavesOf(c: Cond): CondLeaf[] {
 }
 
 /** 每個欄位一個樣本輸入；值是 number（或全數字陣列）的條件，該欄位的樣本當數字 */
-export function sampleFields(leaves: CondLeaf[]): { field: string; name: string; asNumber: boolean }[] {
+export function sampleFields(leaves: CondLeaf[], namer?: FieldNamer, kindOf?: KindOf): { field: string; name: string; asNumber: boolean }[] {
   const out = new Map<string, { field: string; name: string; asNumber: boolean }>()
   for (const l of leaves) {
     const cur = out.get(l.field)
-    out.set(l.field, { field: l.field, name: nameOf(l.field), asNumber: (cur?.asNumber ?? false) || numberish(l.value) })
+    const type = kindOf?.(l.field)?.type
+    out.set(l.field, { field: l.field, name: nameOf(l.field, namer), asNumber: type ? type === 'NUMBER' : (cur?.asNumber ?? false) || numberish(l.value) })
   }
   return [...out.values()]
 }
 
 // ---------- 句子 ----------
-const valueShown = (v: unknown) => (Array.isArray(v) ? v.join('、') : condValueText(v))
-
-/** 一個條件的白話片段：「大於 500」「有填」；值還沒填用「…」 */
+/** 一個條件的白話片段：「大於 500」「有填」「是」；還沒選比較或填值用「…」 */
 export function fragment(l: CondLeaf): string {
-  if (opNoValue(l.operator)) return opLabel(l.operator)
-  return `${opLabel(l.operator)} ${valueShown(l.value) || '…'}`
+  if (!l.operator) return '…'
+  const text = opValueText(l.operator, l.value ?? '')
+  return text.endsWith(' ') ? `${text}…` : text
 }
 
 const LEAD: Record<CondGroup['op'], string> = { AND: '全部符合', OR: '任一符合', NOT: '都不符合' }
 
 /** 面板頂端的句子：「客戶要全部符合：『購物車金額』大於 500；『會員等級』等於 gold。」 */
-export function conditionSentence(root: Cond): string {
+export function conditionSentence(root: Cond, namer?: FieldNamer): string {
   const part = (c: Cond, nested: boolean): string => {
-    if (!isGroup(c)) return `『${nameOf(c.field)}』${fragment(c)}`
+    if (!isGroup(c)) return `『${nameOf(c.field, namer)}』${fragment(c)}`
     const body = c.children.map((x) => part(x, true)).join('；')
     return nested ? `（${LEAD[c.op]}：${body}）` : body
   }
@@ -140,11 +164,27 @@ const TIERS = ['silver', 'gold', 'bronze']
 const altText = (v: unknown) => TIERS.find((t) => t !== String(v).trim()) ?? '其他值'
 const OUTSIDE = '清單以外的值'
 
+const shownValue = (v: unknown) =>
+  v === undefined ? '沒填' : typeof v === 'boolean' ? (v ? '是' : '否') : Array.isArray(v) ? v.join('、') : condValueText(v)
+
 /** 讓這個條件成立（ok）或不成立的樣本值（附說明）；比大小時剛好等於的邊界會寫「剛好等於不算／也算」 */
-export function exampleFor(l: CondLeaf, ok: boolean): ExampleValue {
+export function exampleFor(l: CondLeaf, ok: boolean, kind?: FieldKindInfo): ExampleValue {
   const v = l.value
-  const out = (value: unknown, note = ''): ExampleValue => ({ value, shown: value === undefined ? '沒填' : String(value), note })
+  const out = (value: unknown, note = ''): ExampleValue => ({ value, shown: shownValue(value), note })
   const op = l.operator
+  if (kind?.type === 'BOOLEAN' || typeof v === 'boolean') {
+    const want = typeof v === 'boolean' ? v : true
+    if (op === 'IS_NULL') return out(ok ? undefined : want)
+    if (op === 'IS_NOT_NULL') return out(ok ? want : undefined)
+    if (op === 'EQ') return out(ok ? want : !want)
+    if (op === 'NEQ') return out(ok ? !want : want)
+  }
+  if (kind?.type === 'ARRAY') {
+    const other = v === '其他值' ? '其他值2' : '其他值'
+    if (op === 'IS_NULL') return out(ok ? undefined : [other])
+    if (op === 'IS_NOT_NULL') return out(ok ? [other] : undefined)
+    if (op === 'CONTAINS') return v === undefined ? out(undefined) : out(ok ? [v] : [other])
+  }
   if (COMPARE_OPS.includes(op)) {
     if (typeof v !== 'number') return { value: undefined, shown: '—', note: '請先填數字' }
     const step = Math.max(1, Math.round(Math.abs(v) * 0.2))
@@ -156,9 +196,11 @@ export function exampleFor(l: CondLeaf, ok: boolean): ExampleValue {
     }
     return by[op][ok ? 0 : 1]
   }
+  const some = kind?.type === 'NUMBER' ? 100 : (kind?.allowed[0] ?? 'gold')
   const first = Array.isArray(v) ? v[0] : v
   const outside = Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'number') ? Math.max(...(v as number[])) + 1 : OUTSIDE
-  const other = typeof first === 'number' ? first + 1 : altText(first)
+  const listed = Array.isArray(v) ? v : [v]
+  const other = typeof first === 'number' ? first + 1 : (kind?.allowed.find((a) => !listed.includes(a)) ?? altText(first))
   switch (op) {
     case 'EQ':
       return out(ok ? first : other)
@@ -171,9 +213,9 @@ export function exampleFor(l: CondLeaf, ok: boolean): ExampleValue {
     case 'NOT_IN':
       return out(ok ? outside : first)
     case 'IS_NOT_NULL':
-      return ok ? out('gold') : out(undefined)
+      return ok ? out(some) : out(undefined)
     case 'IS_NULL':
-      return ok ? out(undefined) : out('gold')
+      return ok ? out(undefined) : out(some)
     default:
       return out(undefined)
   }
@@ -216,9 +258,9 @@ export function hasBadNot(c: Cond): boolean {
  * 用 evalTree 搜尋組合；不會符合的那位盡量只讓一個欄位跟會符合那位不同。
  * 找不到會符合（條件互斥）或不會符合（永遠成立）的客戶時該側回 null。條件太多組合爆炸時整個回 null。
  */
-export function buildExamples(root: Cond): Examples | null {
+export function buildExamples(root: Cond, namer?: FieldNamer, kindOf?: KindOf): Examples | null {
   const leaves = leavesOf(root)
-  const fields = sampleFields(leaves)
+  const fields = sampleFields(leaves, namer, kindOf)
   if (!fields.length) return null
   const cands = fields.map((f) => {
     const seen = new Set<string>()
@@ -231,9 +273,24 @@ export function buildExamples(root: Cond): Examples | null {
       }
     }
     const mine = leaves.filter((l) => l.field === f.field)
+    const kind = kindOf?.(f.field)
+    // 是或否、多選清單的樣本只能是布林、清單
+    if (kind?.type === 'BOOLEAN' || kind?.type === 'ARRAY') {
+      mine.forEach((l) => add(exampleFor(l, true, kind).value))
+      mine.forEach((l) => add(exampleFor(l, false, kind).value))
+      if (kind.type === 'BOOLEAN') [true, false].forEach(add)
+      else {
+        const items = [...new Set(mine.flatMap((l) => (l.operator === 'CONTAINS' && l.value !== undefined ? [l.value] : [])))]
+        items.forEach((v) => add([v]))
+        if (items.length > 1) add(items)
+        add(['其他值'])
+      }
+      add(undefined)
+      return out
+    }
     // 先放各條件的成立／不成立範例值（決定預設呈現），再補上涵蓋每個判斷區間的代表值
-    mine.forEach((l) => add(exampleFor(l, true).value))
-    mine.forEach((l) => add(exampleFor(l, false).value))
+    mine.forEach((l) => add(exampleFor(l, true, kind).value))
+    mine.forEach((l) => add(exampleFor(l, false, kind).value))
     const consts = mine.flatMap((l) => (Array.isArray(l.value) ? l.value : l.value === undefined ? [] : [l.value]))
     const nums = [...new Set(consts.filter((v): v is number => typeof v === 'number' && Number.isFinite(v)))].sort((x, y) => x - y)
     nums.forEach(add)
@@ -308,7 +365,7 @@ export function buildExamples(root: Cond): Examples | null {
         field: f.field,
         name: f.name,
         value: v,
-        shown: v === undefined ? '沒填' : String(v),
+        shown: shownValue(v),
         notes: base === null ? [...new Set(mine.map((l) => boundary(l, v)).filter(Boolean))] : [],
         bads: changed ? [...new Set(reasons)] : [],
       }

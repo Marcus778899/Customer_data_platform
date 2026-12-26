@@ -10,13 +10,11 @@ import {
   filterIssues,
   filterLeafCount,
   filterSentence,
-  isNumericField,
   issuesAt,
-  leafInlineErrors,
+  leafInlineError,
   leafWire,
   mapTree,
-  opsFor,
-  parseValue,
+  resetLeaves,
   toWire,
   treeFromWire,
   wireKey,
@@ -27,62 +25,25 @@ import { summaryOf } from '../../../src/canvas/model'
 const leaf = (over: Partial<FLeaf>): FLeaf => ({ ...emptyLeaf(), ...over })
 const GT500 = { op: 'AND', children: [{ type: 'attribute', field: 'properties.cart_total', operator: 'GT', value: 500 }] }
 
-describe('parseValue：依比較語意決定 JSON 型別', () => {
-  it('大於等比較送 number；非數字回錯誤', () => {
-    expect(parseValue({ operator: 'GT', text: '500', num: true })).toEqual({ ok: true, value: 500 })
-    expect(parseValue({ operator: 'LTE', text: 'abc', num: false })).toMatchObject({ ok: false, error: expect.stringContaining('數字') })
-  })
-  it('沒填完：沒有比較、值是空白', () => {
-    expect(parseValue({ operator: '', text: 'x', num: false })).toEqual({ ok: false })
-    expect(parseValue({ operator: 'EQ', text: '  ', num: false })).toEqual({ ok: false })
-    expect(parseValue({ operator: 'IN', text: ' , ', num: false })).toEqual({ ok: false })
-  })
-  it('沒有值的比較不帶 value', () => {
-    expect(parseValue({ operator: 'IS_NOT_NULL', text: 'zzz', num: false })).toEqual({ ok: true })
-  })
-  it('IN：逗號分隔、去空白；數字欄送 number 陣列，混入文字回錯誤', () => {
-    expect(parseValue({ operator: 'IN', text: 'line, email', num: false })).toEqual({ ok: true, value: ['line', 'email'] })
-    expect(parseValue({ operator: 'NOT_IN', text: '1, 2', num: true })).toEqual({ ok: true, value: [1, 2] })
-    expect(parseValue({ operator: 'IN', text: '1, x', num: true })).toMatchObject({ ok: false, error: expect.any(String) })
-  })
-  it('EQ：數字欄送 number，文字欄送 string；CONTAINS 送 string', () => {
-    expect(parseValue({ operator: 'EQ', text: '5', num: true })).toEqual({ ok: true, value: 5 })
-    expect(parseValue({ operator: 'NEQ', text: 'x', num: true })).toMatchObject({ ok: false, error: expect.any(String) })
-    expect(parseValue({ operator: 'EQ', text: '5', num: false })).toEqual({ ok: true, value: '5' })
-    expect(parseValue({ operator: 'CONTAINS', text: 'ab', num: false })).toEqual({ ok: true, value: 'ab' })
-  })
-})
-
-describe('欄位與比較', () => {
-  it('數字欄判斷：內建與後綴', () => {
-    expect(isNumericField('properties.cart_total')).toBe(true)
-    expect(isNumericField('properties.line_amount')).toBe(true)
-    expect(isNumericField('properties.coupon_code')).toBe(false)
-  })
-  it('opsFor：數字欄沒有 CONTAINS／IN；沒選欄位列全部；已選的舊比較保留', () => {
-    const num = opsFor('properties.cart_total', '').map((o) => o.value)
-    expect(num).toContain('GT')
-    expect(num).not.toContain('IN')
-    expect(opsFor('', '').length).toBe(11)
-    expect(opsFor('properties.cart_total', 'CONTAINS').map((o) => o.value)).toContain('CONTAINS')
-    expect(opsFor('properties.utm_source', '').map((o) => o.value)).not.toContain('GT')
-    expect(opsFor('properties.amount', '').length).toBe(11)
-  })
-})
-
 describe('leafWire／行內錯誤', () => {
-  it('完整條件才有 wire；手動鍵補 properties. 前綴', () => {
-    expect(leafWire(leaf({ field: 'properties.cart_total', operator: 'GT', text: '500', num: true }))).toEqual({ type: 'attribute', field: 'properties.cart_total', operator: 'GT', value: 500 })
-    expect(leafWire(leaf({ customKey: 'my_key', operator: 'IS_NULL' }))).toEqual({ type: 'attribute', field: 'properties.my_key', operator: 'IS_NULL' })
+  it('完整條件才有 wire；欄位一定要是 properties.<鍵>', () => {
+    expect(leafWire(leaf({ field: 'properties.cart_total', operator: 'GT', text: '500', type: 'NUMBER' }))).toEqual(GT500.children[0])
+    expect(leafWire(leaf({ field: 'properties.gift', operator: 'FALSE', type: 'BOOLEAN' }))).toEqual({ type: 'attribute', field: 'properties.gift', operator: 'EQ', value: false })
     expect(leafWire(leaf({ field: 'tier', operator: 'EQ', text: 'VIP' }))).toBeNull()
     expect(leafWire(leaf({ field: 'properties.cart_total' }))).toBeNull()
     expect(leafWire(leaf({ field: 'properties.cart_total', operator: 'GT', text: 'x' }))).toBeNull()
   })
-  it('行內錯誤：欄位代碼格式、數字比較填非數字；沒填完不算錯；原樣載入的不檢查', () => {
-    expect(leafInlineErrors(leaf({ customKey: 'Cart Total' })).field).toContain('格式不符')
-    expect(leafInlineErrors(leaf({ field: 'properties.cart_total', operator: 'GT', text: 'abc' })).value).toContain('數字')
-    expect(leafInlineErrors(leaf({ field: 'properties.cart_total' }))).toEqual({})
-    expect(leafInlineErrors(leaf({ customKey: 'Bad Key', raw: { type: 'attribute', field: 'x', operator: 'EQ' } }))).toEqual({})
+  it('行內錯誤：數字比較填非數字；沒填完不算錯；原樣載入的不檢查', () => {
+    expect(leafInlineError(leaf({ field: 'properties.cart_total', operator: 'GT', text: 'abc' }))).toContain('數字')
+    expect(leafInlineError(leaf({ field: 'properties.cart_total' }))).toBeUndefined()
+    expect(leafInlineError(leaf({ operator: 'GT', text: 'a', raw: { type: 'attribute', field: 'x', operator: 'GT' } }))).toBeUndefined()
+  })
+  it('換事件：不適用的清成空白列，都適用時回傳原本的樹', () => {
+    const tree = treeFromWire({ op: 'AND', children: [GT500.children[0], { op: 'OR', children: [GT500.children[0]] }] })
+    expect(resetLeaves(tree, () => true)).toBe(tree)
+    const reset = resetLeaves(tree, () => false)
+    expect(countIncomplete(reset)).toBe(2)
+    expect(toWire(reset).filter).toBeNull()
   })
 })
 
@@ -99,7 +60,7 @@ describe('樹與契約互轉', () => {
   it('沒填完的條件與空群組不寫入；全空為 null', () => {
     const tree = { ...emptyGroup(), children: [emptyLeaf(), emptyGroup()] }
     expect(toWire(tree).filter).toBeNull()
-    const full = leaf({ field: 'properties.cart_total', operator: 'GT', text: '1', num: true })
+    const full = leaf({ field: 'properties.cart_total', operator: 'GT', text: '1', type: 'NUMBER' })
     const t2 = { ...emptyGroup(), op: 'OR' as const, children: [emptyLeaf(), full, { ...emptyGroup(), children: [{ ...full, id: 'dup' }] }] }
     const w = toWire(t2)
     expect(w.filter?.op).toBe('OR')

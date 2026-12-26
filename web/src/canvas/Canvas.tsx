@@ -43,6 +43,7 @@ import {
   type Layout,
   type OutputSpec,
 } from './model'
+import { useNames } from './dictionary'
 
 interface PortView {
   port: string
@@ -572,6 +573,7 @@ function CanvasBody({
   const pressAt = useRef<Pt | null>(null)
 
 
+  const names = useNames()
   const nodes = useMemo<CardNode[]>(
     () =>
       def.nodes.map((n) => {
@@ -606,7 +608,7 @@ function CanvasBody({
             name,
             category: meta.category,
             categoryLabel: meta.label,
-            summary: summaryOf(n),
+            summary: summaryOf(n, names),
             selected: n.id === selectedId,
             hasError: errorIds.has(n.id),
             locked,
@@ -617,7 +619,7 @@ function CanvasBody({
           },
         }
       }),
-    [def, full, drag, selectedId, errorIds, locked, onSelect, onPortKey],
+    [def, full, drag, selectedId, errorIds, locked, onSelect, onPortKey, names],
   )
 
   const edges = useMemo<Edge<LinkData>[]>(() => {

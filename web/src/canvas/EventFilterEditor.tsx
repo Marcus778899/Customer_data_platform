@@ -1,8 +1,8 @@
 // 事件篩選編輯區塊（進入條件、等事件面板）：一行一句的條件、白話摘要、清除後可復原、欄位建議載入與失敗。
 // 版型沿用條件節點；規格見 docs/ui/journey-builder.md「事件篩選」，契約 docs/contracts/journeys.md §4。
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { getFieldKeys } from '../api/client'
-import type { Issue } from '../api/types'
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
+import type { FieldDefinition, Issue } from '../api/types'
+import { keyOfRef, useCanvasDict } from './dictionary'
 import {
   FIELD_PREFIX,
   MAX_DEPTH,
@@ -12,19 +12,11 @@ import {
   emptyGroup,
   emptyLeaf,
   filterIssues,
-  fieldKind,
-  isNumericField,
-  keyLabel,
-  needsKindToggle,
-  numericInput,
-  unknownKindHint,
-  textLooksNumber,
-  valueKindLabel,
-  leafField,
-  leafInlineErrors,
+  leafInlineError,
+  leafWire,
   issuesAt,
   mapTree,
-  opNoValue,
+  resetLeaves,
   toWire,
   treeFromWire,
   wireKey,
@@ -33,45 +25,12 @@ import {
   type FNode,
   type FUnsup,
 } from './eventFilter'
-import { CUSTOM_FIELD as CUSTOM, FieldOptions } from './FieldOptions'
+import { FieldsFailed, FieldStatusNote } from './FieldNotes'
+import { FieldSelect } from './FieldSelect'
+import { isNoValueOp, pickField, pickOperator, setValue, type LeafView } from './leaf'
 import { useLocked } from './lock'
-import { KindToggle, OperatorOptions } from './ValueControls'
-
-// ---------- 欄位建議（field-keys） ----------
-type KeysState = { status: 'idle' | 'loading' | 'ready' | 'failed'; keys: string[] }
-
-/** 以事件名稱載入欄位建議；名稱改變時延遲 400ms 重載，3 秒沒回視為失敗（改手動輸入），晚到的回應仍會採用 */
-export function useEventKeys(event: string): KeysState & { retry: () => void } {
-  const [attempt, setAttempt] = useState(0)
-  const [res, setRes] = useState<{ k: string; status: 'ready' | 'failed'; keys: string[] } | null>(null)
-  const prev = useRef<string | null>(null)
-  const k = `${event}#${attempt}`
-  useEffect(() => {
-    if (!event) {
-      prev.current = event
-      return
-    }
-    let cancelled = false
-    const delay = prev.current === null || prev.current === event ? 0 : 400
-    prev.current = event
-    const t = window.setTimeout(() => {
-      getFieldKeys(event).then(
-        (r) => !cancelled && setRes({ k, status: 'ready', keys: r.event_properties }),
-        () => !cancelled && setRes({ k, status: 'failed', keys: [] }),
-      )
-    }, delay)
-    const slow = window.setTimeout(() => !cancelled && setRes((r) => (r?.k === k ? r : { k, status: 'failed', keys: [] })), delay + 3000)
-    return () => {
-      cancelled = true
-      window.clearTimeout(t)
-      window.clearTimeout(slow)
-    }
-  }, [event, k])
-  const retry = () => setAttempt((n) => n + 1)
-  if (!event) return { status: 'idle', keys: [], retry }
-  if (res?.k === k) return { status: res.status, keys: res.keys, retry }
-  return { status: 'loading', keys: [], retry }
-}
+import { OperatorSelect } from './OperatorSelect'
+import { ValueControl } from './ValueControl'
 
 // ---------- 小元件 ----------
 
@@ -98,7 +57,7 @@ function Err({ id, messages }: { id: string; messages: string[] }) {
 }
 
 interface Ctx {
-  keys: KeysState
+  event: string
   issues: { path: string; message: string }[]
   paths: Map<string, string>
   locked: boolean
@@ -107,135 +66,75 @@ interface Ctx {
   clear: () => void
 }
 
+const kindText = (value: unknown) =>
+  typeof value === 'number' || (Array.isArray(value) && typeof value[0] === 'number') ? '（數字）' : typeof value === 'boolean' ? '（是或否）' : '（文字）'
+
 function LeafRow({ leaf, ctx }: { leaf: FLeaf; ctx: Ctx }) {
   const uid = useId()
-  const { keys, locked } = ctx
-  const field = leafField(leaf)
-  const custom = leaf.customKey !== null
-  const inline = leafInlineErrors(leaf)
+  const { locked, event } = ctx
+  const { dict, isAdmin, eventField, eventProps } = useCanvasDict()
+  const field = leaf.field
+  const def = field ? eventField(event, keyOfRef(field)) : undefined
+  const type = def?.data_type ?? leaf.type
+  // 載入的原樣依欄位型別顯示（是或否的 EQ 要顯示成「是」「否」）
+  const view: LeafView = leaf.raw && type === 'BOOLEAN' && typeof leaf.raw.value === 'boolean' ? { ...leaf, operator: leaf.raw.value ? 'TRUE' : 'FALSE', text: '' } : leaf
+  const inline = leafInlineError(leaf)
   const iss = issuesAt(ctx.issues, ctx.paths.get(leaf.id))
-  const fieldErrs = [...(inline.field ? [inline.field] : []), ...iss.field]
-  const valueErrs = [...(inline.value ? [inline.value] : []), ...iss.value]
+  const fieldErrs = iss.field
+  const valueErrs = [...(inline ? [inline] : []), ...iss.value]
   const rowErrs = [...iss.row, ...iss.operator]
   const bad = fieldErrs.length + valueErrs.length + rowErrs.length > 0
-  const set = (patch: Partial<FLeaf>) => ctx.update(leaf.id, (n) => ({ ...(n as FLeaf), ...patch, raw: undefined }))
-  const noValue = opNoValue(leaf.operator)
-  const textHint = textLooksNumber(leaf, field)
-  const loadingEmpty = keys.status === 'loading' && !field && !custom
+  const off = locked || !dict?.fields
+  const set = (next: LeafView, nextType = type) => ctx.update(leaf.id, (n) => ({ ...(n as FLeaf), ...next, type: nextType, raw: undefined }))
+  const wire = leafWire(leaf)
   const feId = `${uid}-fe`
   const veId = `${uid}-ve`
   const reId = `${uid}-re`
-  const describe = (ids: string[], on: boolean) => (on ? ids.join(' ') : undefined)
-
-  const known = new Set(keys.keys.map((k) => `${FIELD_PREFIX}${k}`))
-  const manualInput = (
-    <div className="pfx">
-      <span aria-hidden="true">{FIELD_PREFIX}</span>
-      <input
-        type="text"
-        aria-label="欄位代碼"
-        value={leaf.customKey ?? ''}
-        readOnly={locked}
-        placeholder="例：cart_total"
-        aria-invalid={fieldErrs.length ? true : undefined}
-        aria-describedby={describe([feId], fieldErrs.length > 0)}
-        onChange={(e) => set({ customKey: e.target.value, field: '', num: isNumericField(`${FIELD_PREFIX}${e.target.value}`) })}
-      />
-    </div>
-  )
-
-  // 各元件固定在同一個位置：輸入中途 custom 狀態改變時，欄位代碼輸入框不會被重建而失去焦點
-  const noField = !custom && !leaf.field
-  const showSkel = noField && keys.status === 'loading'
-  const showIdle = noField && keys.status === 'idle'
-  const showManual = custom || (noField && keys.status === 'failed')
-  const showSelect = !showSkel && !showIdle && !(keys.status === 'failed' && !leaf.field)
-  const fieldControl = (
-    <>
-      {showSkel ? <span className="skel" role="status" aria-label="正在載入欄位建議" /> : null}
-      {showIdle ? (
-        <div className="ef-idle">
-          <span className="hint">先填上面的事件名稱，才能列出這個事件的欄位。</span>
-          <button type="button" className="btn secondary sm" disabled={locked} onClick={() => set({ customKey: '', field: '', operator: '', text: '', num: false })}>
-            手動輸入欄位代碼…
-          </button>
-        </div>
-      ) : null}
-      {showSelect ? (
-        <select
-          aria-label="欄位"
-          value={custom ? CUSTOM : field}
-          disabled={locked}
-          aria-invalid={fieldErrs.length ? true : undefined}
-          aria-describedby={describe([feId], fieldErrs.length > 0)}
-          onChange={(e) => {
-            const v = e.target.value
-            if (v === CUSTOM) set({ customKey: '', field: '', operator: '', text: '', num: false })
-            else set({ customKey: null, field: v, operator: '', text: '', num: isNumericField(v) })
-          }}
-        >
-          <FieldOptions
-            groups={[{ label: '這個事件的屬性', choices: keys.keys.map((k) => ({ value: `${FIELD_PREFIX}${k}`, code: k, label: keyLabel(k) })) }]}
-            extra={
-              field && !custom && !known.has(field)
-                ? (() => {
-                    const code = field.startsWith(FIELD_PREFIX) ? field.slice(FIELD_PREFIX.length) : field
-                    return { value: field, code, label: keyLabel(code) }
-                  })()
-                : null
-            }
-          />
-        </select>
-      ) : null}
-      {showManual ? manualInput : null}
-    </>
-  )
 
   return (
     <li className={`leaf cond-row${bad ? ' bad' : ''}`} data-fid={leaf.id}>
       <div className="sentence">
-        <div className="sf">{fieldControl}</div>
-        <select
-          aria-label="比較"
-          value={leaf.operator}
-          disabled={locked || loadingEmpty}
-          aria-invalid={iss.operator.length ? true : undefined}
-          onChange={(e) => set({ operator: e.target.value })}
-        >
-          <option value="">（選擇比較）</option>
-          <OperatorOptions field={field} current={leaf.operator} />
-        </select>
-        <input
-          type="text"
-          aria-label="值"
-          value={noValue ? '' : leaf.text}
-          readOnly={locked}
-          disabled={noValue || loadingEmpty}
-          inputMode={numericInput(leaf.operator, leaf.num) ? 'decimal' : undefined}
-          placeholder={leaf.operator === 'IN' || leaf.operator === 'NOT_IN' ? '用逗號分隔，例：line, email' : undefined}
-          aria-invalid={valueErrs.length ? true : undefined}
-          aria-describedby={describe([veId], valueErrs.length > 0)}
-          onChange={(e) => set({ text: e.target.value })}
+        <div className="sf">
+          <FieldSelect
+            label="欄位"
+            value={field}
+            current={def}
+            isAdmin={isAdmin}
+            disabled={off || !event}
+            invalid={fieldErrs.length > 0}
+            describedBy={fieldErrs.length ? feId : undefined}
+            groups={[{ label: '這個事件的屬性', choices: eventProps(event, FIELD_PREFIX) }]}
+            onChange={(ref) => set(pickField(ref), eventField(event, keyOfRef(ref))?.data_type ?? 'STRING')}
+          />
+        </div>
+        <OperatorSelect label="比較" value={view.operator} def={def} type={type} disabled={off} invalid={iss.operator.length > 0} onChange={(op) => set(pickOperator(view, op, type))} />
+        <ValueControl
+          label="值"
+          view={view}
+          def={def}
+          type={type}
+          keepDisabled
+          readOnly={off}
+          invalid={valueErrs.length > 0}
+          describedBy={valueErrs.length ? veId : undefined}
+          onChange={(v) => set(setValue(view, v))}
         />
         <button type="button" className="x2 btn ghost-dark sm" aria-label="移除這個條件" disabled={locked} onClick={() => ctx.remove(leaf.id)}>
           <Icon d={X_PATH} />
         </button>
       </div>
-      {needsKindToggle(field, leaf.operator) && <KindToggle num={leaf.num} disabled={locked} onChange={(num) => set({ num })} />}
-      {field && !leaf.operator && fieldKind(field) === 'unknown' && (
-        <p className="hint">{unknownKindHint(keyLabel(field.slice(FIELD_PREFIX.length)))}</p>
-      )}
       <Err id={feId} messages={fieldErrs} />
       <Err id={veId} messages={valueErrs} />
-      {textHint && <p className="hint">{textHint}</p>}
       <Err id={reId} messages={rowErrs} />
+      {!wire && !inline && <p className="hint">還沒填</p>}
+      <FieldStatusNote field={field} def={def} />
       {field && (
         <details className="adv">
           <summary>進階資訊</summary>
           <p className="mono">
             event_filter：{field}
-            {leaf.operator ? ` ・ ${leaf.operator}` : ''}
-            {!noValue && leaf.text ? ` ・ ${leaf.text}${valueKindLabel(leaf.operator, leaf.num)}` : ''}
+            {wire ? ` ・ ${wire.operator}` : ''}
+            {wire && !isNoValueOp(wire.operator) && wire.value !== undefined ? ` ・ ${String(wire.value)}${kindText(wire.value)}` : ''}
           </p>
         </details>
       )}
@@ -336,6 +235,19 @@ export interface Locate {
   seq: number
 }
 
+export interface FilterHandle {
+  /** 換事件：清掉新事件不適用的條件，回傳要寫入草稿的 event_filter；沒有要改的回傳 undefined */
+  retarget: (event: string) => { filter: unknown } | undefined
+}
+
+/** 新事件有沒有同名、同型別、選項也容得下原值的屬性 */
+function keepsLeaf(leaf: FLeaf, before: FieldDefinition | undefined, after: FieldDefinition | undefined) {
+  if (!after || after.status !== 'ACTIVE' || after.data_type !== (before?.data_type ?? leaf.type)) return false
+  if (after.data_type !== 'ENUM') return true
+  const values = leaf.list.length ? leaf.list : leaf.text ? [leaf.text] : []
+  return values.every((v) => after.allowed_values.includes(v))
+}
+
 export function EventFilterEditor({
   kind,
   event,
@@ -345,7 +257,9 @@ export function EventFilterEditor({
   issues,
   nodeIndex,
   locate = null,
+  ref,
 }: {
+  ref?: Ref<FilterHandle>
   kind: 'source' | 'wait'
   event: string
   /** 等事件節點是否不設時限（影響摘要句尾） */
@@ -370,7 +284,9 @@ export function EventFilterEditor({
     setTree(treeFromWire(value))
     setUndo(null)
   }
-  const keys = useEventKeys(event.trim())
+  const { dict, eventField, eventProps } = useCanvasDict()
+  const fieldName = (field: string) => eventField(event, keyOfRef(field))?.display_name ?? keyOfRef(field)
+  const eventLabel = dict?.events?.find((e) => e.event_name === event)?.display_name ?? event
   const wired = useMemo(() => toWire(tree), [tree])
   const issueList = useMemo(() => filterIssues(issues, nodeIndex), [issues, nodeIndex])
   const uid = useId()
@@ -405,9 +321,25 @@ export function EventFilterEditor({
   }
   const clear = () => commit({ ...tree, children: [] }, { tree, count: countLeaves(tree) })
 
-  const ctx: Ctx = { keys, issues: issueList, paths: wired.paths, locked, update, remove, clear }
+  useImperativeHandle(ref, () => ({
+    retarget(next: string) {
+      if (locked || next === event || !dict?.fields) return undefined
+      const reset = resetLeaves(tree, (l) => {
+        const key = keyOfRef(l.field)
+        return keepsLeaf(l, eventField(event, key), eventField(next, key))
+      })
+      if (reset === tree) return undefined
+      const { filter } = toWire(reset)
+      setTree(reset)
+      setSynced(wireKey(filter))
+      setUndo(null)
+      return { filter }
+    },
+  }))
+
+  const ctx: Ctx = { event, issues: issueList, paths: wired.paths, locked, update, remove, clear }
   const empty = tree.children.length === 0
-  const sum = blockSummary({ kind, event: event.trim(), unlimited, filter: wired.filter, incomplete: countIncomplete(tree) })
+  const sum = blockSummary({ kind, event: eventLabel, unlimited, filter: wired.filter, incomplete: countIncomplete(tree), fieldName })
   const blockErrs = issuesAt(issueList, 'event_filter')
   const legend = kind === 'source' ? '只讓符合條件的事件進入（選填）' : '只算符合條件的事件（選填）'
 
@@ -418,13 +350,10 @@ export function EventFilterEditor({
         {sum.text}
       </p>
       <Err id={`${uid}-be`} messages={[...blockErrs.row, ...blockErrs.field, ...blockErrs.operator, ...blockErrs.value]} />
-      {keys.status === 'failed' && (
-        <p className="ef-warn">
-          <span>欄位建議暫時載不到，仍可手動輸入欄位代碼。</span>
-          <button type="button" className="btn secondary sm" onClick={keys.retry}>
-            重試
-          </button>
-        </p>
+      <FieldsFailed />
+      {!event && <p className="hint">先選上面的事件，才能列出這個事件的欄位。</p>}
+      {event && dict?.fields && dict.events && eventProps(event, FIELD_PREFIX).length === 0 && (
+        <p className="hint">這個事件沒有可選的屬性。請管理員到「欄位管理」啟用。</p>
       )}
       {undo && (
         <div className="undo" role="status">

@@ -13,7 +13,7 @@ function Items({ items, onLocate, onSettings }: { items: Issue[]; onLocate: (id:
             <summary>進階資訊</summary>
             <p className="mono">
               欄位：{it.field}
-              {it.rule !== null && `・規則 ${it.rule}`}
+              {it.rule != null && `・規則 ${it.rule}`}
             </p>
           </details>
           {it.node_id ? (

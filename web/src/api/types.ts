@@ -168,7 +168,7 @@ export interface ProfileDetail {
   as_of: string
 }
 
-// 型別對應 docs/contracts/journeys.md §3（草稿、驗證）、§4（field-keys）
+// 型別對應 docs/contracts/journeys.md §3（草稿、驗證）、§4
 export interface DraftLayout {
   nodes: Record<string, { x: number; y: number }>
 }
@@ -220,12 +220,6 @@ export interface ValidationReport {
   errors: Issue[]
   warnings: Issue[]
 }
-export interface FieldKeys {
-  profile_attributes: string[]
-  event_properties: string[]
-  as_of: string
-}
-
 // docs/contracts/journeys.md §5
 export interface NodeStat {
   node_id: string

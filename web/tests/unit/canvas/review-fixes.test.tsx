@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 /** review 追加：存檔失敗不送審／不驗證（手動儲存，送審與驗證前自動存一次）；刪除條件列後其餘列的值不錯位。 */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { shownText } from '../../../src/canvas/model'
 import {
   DRAFT_PATH, cleanup, editorBackend, json, openEditor, resetEnv, screen, selectNode, smallDef, teardown, typeInto,
   userEvent, waitFor, type Def,
@@ -9,15 +8,6 @@ import {
 
 beforeEach(resetEnv)
 afterEach(() => { cleanup(); teardown() })
-
-describe('shownText', () => {
-  it('暫存文字仍對應值就沿用，否則顯示值本身', () => {
-    const parse = (t: string) => (t === '' ? '' : Number(t))
-    expect(shownText('1.', parse, 1)).toBe('1.')
-    expect(shownText('舊', (t) => t, 'VIP')).toBe('VIP')
-    expect(shownText('', (t) => t, undefined)).toBe('')
-  })
-})
 
 const fail500 = () => json({ type: 'about:blank', title: 'x', status: 500, code: 'INTERNAL', detail: 'd', request_id: 'R1' }, 500)
 
