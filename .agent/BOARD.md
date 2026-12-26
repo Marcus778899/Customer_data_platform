@@ -141,8 +141,11 @@
 | field-registry-ui | frontend | done | 1 | PR #386 |
 | audience-surge-ui | designer | done | 1 | PR #394 |
 | audience-core-api | backend | done | 2 | PR #396 |
-| audience-builder-ui | frontend | qa-fail | 1 | PR #397；qa FAIL 1 |
+| audience-builder-ui | frontend | done | 2 | PR #397 |
 | audience-contract-clarify | architect | done | 0 | PR #395 |
+| landing-row-error-flaky-fix | backend | done | 0 | PR #401 |
+| suppression-export-design | architect | blocked | 0 | 設計途中回應被安全分類器中止，待甲方決定是否重派 |
+| journey-audience-api | backend | in-progress | 0 | 測試已鎖定，backend 實作中 |
 
 ## 卡住／待甲方決定
 
@@ -221,7 +224,6 @@
 - v0.5.0 部署注意（發版前告訴甲方，接在 V15 那條後）：V16 會展開全部客戶屬性與事件來回填，跑完前新版核心不會啟動，耗時未量（併入 audience-perf-test）；甲方把 .env 的 CDP_SCHEDULER_POOL_SIZE 從 5 改成 7
 - 注意（2026-12-26）：同時跑 3 個以上會執行 make check 的 agent 會讓本機負載過高、前端測試整批逾時（landing-sender-guard-fix qa 回報環境問題 1 次）。沒改前端的單，qa 的前端結果以 PR CI 為準，本機不跑；同時跑完整 make check 的 agent 最多 2 個
 - v0.5.0 部署注意（接在 V15 那條後）：Flyway 帳號不是資料庫擁有者時，換成另一個非超級使用者的擁有者跑 V15 仍會失敗（會回滾、不傷資料）；可行做法是帳號不變、先由擁有者執行 REVOKE TEMPORARY ON DATABASE … FROM PUBLIC 再重啟，或改用超級使用者。收件區維運文件的補充 issue 要在發版前做完（landing-sender-guard-fix review，fast 單）
-- 開 canvas-dictionary-ui 時順手（field-registry-ui review）：web/src/canvas/ValidationPanel.tsx 的 it.rule !== null 改成 != null（缺席時會顯示「規則 undefined」）；下次動 pages/fields/ 補 useActions.saved() 清提示的測試
 - 前端重新拆單（audience-contract-clarify）：canvas-dictionary-ui（併入欄位管理 404、400 文案）→ canvas-card-ui（等 audience-surge-ui 合併）→ canvas-audience-ui → entry-hold-ui，負責檔案見 docs/design/audience.md 派工表。sandbox 跑 make check 的 mockito agent 要指定 mockito-core-5.23.0.jar（.m2 另有 5.3.1）
 - audience-contract-clarify qa 建議：開 entry-hold-ui 時負責檔案加 JourneyEditorPage.tsx（或由 canvas-audience-ui 先把旅程 ID 傳進送審對話框）；下次 designer 單把 audience-surge.md 的跟進單名改成派工表的（canvas-card-ui、canvas-dictionary-ui），「已處理」取消說明改成契約的三句；spec/06 第 90 行「巢狀無深度限制」下次 architect 單改掉
 - v0.5.0 部署注意（發版前告訴甲方）：V17 會在既有 event 表建索引，在核心啟動、開始寫入前執行，事件多時升級時間拉長；耗時併入 audience-perf-test 量測
@@ -230,7 +232,11 @@
 - audience-perf-test 要量：受眾人數與樣本查詢、V17 建索引、V16 在 10 萬客戶與 100 萬事件下的耗時、/values 查客戶屬性、/event-definitions 的 recent_count
 - 開 audience-entry-engine 時：重算直接用 memberSql、不走 AudienceQueries.limited；新設定 CDP_AUDIENCE_SCAN_TIMEOUT 空字串 = 預設值（audience-core-api review 建議 6）
 - 開 audience-perf-test 時：另量受眾 500 個時列表、單筆、試算與存檔的耗時（每次都載入全部受眾；audience-core-api review 建議 8）；要在電腦不休眠、沒有其他 agent 跑測試時做
-- 2026-12-26 v0.5.0 進度：受眾後端已合併（PR #396）。audience-builder-ui（PR #397）qa A 補 5 個問題的測試中（因電腦休眠中斷過兩次，已寫 locked-disabled、operator-switch 兩檔）→ lock → frontend 修。開單：landing-row-error-flaky-fix（偶發測試出現第 2 次）、journey-audience-api（V18）、suppression-export-design（V20 起）。接著：audience-entry-engine（V19）、suppression-export-ui（designer）、audience-perf-test；canvas-dictionary-ui（audience-builder-ui 合併後）→ canvas-card-ui → canvas-audience-ui → entry-hold-ui；#390 fast（發版前做完）；uat 要接真後端實跑欄位管理並目視全站下拉箭頭
+- 2026-12-26 suppression-export-design（#399）停住：architect 寫設計本文時，一則回應被安全分類器中止並要求不要重新產生，看不到是哪一部分；設計與契約都還沒寫。未重試、未換方式。worktree 有兩處未提交的小修（spec 06 第 90 行、audience.md 受影響測試表）。待甲方決定：重派同一張、拆成封鎖名單與匯出兩張、或先擱置
+- 注意：驗收測試不要在背景排程執行中對 @MockitoSpyBean 打樁（排程會在 context 啟動時立刻跑一次、把未完成的樁吃掉，CI 偶發 UnfinishedStubbing）；改用啟動時就包好的代理（寫法見 RowErrorIsolationAcceptanceTest）。同樣寫法還有 EventDispatchRetryAcceptanceTest，目前風險低，再出現才改
+- 開 audience-entry-engine 時：驗收要涵蓋「草稿送審中的人數用固定版本」（journey-audience-api 測不到，因含 AudienceSourceNode 的草稿還不能送審）與 cancelled_holds
+- 開 canvas-dictionary-ui、canvas-audience-ui 時：負責檔案加 web/src/audience/（派工表漏列）；重用條件元件要先做的事見 .agent/reports/audience-builder-ui.review.md「接點」。audience-builder-ui uat 目視：用鍵盤改日期的年份、點掉清單最後一個值後的焦點。下張 designer 單：生日類條件（每年這天）的樣本寫法（現在寫成一萬多天前）
+- 2026-12-26 v0.5.0 進度：受眾後端（PR #396）、圈人畫面（PR #397）、偶發測試修正（PR #401）已合併。進行中：journey-audience-api（V18，#400，backend 收尾）；canvas-dictionary-ui（剛開單）；suppression-export-design（#399）停住待甲方決定。接著：audience-entry-engine（V19，journey-audience-api 合併後）；canvas-card-ui → canvas-audience-ui → entry-hold-ui；suppression-export-ui（designer，設計後）；audience-perf-test；#390 fast（發版前做完）；uat 要接真後端實跑欄位管理並目視全站下拉箭頭
 
 ## 注意事項（踩過的坑）
 

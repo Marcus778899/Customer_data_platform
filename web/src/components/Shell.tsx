@@ -9,10 +9,10 @@ export const MAIN_ID = 'main-content'
 
 export type NavKey = 'journeys' | 'customers' | 'audience' | 'fields' | null
 
-const NAV: { key: Exclude<NavKey, 'fields' | null>; to: string; label: string; soon?: boolean; icon: string }[] = [
+const NAV: { key: Exclude<NavKey, 'fields' | null>; to: string; label: string; icon: string }[] = [
   { key: 'journeys', to: '/journeys', label: '旅程', icon: 'M6 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM18 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM8 6h5a4 4 0 0 1 0 8h-2a4 4 0 0 0 0 8' },
   { key: 'customers', to: '/customers', label: '客戶', icon: 'M16 20v-1a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v1M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM20 20v-1a4 4 0 0 0-3-3.9' },
-  { key: 'audience', to: '/audience', label: '受眾', soon: true, icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z' },
+  { key: 'audience', to: '/audience', label: '受眾', icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z' },
 ]
 
 /** 編輯頁（畫布）側欄預設收成圖示軌，讓畫布多出空間 */
@@ -32,7 +32,6 @@ function Nav({ label, current, rail }: { label: string; current: NavKey; rail?: 
                 </svg>
               )}
               <span className="nl-text">{n.label}</span>
-              {n.soon && <span className="tag">規劃中</span>}
             </AppLink>
           </li>
         ))}
