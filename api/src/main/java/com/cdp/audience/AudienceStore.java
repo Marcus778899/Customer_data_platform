@@ -1,0 +1,86 @@
+package com.cdp.audience;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import com.cdp.journey.UserRef;
+import com.cdp.query.PageCursor;
+
+/** 受眾的儲存與查詢（實作在 com.cdp.persistence.JdbcAudienceStore）。 */
+public interface AudienceStore {
+
+    /** 一個受眾的最新版本。 */
+    record Record(
+            String segmentId,
+            String name,
+            String description,
+            int version,
+            UserRef createdBy,
+            Instant createdAt,
+            UserRef updatedBy,
+            Instant updatedAt,
+            String definition) {}
+
+    record VersionRecord(
+            String segmentId, String name, int version, String definition, UserRef createdBy, Instant createdAt) {}
+
+    record NewVersion(
+            String segmentId,
+            int version,
+            String definition,
+            List<String> dependsOnSegments,
+            List<String> dependsOnFields,
+            String createdBy,
+            Instant createdAt) {}
+
+    record Counts(long total, long matched, long excluded) {}
+
+    /** 受眾寫入的全域鎖（到交易結束）；欄位改型別也取同一把。 */
+    void lockWrites();
+
+    /** 未刪除的。 */
+    Optional<Record> find(String segmentId);
+
+    /** 全部未刪除的。 */
+    List<Record> all();
+
+    /** 依 updated_at、segment_id 由新到舊。 */
+    List<Record> list(String q, PageCursor after, int limit);
+
+    /** 未刪除受眾的某一版。 */
+    Optional<VersionRecord> findVersion(String segmentId, int version);
+
+    /** 某一版直接用到的 field_id。 */
+    List<String> dependsOnFields(String segmentId, int version);
+
+    /** 條件 JSON；version 為 null = 最新。已刪除的也回（固定版本仍要能算）。 */
+    Optional<String> definition(String segmentId, Integer version);
+
+    void insert(Record audience, String createdBy);
+
+    /** 改名稱、說明、最新版本與 updated_by／updated_at。 */
+    void update(Record audience, String updatedBy);
+
+    void insertVersion(NewVersion version);
+
+    void delete(String segmentId, String deletedBy, Instant at);
+
+    /** 目前交易內的查詢逾時（SET LOCAL statement_timeout）。 */
+    void limitStatementTime(Duration timeout);
+
+    /** tree、excluded 是以 {@code profile p} 為外層的述詞。 */
+    Counts count(String tree, String excluded, Map<String, Object> params);
+
+    /**
+     * 隨機挑最多 limit 位符合 member 的客戶。每列含 profile_id、attributes（JSON 字串）、id_type、id_value，
+     * 以及 columns 指定的式子（鍵同 columns；時間回 Instant）。
+     */
+    List<Map<String, Object>> sample(
+            String member, Map<String, String> columns, Map<String, Object> params, int limit);
+
+    /** memberSql 加上單一客戶條件。 */
+    boolean matches(SqlFragment members, String profileId);
+}
