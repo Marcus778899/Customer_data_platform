@@ -43,10 +43,13 @@ class AudienceUsageAcceptanceTest extends AudienceJourneyBase {
 
     @Test
     void draftCounts_listEachAudienceSourceNode_withCurrentMembers() throws Exception {
-        String seg = audience(city("cnt_1"));
-        person("city", "cnt_1");
-        person("city", "cnt_1");
-        person("city", "other");
+        // 人數是整個資料庫算的，城市值要是本測試獨有的（同一個資料庫還有別的測試類別的客戶）
+        String first = "cnt_" + uniq();
+        String second = "cnt_" + uniq();
+        String seg = audience(city(first));
+        person("city", first);
+        person("city", first);
+        person("city", second);
         Actor editor = actor("EDITOR");
         String id = newDraft(editor, audienceSourceJourney(seg));
 
@@ -63,7 +66,7 @@ class AudienceUsageAcceptanceTest extends AudienceJourneyBase {
         }
 
         // 還沒送審：用最新版本
-        redefine(seg, city("other"));
+        redefine(seg, city(second));
         JsonNode item = ok(as(editor, "GET", countsPath(id), null), 200).path("items").get(0);
         assertThat(item.path("version").asInt()).isEqualTo(2);
         assertThat(item.path("count").asInt()).isEqualTo(1);
