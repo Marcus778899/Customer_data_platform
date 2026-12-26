@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /**
- * app-shell-login 驗收測試：外框、受眾佔位、403 無權限（UI：外框、受眾佔位、無權限、窄螢幕與無障礙）
+ * app-shell-login 驗收測試：外框、受眾導覽、403 無權限（UI：外框、受眾、無權限、窄螢幕與無障礙）
  * 對應驗收條件：
  *   「外框：桌面左側欄、< 1024px 頂列＋選單；帳號區顯示姓名、角色、修改密碼、登出；無工作區切換」
- *   「受眾佔位寫『預計 v0.4.0』；403 整頁且導覽可用」
+ *   「受眾導覽進列表、沒有『規劃中』（audience-builder-ui 取代佔位頁）；403 整頁且導覽可用」
  *   「無障礙依 UI 規格（焦點、role=alert／status、鍵盤可操作）」
  *
  * jsdom 不做排版也不評估 media query：「桌面側欄／窄螢幕頂列」以 DOM 結構（兩處導覽、選單鈕）加上
@@ -30,11 +30,11 @@ async function shell(role: Role = 'EDITOR', name = '陳小美', path = '/') {
 const link = (name: RegExp | string) => screen.getAllByRole('link', { name })[0]
 
 describe('外框：導覽與帳號區', () => {
-  it('導覽「主要導覽」有 旅程、客戶、受眾（附「規劃中」標示）三項，順序固定；沒有工作區切換', async () => {
+  it('導覽「主要導覽」有 旅程、客戶、受眾 三項，順序固定；沒有工作區切換', async () => {
     await shell()
     const nav = screen.getAllByRole('navigation', { name: /主要導覽/ })[0]
     const items = within(nav).getAllByRole('link').map((a) => a.textContent?.trim())
-    expect(items).toEqual(['旅程', '客戶', '受眾規劃中'])
+    expect(items).toEqual(['旅程', '客戶', '受眾'])
     expect(text()).not.toMatch(/工作區|租戶|workspace/i)
     // 只檢查導覽／外框內；頁面內容（例如查詢頁的狀態下拉）不在此限
     for (const n of screen.getAllByRole('navigation', { name: /主要導覽/ })) expect(within(n).queryByRole('combobox')).toBeNull()
@@ -93,7 +93,7 @@ describe('外框：窄螢幕與無障礙', () => {
     const navs = screen.getAllByRole('navigation', { name: /主要導覽/ })
     expect(navs.length).toBeGreaterThanOrEqual(2)
     for (const n of navs) {
-      expect(within(n).getAllByRole('link').map((a) => a.textContent?.trim())).toEqual(['旅程', '客戶', '受眾規劃中'])
+      expect(within(n).getAllByRole('link').map((a) => a.textContent?.trim())).toEqual(['旅程', '客戶', '受眾'])
     }
     expect(screen.getAllByRole('link', { name: '修改密碼' }).length).toBeGreaterThanOrEqual(2)
   })
@@ -174,53 +174,45 @@ describe('外框：窄螢幕與無障礙', () => {
   })
 })
 
-describe('受眾佔位（D-034、D-049）', () => {
+describe('受眾頁（docs/ui/audience.md；取代 D-034 的佔位頁）', () => {
   async function openAudience() {
-    await shell()
+    const api = await shell()
     const u = userEvent.setup()
     await u.click(link(/^受眾/))
-    await screen.findByRole('heading', { level: 1, name: /受眾/ })
-    return u
+    await screen.findByRole('heading', { level: 1, name: '受眾' })
+    return { api, u }
   }
 
-  it('導覽點「受眾」→ 佔位頁：標題「受眾」＋「規劃中」徽章、「受眾功能預計在 v0.4.0 提供…」、「目前請由「旅程」與「客戶」使用平台。」', async () => {
-    await openAudience()
-    const h1 = screen.getByRole('heading', { level: 1 })
-    expect(h1.textContent).toContain('受眾')
-    expect(h1.textContent).toContain('規劃中')
-    expect(text()).toContain('受眾功能預計在 v0.4.0 提供，屆時可在這裡建立客戶分群。')
-    expect(text()).toContain('目前請由「旅程」與「客戶」使用平台。')
+  it('導覽點「受眾」→ 列表：標題只有「受眾」、沒有「規劃中」與版本預告，向後端要受眾清單', async () => {
+    const { api } = await openAudience()
+    await waitFor(() => expect(api.count('GET', '/api/v1/audiences').length).toBeGreaterThan(0))
+    await waitFor(() => expect(text()).toContain('還沒有受眾'))
+    expect(text()).not.toContain('規劃中')
+    expect(text()).not.toContain('v0.4.0')
     expect(window.location.pathname).not.toBe('/login')
   })
 
-  it('導覽的「受眾」標 aria-current="page"，外框（帳號區、導覽）仍在；不發任何受眾相關 API', async () => {
-    const api = mockApi({ me: user() })
-    start('/')
-    await screen.findAllByRole('navigation', { name: /主要導覽/ })
-    const before = api.calls.length
-    const u = userEvent.setup()
-    await u.click(link(/^受眾/))
-    await screen.findByRole('heading', { level: 1, name: /受眾/ })
+  it('導覽的「受眾」標 aria-current="page"，外框（帳號區、導覽）仍在', async () => {
+    await openAudience()
     expect(screen.getAllByRole('link', { name: /^受眾/ }).some((a) => a.getAttribute('aria-current') === 'page')).toBe(true)
     expect(text()).toContain('已登入：陳小美')
-    expect(api.calls.slice(before).filter((c) => /audience/i.test(c.path))).toHaveLength(0)
   })
 
-  it('重新整理（直接開受眾頁的網址）仍顯示佔位頁，不是「找不到這個頁面」', async () => {
+  it('重新整理（直接開受眾頁的網址）仍是受眾列表，不是「找不到這個頁面」', async () => {
     await openAudience()
     const path = window.location.pathname
     teardown()
     mockApi({ me: user() })
     start(path)
-    await screen.findByRole('heading', { level: 1, name: /受眾/ })
-    expect(text()).toContain('預計在 v0.4.0')
+    await screen.findByRole('heading', { level: 1, name: '受眾' })
+    await waitFor(() => expect(text()).toContain('還沒有受眾'))
     expect(text()).not.toContain('找不到這個頁面')
   })
 
   it('從受眾回到「旅程」導覽可用', async () => {
-    const u = await openAudience()
+    const { u } = await openAudience()
     await u.click(link('旅程'))
-    await waitFor(() => expect(screen.queryByRole('heading', { level: 1, name: /受眾/ })).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 1, name: '受眾' })).toBeNull())
     expect(screen.getAllByRole('link', { name: '旅程' }).some((a) => a.getAttribute('aria-current') === 'page')).toBe(true)
   })
 })
