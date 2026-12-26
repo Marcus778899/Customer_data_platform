@@ -171,6 +171,92 @@ class DictionaryCheckAcceptanceTest extends AudienceJourneyBase {
         ok(submitRaw(admin, id), 201);
     }
 
+    // ---------- 訊息用顯示名稱（派工單追加） ----------
+
+    /** 以指定的顯示名稱啟用事件。 */
+    private void eventNamed(String eventName, String displayName) throws Exception {
+        ok(key("POST", "/api/v1/event-definitions",
+                obj("event_name", eventName, "display_name", displayName)), 201);
+    }
+
+    /** 以指定的顯示名稱啟用欄位（eventName 為 null = 客戶屬性），回傳 field_id。 */
+    private String fieldNamed(String eventName, String code, String displayName, String sensitivity)
+            throws Exception {
+        Map<String, Object> body = obj("scope", eventName == null ? "PROFILE" : "EVENT", "key", code,
+                "display_name", displayName, "data_type", "STRING", "sensitivity", sensitivity);
+        if (eventName != null) body.put("event_name", eventName);
+        return ok(key("POST", "/api/v1/fields", body), 201).path("field_id").asString();
+    }
+
+    private void disableField(String fieldId) throws Exception {
+        ok(key("PATCH", "/api/v1/fields/" + fieldId, obj("status", "DISABLED")), 200);
+    }
+
+    /** 新草稿 validate，回傳指向該節點的錯誤訊息。 */
+    private String messageAt(Actor editor, Map<String, Object> definition, String nodeId) throws Exception {
+        JsonNode report = ok(validateRaw(editor, newDraft(editor, definition)), 200);
+        JsonNode issue = errorAt(report, nodeId);
+        assertThat(issue).as(report.toString()).isNotNull();
+        return issue.path("message").asString();
+    }
+
+    @Test
+    void messages_useDisplayNames_andFallBackToCodeWhenThereIsNone() throws Exception {
+        Actor editor = actor("EDITOR");
+        String on = "evt_dn_on_" + uniq();
+        DictionarySetup.enableEvent(port, on);
+
+        String off = "evt_dn_off_" + uniq();
+        String eventLabel = "完成結帳" + uniq();
+        eventNamed(off, eventLabel);
+        ok(key("PATCH", "/api/v1/event-definitions/" + off, obj("status", "DISABLED")), 200);
+        assertThat(messageAt(editor, waitJourney(off, null), "src_1"))
+                .contains(eventLabel).doesNotContain(off).contains("欄位管理");
+
+        String field = "f_" + uniq();
+        String fieldLabel = "門市代碼" + uniq();
+        disableField(fieldNamed(null, field, fieldLabel, "PUBLIC"));
+        assertThat(messageAt(editor, conditionJourney(on, attr(field, "EQ", "1")), "cond_1"))
+                .contains(fieldLabel).doesNotContain(field).contains("欄位管理");
+
+        String secret = "f_" + uniq();
+        String secretLabel = "身分證號" + uniq();
+        fieldNamed(null, secret, secretLabel, "RESTRICTED");
+        assertThat(messageAt(editor, conditionJourney(on, attr(secret, "EQ", "1")), "cond_1"))
+                .contains(secretLabel).doesNotContain(secret);
+
+        // 查不到名稱：沒登記過的欄位、進來過但沒啟用的事件
+        String unknownField = "f_" + uniq();
+        assertThat(messageAt(editor, conditionJourney(on, attr(unknownField, "EQ", "1")), "cond_1"))
+                .contains(unknownField);
+        String pending = "evt_dn_pending_" + uniq();
+        ingest(pending, person("city", "x"));
+        assertThat(messageAt(editor, waitJourney(pending, null), "src_1")).contains(pending);
+    }
+
+    @Test
+    void eventPropertyMessages_nameTheEventTheyBelongTo() throws Exception {
+        Actor editor = actor("EDITOR");
+        String ev = "evt_dn_prop_" + uniq();
+        String eventLabel = "加入購物車" + uniq();
+        eventNamed(ev, eventLabel);
+        String code = "p_" + uniq();
+        String fieldLabel = "優惠券" + uniq();
+        disableField(fieldNamed(ev, code, fieldLabel, "PUBLIC"));
+
+        Map<String, Object> filtered = def(obj(), start("src_1"),
+                source(ev, "end_1", "event_filter", attr("properties." + code, "EQ", "1")), end("end_1"));
+        assertThat(messageAt(editor, filtered, "src_1"))
+                .contains(fieldLabel, eventLabel).doesNotContain(code);
+        assertThat(messageAt(editor, conditionJourney(ev, attr("trigger.properties." + code, "EQ", "1")), "cond_1"))
+                .contains(fieldLabel, eventLabel).doesNotContain(code);
+
+        String unknown = "p_" + uniq();
+        Map<String, Object> unregistered = def(obj(), start("src_1"),
+                source(ev, "end_1", "event_filter", attr("properties." + unknown, "EQ", "1")), end("end_1"));
+        assertThat(messageAt(editor, unregistered, "src_1")).contains(unknown, eventLabel);
+    }
+
     @Test
     void audienceSourceNode_isValidatedButNotYetSupported() throws Exception {
         DictionarySetup.enableProfileField(port, "city");

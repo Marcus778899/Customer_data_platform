@@ -13,8 +13,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -42,6 +45,8 @@ import tools.jackson.databind.json.JsonMapper;
             "spring.rabbitmq.listener.simple.auto-startup=false",
             "cdp.audience.query-timeout=PT2S"
         })
+// 任何卡住都要變成失敗，不可讓 CI 一直等
+@Timeout(value = 60, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 @ActiveProfiles("test")
 @Import(EngineTestSupport.class)
 abstract class AudienceJourneyBase {
@@ -346,12 +351,30 @@ abstract class AudienceJourneyBase {
 
     // ---------- 逾時 ----------
 
-    /** 持有 profile 表的獨占鎖：任何受眾查詢都會卡住，直到逾時或 close()。 */
+    /** 在另一條執行緒跑一輪；超過 30 秒代表查詢沒有逾時。 */
+    protected static void returnsInTime(Runnable round, String what) throws Exception {
+        try {
+            CompletableFuture.runAsync(round).get(30, TimeUnit.SECONDS);
+        } catch (java.util.concurrent.TimeoutException e) {
+            throw new AssertionError("單人判斷沒有逾時：" + what + "被卡住超過 30 秒", e);
+        }
+    }
+
+    /**
+     * 持有 profile 表的獨占鎖：任何受眾查詢都會卡住，直到逾時或 close()。事件攝取也寫 profile 且沒有逾時，
+     * 所以要攝取的事件一律在上鎖前送完。
+     */
     protected AutoCloseable lockProfiles() throws Exception {
         Connection c = jdbc.getDataSource().getConnection();
         c.setAutoCommit(false);
         try (Statement st = c.createStatement()) {
+            st.execute("set local lock_timeout = '10s'");
             st.execute("lock table profile in access exclusive mode");
+        } catch (Exception e) {
+            c.rollback();
+            c.setAutoCommit(true);
+            c.close();
+            throw e;
         }
         return () -> {
             try {

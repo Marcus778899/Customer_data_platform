@@ -5,8 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 
@@ -169,17 +167,12 @@ class EntryFilterAcceptanceTest extends AudienceJourneyBase {
         String unfiltered = publish(waitJourney(plain, null));
         String p = person("city", "taipei_7");
 
+        // 攝取也寫 profile：要在上鎖前送完，否則測試自己卡住
+        ingest(slow, p);
+        ingest(plain, p);
         AutoCloseable lock = lockProfiles();
-        CompletableFuture<Void> dispatch;
         try {
-            ingest(slow, p);
-            ingest(plain, p);
-            dispatch = CompletableFuture.runAsync(dispatcher::runOnce);
-            try {
-                dispatch.get(30, TimeUnit.SECONDS);
-            } catch (java.util.concurrent.TimeoutException e) {
-                throw new AssertionError("單人判斷沒有逾時：事件派發被卡住超過 30 秒", e);
-            }
+            returnsInTime(dispatcher::runOnce, "事件派發");
             assertThat(enrollments(filtered, p)).as("查詢失敗不得建立旅程進度").isEmpty();
             assertThat(enrollments(unfiltered, p)).as("其他事件照常派發").hasSize(1);
         } finally {

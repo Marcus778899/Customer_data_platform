@@ -2,6 +2,7 @@ package com.cdp.acceptance.journeyaudienceapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -65,6 +66,79 @@ class ConditionSegmentAcceptanceTest extends AudienceJourneyBase {
         assertThat(endOf(ev, journey, person("city", "cond_2", "tier", "vip"))).isEqualTo("end_no");
         assertThat(endOf(ev, journey, person("city", "other", "tier", "vip"))).isEqualTo("end_yes");
         assertThat(endOf(ev, journey, person("city", "other", "tier", "gold"))).isEqualTo("end_no");
+    }
+
+    @Test
+    void conditionAfterEvent_membershipTimeout_createsNoProgress_andIsRetried() throws Exception {
+        DictionarySetup.enableProfileField(port, "city");
+        String seg = audience(audienceDef(attr("city", "EQ", "cond_slow_1")));
+        String ev = "evt_cs_" + uniq();
+        DictionarySetup.enableEvent(port, ev);
+        String journey = publish(conditionJourney(ev, segment(seg, true)));
+        String p = person("city", "cond_slow_1");
+
+        ingest(ev, p);
+        AutoCloseable lock = lockProfiles();
+        try {
+            returnsInTime(dispatcher::runOnce, "事件派發");
+            assertThat(enrollments(journey, p)).as("判斷逾時不得建立旅程進度").isEmpty();
+            Map<String, Object> row = jdbc.queryForMap(
+                    "select dispatch_attempts, dispatched_at from event where name = ?", ev);
+            assertThat(row.get("dispatch_attempts")).as("算一次派發失敗").isEqualTo(1);
+            assertThat(row.get("dispatched_at")).as("未標為已派發").isNull();
+        } finally {
+            lock.close();
+        }
+
+        dispatcher.runOnce();
+        advanceLoop.runOnce();
+        assertThat(currentNode(onlyEnrollment(journey, p))).isEqualTo("end_yes");
+    }
+
+    @Test
+    void conditionAfterDelay_membershipTimeout_keepsWaiting_andOthersAdvance() throws Exception {
+        DictionarySetup.enableProfileField(port, "city");
+        String seg = audience(audienceDef(attr("city", "EQ", "cond_slow_2")));
+        String slow = "evt_cw_" + uniq();
+        String plain = "evt_cp_" + uniq();
+        DictionarySetup.enableEvent(port, slow);
+        DictionarySetup.enableEvent(port, plain);
+        // 等 1 小時 → 判斷受眾 → 在：再等 1 小時／不在：結束
+        String judged = publish(def(obj(), start("src_1"), source(slow, "wait_1"),
+                node("wait_1", "WaitDelayNode", obj("duration", "PT1H"), obj("next", "cond_1")),
+                node("cond_1", "ConditionNode", obj("condition", segment(seg, true)),
+                        obj("yes", "wait_2", "no", "end_no")),
+                node("wait_2", "WaitDelayNode", obj("duration", "PT1H"), obj("next", "end_yes")),
+                end("end_yes"), end("end_no")));
+        String unrelated = publish(waitJourney(plain, null));
+        String p = person("city", "cond_slow_2");
+        send(slow, p);
+        send(plain, p);
+        String waiting = onlyEnrollment(judged, p);
+        String other = onlyEnrollment(unrelated, p);
+        assertThat(currentNode(waiting)).isEqualTo("wait_1");
+
+        AutoCloseable lock = lockProfiles();
+        try {
+            clock.advance(Duration.ofHours(1).plusMinutes(1));
+            returnsInTime(advanceLoop::runOnce, "旅程推進");
+            assertThat(status(waiting)).as("判斷逾時不可讓旅程進度失敗").isEqualTo("WAITING");
+            assertThat(currentNode(waiting)).isEqualTo("wait_1");
+            assertThat(status(other)).as("同時到期、不用受眾的旅程照常推進").isEqualTo("COMPLETED");
+        } finally {
+            lock.close();
+        }
+
+        advanceLoop.runOnce();
+        assertThat(currentNode(waiting)).isEqualTo("wait_2");
+        JsonNode memberships = null;
+        for (JsonNode t : ok(key("GET", "/api/v1/enrollments/" + waiting, null), 200).path("trace")) {
+            if ("cond_1".equals(t.path("node_id").asString())) {
+                memberships = t.path("evaluated").path("segment_memberships");
+            }
+        }
+        assertThat(memberships).isNotNull();
+        assertThat(memberships.path(seg).asBoolean()).isTrue();
     }
 
     @Test
