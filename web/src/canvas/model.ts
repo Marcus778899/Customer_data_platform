@@ -3,6 +3,7 @@
 import { Graph, layout as dagreLayout } from '@dagrejs/dagre'
 import type { DraftDefinition, DraftLayout, JourneyNode } from '../api/types'
 import { CARD_H, CARD_W, cardHeight } from '../graph/card'
+import { pushDown } from '../graph/settle'
 import type { Names } from './dictionary'
 import { cardFilterSummary, keyLabel } from './eventFilter'
 
@@ -364,7 +365,7 @@ export const heightOf = (n: DefNode): number => cardHeight(outputSpecs(n).length
 export type Heights = Readonly<Record<string, number>>
 export const cardHeights = (def: Def): Heights => Object.fromEntries(def.nodes.map((n) => [n.id, heightOf(n)]))
 
-/** 以 dagre 由左到右排版；只回傳 layout 缺少的節點座標，已有的原樣保留 */
+/** 缺座標的節點用 dagre 由左到右排版補上，已有的沿用；高卡片會蓋到別張時再調整（arrange） */
 export function fillLayout(def: Def, layout: Layout | null): Layout {
   const have = layout?.nodes ?? {}
   const nodes: Layout['nodes'] = {}
@@ -374,34 +375,44 @@ export function fillLayout(def: Def, layout: Layout | null): Layout {
     for (const n of missing) nodes[n.id] = all.nodes[n.id]
   }
   for (const n of def.nodes) if (have[n.id]) nodes[n.id] = have[n.id]
-  return { nodes }
+  const heights = cardHeights(def)
+  return { nodes: arrange(def, nodes, (id) => heights[id], CARD_H) }
+}
+
+/**
+ * 已存座標配上目前的卡片高度（編輯畫布與唯讀圖共用）。有比一般高的卡時：
+ * 卡片一律一般高時排出的自動版面（改版前存的、沒手動拖過）整張重排；手動版面只把被蓋住的卡往下讓。
+ */
+export function arrange(def: Def, nodes: Layout['nodes'], heightOf: (id: string) => number, base: number): Layout['nodes'] {
+  if (!def.nodes.some((n) => heightOf(n.id) > base)) return nodes
+  const untouched = samePositions(def, nodes, layoutAll(def, () => CARD_H).nodes)
+  return pushDown(untouched ? layoutAll(def).nodes : nodes, heightOf, base, GAP_Y)
 }
 
 /** 全部節點重新分層排版（dagre 由左到右；F-3、F-11） */
-export function layoutAll(def: Def): Layout {
+export function layoutAll(def: Def, height: (n: DefNode) => number = heightOf): Layout {
   const g = new Graph()
   g.setGraph({ rankdir: 'LR', nodesep: GAP_Y, ranksep: GAP_X, marginx: 0, marginy: 0, acyclicer: 'greedy' })
   g.setDefaultEdgeLabel(() => ({}))
   const ids = new Set(def.nodes.map((n) => n.id))
-  for (const n of def.nodes) g.setNode(n.id, { width: CARD_W, height: heightOf(n) })
+  for (const n of def.nodes) g.setNode(n.id, { width: CARD_W, height: height(n) })
   for (const n of def.nodes) for (const t of targetsOf(n)) if (ids.has(t.target)) g.setEdge(n.id, t.target)
   dagreLayout(g)
   const nodes: Layout['nodes'] = {}
   for (const n of def.nodes) {
     const p = g.node(n.id)
-    nodes[n.id] = { x: Math.round(p.x - CARD_W / 2), y: Math.round(p.y - heightOf(n) / 2) }
+    nodes[n.id] = { x: Math.round(p.x - CARD_W / 2), y: Math.round(p.y - height(n) / 2) }
   }
   return { nodes }
 }
 
 /** 目前座標與自動排版一致 = 使用者沒手動拖過，改接線時可以整張重排 */
 export function isAutoLayout(def: Def, layout: Layout): boolean {
-  const auto = layoutAll(def).nodes
-  return def.nodes.every((n) => {
-    const p = layout.nodes[n.id]
-    return !!p && p.x === auto[n.id].x && p.y === auto[n.id].y
-  })
+  return samePositions(def, layout.nodes, layoutAll(def).nodes)
 }
+
+const samePositions = (def: Def, a: Layout['nodes'], b: Layout['nodes']) =>
+  def.nodes.every((n) => !!a[n.id] && a[n.id].x === b[n.id].x && a[n.id].y === b[n.id].y)
 
 /** 節點、連線與卡片高度的組成；變了才需要重新排版（改名、改設定不算） */
 export function topologyKey(def: Def): string {

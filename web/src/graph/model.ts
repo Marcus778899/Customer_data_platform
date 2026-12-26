@@ -2,7 +2,7 @@ import { Graph, layout } from '@dagrejs/dagre'
 import type { Delivery, EnrollmentStatus, JourneyVersion, NodeStat, TraceEntry } from '../api/types'
 import { TERMINAL } from '../format'
 import { cancelWhy, foldStopped, nodeTypeText } from '../plain'
-import { outputSpecs, variantsOf } from '../canvas/model'
+import { arrange, outputSpecs, variantsOf } from '../canvas/model'
 import { CARD_H, CARD_H_STAT, CARD_W, cardHeight, isMany, outletY } from './card'
 
 export const RANK_SEP = 32
@@ -182,7 +182,7 @@ export function buildModel(def: JourneyVersion, overlay: TraceOverlay | null, st
   const heightOf = (id: string) => {
     const rows = rowsById.get(id)
     if (!rows) return cardH
-    const extra = statById.has(id) || (overlay?.passes?.get(id) ?? 0) >= 2
+    const extra = statById.has(id) || (overlay?.passes?.get(id) ?? 0) >= 2 || !!overlay?.ends?.get(id)?.note
     return cardHeight(rows.length, extra)
   }
   for (const n of def.nodes) g.setNode(n.id, { width: CARD_W, height: heightOf(n.id) })
@@ -207,6 +207,9 @@ export function buildModel(def: JourneyVersion, overlay: TraceOverlay | null, st
       pos.set(n.id, { x: p.x - CARD_W / 2, y: p.y - heightOf(n.id) / 2 })
     }
   }
+
+  // 已存版面遇到高卡片：同編輯畫布的規則調整
+  for (const [id, p] of Object.entries(arrange(def, Object.fromEntries(pos), heightOf, cardH))) pos.set(id, p)
 
   // 正規化：畫布存的位置可能是負座標或離原點很遠，整體平移到左上角留邊距（只平移不變形）
   if (pos.size > 0) {

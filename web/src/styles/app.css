@@ -1078,6 +1078,8 @@ fieldset.cd-sub { border: 0; min-width: 0; }
 /* ---------- A/B 分流 5 組以上：組名寫進卡片，一組一列、一列一個出口（audience-surge.md .cnode.many） ---------- */
 .cnode.many { justify-content: flex-start; padding-bottom: 0; }
 .cnode.many .n-name { -webkit-line-clamp: 1; line-clamp: 1; flex: none; }
+/* 有錯誤時邊框加粗 1px，上內距扣回來，組名列才對得到出口 */
+.cnode.many.has-error { padding-top: 9px; }
 .n-vars { display: block; margin: 3px -12px 0 -14px; }
 .n-var { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); height: 28px; padding: 0 var(--space-4) 0 14px; border-top: 1px solid var(--color-border); font-size: var(--text-sm); line-height: 1.4; }
 .n-var > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
