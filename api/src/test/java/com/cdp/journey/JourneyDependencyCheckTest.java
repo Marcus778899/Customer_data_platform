@@ -126,13 +126,13 @@ class JourneyDependencyCheckTest {
     }
 
     @Test
-    void missingAudienceAndAudienceSourceAreReported() {
+    void missingAudienceOfAnAudienceSourceIsReported() {
         when(audiences.pin(any())).thenReturn(Map.of());
         Map<String, Object> draft =
                 Map.of("nodes", List.of(node("a_1", "AudienceSourceNode", Map.of("segment_id", "s1"))));
 
         assertThat(check.check(draft, "j1", null, true))
                 .extracting(Issue::field)
-                .containsExactly("definition.nodes[0].type", "definition.nodes[0].config.segment_id");
+                .containsExactly("definition.nodes[0].config.segment_id");
     }
 }

@@ -51,6 +51,24 @@ public class AudienceMembership {
     }
 
     /**
+     * 固定版本下的成員子查詢（重算與記「已在內」用）：缺任何版本就失敗，不退回最新。
+     *
+     * @throws MissingAudienceVersionException pins 缺這個受眾或它間接引用的受眾
+     */
+    public SqlFragment pinnedMembers(String segmentId, Map<String, Integer> pins, Instant now) {
+        return compiler.pinnedMemberSql(pinned(segmentId, pins), pins, now);
+    }
+
+    private Definition pinned(String segmentId, Map<String, Integer> pins) {
+        Integer version = pins.get(segmentId);
+        String stored = version == null ? null : store.definition(segmentId, version).orElse(null);
+        if (stored == null) {
+            throw new MissingAudienceVersionException(segmentId);
+        }
+        return DefinitionParser.parse(json.readTree(stored)).definition();
+    }
+
+    /**
      * 旅程用：一定要有固定版本，且查詢有逾時。
      *
      * @throws MissingAudienceVersionException pins 缺這個受眾或它間接引用的受眾
@@ -61,15 +79,7 @@ public class AudienceMembership {
             // SET LOCAL 在 savepoint 釋放後仍留在外層交易，查完要還原（逾時則隨 savepoint 回滾）
             String previous = store.statementTimeout();
             store.limitStatementTime(properties.timeout());
-            Integer version = pins.get(segmentId);
-            String stored = version == null
-                    ? null
-                    : store.definition(segmentId, version).orElse(null);
-            if (stored == null) {
-                throw new MissingAudienceVersionException(segmentId);
-            }
-            Definition definition = DefinitionParser.parse(json.readTree(stored)).definition();
-            boolean member = store.matches(compiler.pinnedMemberSql(definition, pins, now), profileId);
+            boolean member = store.matches(pinnedMembers(segmentId, pins, now), profileId);
             store.restoreStatementTimeout(previous);
             return member;
         });

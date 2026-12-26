@@ -11,11 +11,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Component;
 
+import com.cdp.engine.node.builtin.AudienceSourceNode;
 import com.cdp.engine.node.condition.ConditionEvaluator;
 
 /**
@@ -35,7 +35,6 @@ public class JourneyGraphValidator {
     private static final int MAX_NAME = 100;
     private static final int MAX_DEPTH = 5;
     private static final Set<String> SOURCES = Set.of("EventSourceNode", "AudienceSourceNode");
-    private static final Pattern DEBOUNCE = Pattern.compile("P(\\d{1,4})D|PT(\\d{1,4})H");
     private static final Set<String> TERMINALS = Set.of("EndNode", "ExitNode", "GoalNode");
     private static final Set<String> WAITS = Set.of("WaitDelayNode", "WaitForEventNode");
     private static final Set<String> OPERATORS =
@@ -474,19 +473,9 @@ public class JourneyGraphValidator {
 
         /** 抖動抑制：P&lt;n&gt;D／PT&lt;n&gt;H，1 小時到 365 天；省略 = P1D。 */
         private void checkDebounce(Object value, String field, String id) {
-            if (value == null) {
-                return;
+            if (value != null && AudienceSourceNode.debounce(value) == null) {
+                err(field, "期間須為 1 小時到 365 天（例如 PT12H、P1D）。", null, id);
             }
-            Matcher m = value instanceof String s ? DEBOUNCE.matcher(s) : null;
-            if (m != null && m.matches()) {
-                long hours = m.group(1) != null
-                        ? Long.parseLong(m.group(1)) * 24
-                        : Long.parseLong(m.group(2));
-                if (hours >= 1 && hours <= 365 * 24) {
-                    return;
-                }
-            }
-            err(field, "期間須為 1 小時到 365 天（例如 PT12H、P1D）。", null, id);
         }
 
         // ---------- 通用欄位 ----------

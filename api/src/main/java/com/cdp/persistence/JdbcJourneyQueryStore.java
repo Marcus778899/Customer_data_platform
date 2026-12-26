@@ -129,7 +129,12 @@ public class JdbcJourneyQueryStore implements JourneyQueryStore {
                         versions,
                         d.stoppedAt(),
                         d.stopReason(),
-                        d.stoppedBy()));
+                        d.stoppedBy(),
+                        jdbc.sql("select exists (select 1 from audience_entry_hold where journey_id = :id"
+                                        + " and status = 'OPEN')")
+                                .param("id", journeyId)
+                                .query(Boolean.class)
+                                .single()));
     }
 
     private static JourneySummary summary(ResultSet rs) throws SQLException {
@@ -163,7 +168,8 @@ public class JdbcJourneyQueryStore implements JourneyQueryStore {
                 List.of(),
                 instant(rs, "stopped_at"),
                 rs.getString("stop_reason"),
-                stoppedBy == null ? null : new UserRef(stoppedBy, stoppedName == null ? stoppedBy : stoppedName));
+                stoppedBy == null ? null : new UserRef(stoppedBy, stoppedName == null ? stoppedBy : stoppedName),
+                false);
     }
 
     /** 只有 review_status 不為 null 時帶出那一筆審核的摘要。 */
