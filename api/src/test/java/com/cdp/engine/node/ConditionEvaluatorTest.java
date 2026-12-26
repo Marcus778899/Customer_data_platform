@@ -102,4 +102,23 @@ class ConditionEvaluatorTest {
         assertThat(eval(leaf("properties.a", "GT", 1), Map.of("a", Double.NaN))).isFalse();
         assertThat(eval(leaf("properties.a", "EQ", 1), Map.of("a", Double.POSITIVE_INFINITY))).isFalse();
     }
+
+    @org.junit.jupiter.api.Test
+    void segmentLeafUsesMembershipsAndRecordsThem() {
+        Object condition = Map.of("type", "segment", "segment_id", "s1", "is_member", false);
+
+        var out = ConditionEvaluator.evaluate(condition, f -> null, Map.of("s1", false));
+        assertThat(out.matched()).isTrue();
+        assertThat(out.evaluated()).containsEntry("segment_memberships", Map.of("s1", false));
+        assertThat(ConditionEvaluator.evaluate(condition, f -> null).matched()).isFalse();
+        assertThat(ConditionEvaluator.segmentIdsOf(condition)).containsExactly("s1");
+    }
+
+    @org.junit.jupiter.api.Test
+    void containsMatchesNumericElementsByValue() {
+        Object condition = Map.of("type", "attribute", "field", "a", "operator", "CONTAINS", "value", "1.0");
+
+        assertThat(ConditionEvaluator.evaluate(condition, f -> List.of(1)).matched()).isTrue();
+        assertThat(ConditionEvaluator.evaluate(condition, f -> List.of(2)).matched()).isFalse();
+    }
 }

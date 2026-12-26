@@ -23,6 +23,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import com.cdp.acceptance.engine.EngineTestSupport;
 import com.cdp.acceptance.engine.EngineTestSupport.MutableClock;
+import com.cdp.acceptance.journeyaudienceapi.DictionarySetup;
 import com.cdp.acceptance.security.AuthHttp;
 import com.cdp.acceptance.security.AuthHttp.Resp;
 import com.cdp.delivery.relay.OutboxRelay;
@@ -155,6 +156,7 @@ abstract class StopCancelBase {
 
     /** 草稿 → editor 送審 → admin 核准；回傳 journey_id。 */
     protected String publish(Map<String, Object> definition) throws Exception {
+        DictionarySetup.enableFor(port, definition);
         Actor editor = actor("EDITOR");
         Actor admin = actor("ADMIN");
         String id = ok(session(editor, "POST", "/api/v1/journeys/drafts", Map.of("name", definition.get("name"))), 201)

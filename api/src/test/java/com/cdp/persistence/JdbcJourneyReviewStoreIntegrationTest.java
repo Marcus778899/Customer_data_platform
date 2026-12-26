@@ -28,7 +28,7 @@ class JdbcJourneyReviewStoreIntegrationTest {
     @BeforeEach
     void setUp() {
         jdbc = PgTestDb.fresh();
-        store = new JdbcJourneyReviewStore(jdbc);
+        store = new JdbcJourneyReviewStore(jdbc, tools.jackson.databind.json.JsonMapper.builder().build());
         jdbc.sql(
                         "insert into app_user (user_id, email, display_name, password_hash, role, status,"
                                 + " created_at, updated_at) values ('u1', 'a@x.com', 'Alice', 'h', 'EDITOR',"

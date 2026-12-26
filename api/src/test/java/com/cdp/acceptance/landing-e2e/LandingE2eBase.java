@@ -36,6 +36,7 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.startupcheck.OneShotStartupCheckStrategy;
 import org.testcontainers.images.builder.Transferable;
 
+import com.cdp.acceptance.journeyaudienceapi.DictionarySetup;
 import com.cdp.acceptance.security.AuthHttp;
 import com.cdp.acceptance.security.AuthHttp.Resp;
 import com.cdp.acceptance.support.SharedContainers;
@@ -386,6 +387,7 @@ abstract class LandingE2eBase {
                         Map.of("sent", "end_1")),
                 node("end_1", "EndNode", Map.of(), Map.of()))));
 
+        DictionarySetup.enableFor(port, d);
         String editor = AuthHttp.loginNewUser(port, "EDITOR");
         String admin = AuthHttp.loginNewUser(port, "ADMIN");
         String id = okSession("POST", "/api/v1/journeys/drafts", editor, json(Map.of("name", d.get("name"))), 201)

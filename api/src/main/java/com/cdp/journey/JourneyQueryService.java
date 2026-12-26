@@ -1,12 +1,15 @@
 package com.cdp.journey;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.springframework.stereotype.Service;
 
+import com.cdp.audience.AudienceVersions;
 import com.cdp.common.web.ApiException;
 import com.cdp.common.web.ErrorCode;
 import com.cdp.common.web.FieldError;
@@ -23,9 +26,14 @@ public class JourneyQueryService {
     private final JourneyQueryStore store;
     private final JourneyDefinitionStore definitions;
     private final JourneyStore journeys;
+    private final AudienceVersions audiences;
 
     public JourneyQueryService(
-            JourneyQueryStore store, JourneyDefinitionStore definitions, JourneyStore journeys) {
+            JourneyQueryStore store,
+            JourneyDefinitionStore definitions,
+            JourneyStore journeys,
+            AudienceVersions audiences) {
+        this.audiences = audiences;
         this.store = store;
         this.definitions = definitions;
         this.journeys = journeys;
@@ -74,7 +82,18 @@ public class JourneyQueryService {
                 d.entryNode(),
                 d.nodes(),
                 journeys.findLayout(journeyId, version).orElse(null),
-                d.publishedAt());
+                d.publishedAt(),
+                audienceUses(d.audienceVersions()));
+    }
+
+    private List<JourneyVersionView.AudienceUse> audienceUses(Map<String, Integer> versions) {
+        Map<String, String> names = audiences.names(versions.keySet());
+        return versions.entrySet().stream()
+                .map(e -> new JourneyVersionView.AudienceUse(
+                        e.getKey(), names.getOrDefault(e.getKey(), ""), e.getValue()))
+                .sorted(Comparator.comparing(JourneyVersionView.AudienceUse::name)
+                        .thenComparing(JourneyVersionView.AudienceUse::segmentId))
+                .toList();
     }
 
     private static Set<JourneyStatus> parseStatuses(String status) {

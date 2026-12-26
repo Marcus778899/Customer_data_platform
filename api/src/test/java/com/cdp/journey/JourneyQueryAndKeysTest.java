@@ -34,7 +34,7 @@ class JourneyQueryAndKeysTest {
     private final JourneyQueryStore store = mock(JourneyQueryStore.class);
     private final JourneyDefinitionStore definitions = mock(JourneyDefinitionStore.class);
     private final JourneyStore journeys = mock(JourneyStore.class);
-    private final JourneyQueryService query = new JourneyQueryService(store, definitions, journeys);
+    private final JourneyQueryService query = new JourneyQueryService(store, definitions, journeys, mock(com.cdp.audience.AudienceVersions.class));
     private final FieldKeysService keys = new FieldKeysService(journeys, Clock.fixed(NOW, ZoneOffset.UTC));
 
     private static JourneySummary summary(int i) {

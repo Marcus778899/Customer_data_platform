@@ -119,8 +119,8 @@ class JdbcJourneyStoreIntegrationTest {
     void insertVersion_incrementsAndStoresLayout_markPublished() {
         store.insertDraftJourney("j1", def("A"), "u1", T0);
 
-        int v1 = store.insertVersion("j1", def("A"), Map.of("n1", Map.of("x", 1)), T0);
-        int v2 = store.insertVersion("j1", def("A2"), null, T1);
+        int v1 = store.insertVersion("j1", def("A"), Map.of("n1", Map.of("x", 1)), Map.of(), T0);
+        int v2 = store.insertVersion("j1", def("A2"), null, Map.of(), T1);
         assertThat(v1).isEqualTo(1);
         assertThat(v2).isEqualTo(2);
         assertThat(store.versionExists("j1", 2)).isTrue();
@@ -166,7 +166,7 @@ class JdbcJourneyStoreIntegrationTest {
     @Test
     void markAborted_setsStopFieldsAndAbortsVersions() {
         store.insertDraftJourney("j1", def("A"), "u1", T0);
-        store.insertVersion("j1", def("A"), null, T0);
+        store.insertVersion("j1", def("A"), null, Map.of(), T0);
         assertThat(store.isAborted("j1")).isFalse();
 
         store.markAborted("j1", "取消", "u9", T1);

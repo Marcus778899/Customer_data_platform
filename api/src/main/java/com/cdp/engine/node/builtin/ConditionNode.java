@@ -2,7 +2,6 @@ package com.cdp.engine.node.builtin;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import org.springframework.stereotype.Component;
 
@@ -27,7 +26,8 @@ public final class ConditionNode implements JourneyNode {
     @Override
     public DataRequirements requirements(NodeConfig config) {
         Object condition = config.values() == null ? null : config.values().get("condition");
-        return new DataRequirements(ConditionEvaluator.profileFieldsOf(condition), Set.of(), false);
+        return new DataRequirements(
+                ConditionEvaluator.profileFieldsOf(condition), ConditionEvaluator.segmentIdsOf(condition), false);
     }
 
     @Override
@@ -38,7 +38,8 @@ public final class ConditionNode implements JourneyNode {
                         condition,
                         ConditionEvaluator.progressResolver(
                                 context.profileFields(),
-                                context.trigger() == null ? Map.of() : context.trigger().properties()));
+                                context.trigger() == null ? Map.of() : context.trigger().properties()),
+                        context.segmentMemberships() == null ? Map.of() : context.segmentMemberships());
         return NodeResult.advance(
                 result.matched() ? "yes" : "no",
                 List.of(),

@@ -22,6 +22,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import com.cdp.acceptance.engine.EngineTestSupport;
 import com.cdp.acceptance.engine.EngineTestSupport.MutableClock;
+import com.cdp.acceptance.journeyaudienceapi.DictionarySetup;
 import com.cdp.acceptance.security.AuthHttp;
 import com.cdp.acceptance.security.AuthHttp.Resp;
 import com.cdp.delivery.relay.OutboxRelay;
@@ -145,6 +146,7 @@ abstract class BuilderBase {
 
     /** 對既有旅程發新版（revision 0 以最新版本為底；EDITOR 送審、另一位 ADMIN 核准）；回傳新版本號。 */
     protected int publishNext(String journeyId, Map<String, Object> definition) throws Exception {
+        DictionarySetup.enableFor(port, definition);
         Actor editor = actor("EDITOR");
         Actor admin = actor("ADMIN");
         Map<String, Object> body = new LinkedHashMap<>();
@@ -212,6 +214,7 @@ abstract class BuilderBase {
      * 分支節點只能經草稿流程發佈。
      */
     protected String publish(Map<String, Object> definition) throws Exception {
+        DictionarySetup.enableFor(port, definition);
         Actor editor = actor("EDITOR");
         Actor admin = actor("ADMIN");
         String id = okJson(

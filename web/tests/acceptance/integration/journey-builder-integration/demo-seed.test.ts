@@ -29,6 +29,9 @@ function fakeBackend() {
   const sessions = new Map<string, { email: string; token: string }>()
   const drafts = new Map<string, { name: string; revision: number; definition: Def | null; submittedBy: string | null; reviewId: string | null }>()
   const published = new Set<string>()
+  // 字典（fields.md §2）：事件與欄位的鍵 → 定義
+  const eventDefs = new Map<string, Record<string, unknown>>()
+  const fieldDefs = new Map<string, Record<string, unknown>>()
   const log: Rec[] = []
   const problems: string[] = []
   let seq = 0
@@ -43,6 +46,39 @@ function fakeBackend() {
   }
   const cookies = (req: IncomingMessage) =>
     Object.fromEntries((req.headers.cookie ?? '').split(';').map((c) => c.trim()).filter(Boolean).map((c) => [c.slice(0, c.indexOf('=')), c.slice(c.indexOf('=') + 1)]))
+
+  /** journeys.md §4.2「字典檢查」：定義用到、但沒有 ACTIVE 的事件與欄位。 */
+  function inactive(def: Def): string[] {
+    const missing = new Set<string>()
+    const event = (name: unknown) => {
+      if (eventDefs.get(String(name))?.status !== 'ACTIVE') missing.add(`事件 ${name}`)
+    }
+    const field = (scope: string, eventName: string, key: string) => {
+      if (fieldDefs.get(`${scope}/${eventName}/${key}`)?.status !== 'ACTIVE') missing.add(`欄位 ${eventName}.${key}`)
+    }
+    const triggers = def.nodes.filter((n) => n.type === 'EventSourceNode').map((n) => String(n.config.event_name))
+    const walk = (tree: unknown, onField: (f: string) => void) => {
+      if (!tree || typeof tree !== 'object') return
+      const t = tree as Record<string, unknown>
+      if (t.type === 'attribute') onField(String(t.field))
+      if (t.type === 'event') event(t.event)
+      Object.values(t).forEach((v) => walk(v, onField))
+    }
+    const progress = (f: string) => {
+      if (f.startsWith('trigger.properties.')) triggers.forEach((e) => field('EVENT', e, f.slice('trigger.properties.'.length)))
+      else field('PROFILE', '', f)
+    }
+    for (const n of def.nodes) {
+      if (n.config.event_name) {
+        event(n.config.event_name)
+        walk(n.config.event_filter, (f) => field('EVENT', String(n.config.event_name), f.replace(/^properties\./, '')))
+      }
+      walk(n.config.condition, progress)
+    }
+    walk(def.settings.goal, progress)
+    walk(def.settings.global_exit, progress)
+    return [...missing]
+  }
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? '/', 'http://x')
@@ -93,6 +129,39 @@ function fakeBackend() {
       return send(res, 200, { user_id: u.id, email: u.email, display_name: u.name, role: u.role, status: 'ACTIVE' })
     }
 
+    // 字典（管理金鑰或 ADMIN session；fields.md §2）
+    if (path.startsWith('/api/v1/event-definitions') || path.startsWith('/api/v1/fields')) {
+      const isField = path.startsWith('/api/v1/fields')
+      const store = isField ? fieldDefs : eventDefs
+      const id = path.split('/')[4]
+      if (method !== 'GET') {
+        if (actor !== 'admin-key' && me?.role !== 'ADMIN') return fail(res, 403, 'FORBIDDEN', `${method} ${path} needs ADMIN`)
+        if (me && req.headers['x-xsrf-token'] !== sess!.token) return fail(res, 403, 'CSRF_INVALID', `${method} ${path}`)
+      }
+      if (method === 'GET') {
+        const q = (name: string) => url.searchParams.get(name)
+        const status = (q('status') ?? 'ACTIVE').split(',')
+        const items = [...store.values()].filter((d) => status.includes(String(d.status))
+          && (!q('scope') || d.scope === q('scope')) && (!q('event_name') || d.event_name === q('event_name')))
+        return send(res, 200, { items })
+      }
+      if (method === 'POST' && !id) {
+        const need = isField ? ['scope', 'key', 'display_name', 'data_type', 'sensitivity'] : ['event_name', 'display_name']
+        for (const n of need) if (!body?.[n]) return fail(res, 400, 'VALIDATION_FAILED', `${path} ${n} is required`)
+        const k = isField ? `${body.scope}/${body.event_name ?? ''}/${body.key}` : String(body.event_name)
+        if (store.has(k)) return send(res, 409, { status: 409, code: 'DEFINITION_EXISTS', detail: k })
+        const d = { ...body, status: 'ACTIVE', ...(isField ? { field_id: ulid() } : {}) }
+        store.set(k, d)
+        return send(res, 201, d)
+      }
+      if (method === 'PATCH') {
+        const d = [...store.values()].find((x) => (isField ? x.field_id : x.event_name) === id)
+        if (!d) return fail(res, 404, 'NOT_FOUND', path)
+        Object.assign(d, body)
+        return send(res, 200, d)
+      }
+    }
+
     // 客戶、事件、進度（供 seed 的其餘部分）
     if (method === 'PUT' && path.startsWith('/api/v1/profiles/')) return send(res, 200, { profile_id: path.split('/').pop() })
     if (method === 'POST' && path === '/api/v1/events') return send(res, 202, { status: 'ACCEPTED' })
@@ -130,6 +199,8 @@ function fakeBackend() {
         if (me.role === 'VIEWER') return fail(res, 403, 'FORBIDDEN', 'viewer')
         if (!d.definition) return fail(res, 409, 'DRAFT_EMPTY', 'no definition')
         if (body.revision !== d.revision) return fail(res, 409, 'DRAFT_CONFLICT', 'revision')
+        const missing = inactive(d.definition)
+        if (missing.length) return fail(res, 400, 'VALIDATION_FAILED', `${d.name}: 未啟用 ${missing.join(', ')}`)
         d.reviewId = ulid()
         d.submittedBy = me.email
         return send(res, 201, { review_id: d.reviewId, journey_id: m[1], status: 'PENDING' })

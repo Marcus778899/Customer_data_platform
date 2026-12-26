@@ -11,9 +11,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Component;
+
+import com.cdp.engine.node.condition.ConditionEvaluator;
 
 /**
  * 旅程定義驗證（journeys.md §3、§4；spec 03 §6 規則 1～9、12～15；規則 10、11 本版不執行）。
@@ -31,6 +34,8 @@ public class JourneyGraphValidator {
     private static final int MAX_ID = 64;
     private static final int MAX_NAME = 100;
     private static final int MAX_DEPTH = 5;
+    private static final Set<String> SOURCES = Set.of("EventSourceNode", "AudienceSourceNode");
+    private static final Pattern DEBOUNCE = Pattern.compile("P(\\d{1,4})D|PT(\\d{1,4})H");
     private static final Set<String> TERMINALS = Set.of("EndNode", "ExitNode", "GoalNode");
     private static final Set<String> WAITS = Set.of("WaitDelayNode", "WaitForEventNode");
     private static final Set<String> OPERATORS =
@@ -44,6 +49,7 @@ public class JourneyGraphValidator {
     private static final Map<String, List<String>> REQUIRED_PORTS =
             Map.of(
                     "StartNode", List.of("next"),
+                    "AudienceSourceNode", List.of("next"),
                     "EventSourceNode", List.of("next"),
                     "WaitDelayNode", List.of("next"),
                     "SendMessageNode", List.of("sent"),
@@ -218,10 +224,19 @@ public class JourneyGraphValidator {
             switch (type) {
                 case "EventSourceNode" -> {
                     requireString(config, "event_name", base + ".config.event_name", "事件名稱必填。", id);
-                    if (config.get("profile_filter") != null) {
-                        err(base + ".config.profile_filter", "本版不支援客戶篩選（profile_filter）。", null, id);
+                    Object profileFilter = config.get("profile_filter");
+                    if (profileFilter != null && !ConditionEvaluator.isSegmentLeaf(profileFilter)) {
+                        err(base + ".config.profile_filter", "客戶篩選只能選一個受眾（在或不在）。", null, id);
                     }
                     checkEventFilter(config.get("event_filter"), base + ".config.event_filter", id);
+                }
+                case "AudienceSourceNode" -> {
+                    requireString(config, "segment_id", base + ".config.segment_id", "請選擇受眾。", id);
+                    Object mode = config.get("mode");
+                    if (mode != null && !"ON_ENTER".equals(mode)) {
+                        err(base + ".config.mode", "目前只支援進入受眾時觸發（ON_ENTER）。", null, id);
+                    }
+                    checkDebounce(config.get("debounce"), base + ".config.debounce", id);
                 }
                 case "WaitDelayNode" -> checkDuration(config.get("duration"), base + ".config.duration", id, true);
                 case "SendMessageNode" -> {
@@ -243,7 +258,7 @@ public class JourneyGraphValidator {
                     if (!config.containsKey("condition") || config.get("condition") == null) {
                         err(base + ".config.condition", "條件必填。", null, id);
                     } else {
-                        checkCondition(config.get("condition"), base + ".config.condition", id, 1, false);
+                        checkCondition(config.get("condition"), base + ".config.condition", id, 1, false, true);
                     }
                 }
                 case "SplitTestNode" -> requiredPorts.addAll(checkSplit(config, base, id));
@@ -381,10 +396,12 @@ public class JourneyGraphValidator {
             if (filter == null) {
                 return;
             }
-            checkCondition(filter, field, nodeId, 1, true);
+            checkCondition(filter, field, nodeId, 1, true, false);
         }
 
-        private void checkCondition(Object cond, String field, String nodeId, int depth, boolean eventFilter) {
+        /** segments = 可以用受眾葉節點（只有條件節點）。 */
+        private void checkCondition(
+                Object cond, String field, String nodeId, int depth, boolean eventFilter, boolean segments) {
             if (!(cond instanceof Map<?, ?> m)) {
                 err(field, "條件須為物件。", null, nodeId);
                 return;
@@ -407,7 +424,14 @@ public class JourneyGraphValidator {
                     err(field + ".children", "NOT 恰好要有一個子條件。", null, nodeId);
                 }
                 for (int c = 0; c < children.size(); c++) {
-                    checkCondition(children.get(c), field + ".children[" + c + "]", nodeId, depth + 1, eventFilter);
+                    checkCondition(
+                            children.get(c), field + ".children[" + c + "]", nodeId, depth + 1, eventFilter, segments);
+                }
+                return;
+            }
+            if (segments && "segment".equals(m.get("type"))) {
+                if (!ConditionEvaluator.isSegmentLeaf(m)) {
+                    err(field, "受眾條件須指定受眾（segment_id）與在或不在（is_member）。", null, nodeId);
                 }
                 return;
             }
@@ -446,6 +470,23 @@ public class JourneyGraphValidator {
             }
             String key = f.startsWith("trigger.properties.") ? f.substring("trigger.properties.".length()) : f;
             return KEY.matcher(key).matches();
+        }
+
+        /** 抖動抑制：P&lt;n&gt;D／PT&lt;n&gt;H，1 小時到 365 天；省略 = P1D。 */
+        private void checkDebounce(Object value, String field, String id) {
+            if (value == null) {
+                return;
+            }
+            Matcher m = value instanceof String s ? DEBOUNCE.matcher(s) : null;
+            if (m != null && m.matches()) {
+                long hours = m.group(1) != null
+                        ? Long.parseLong(m.group(1)) * 24
+                        : Long.parseLong(m.group(2));
+                if (hours >= 1 && hours <= 365 * 24) {
+                    return;
+                }
+            }
+            err(field, "期間須為 1 小時到 365 天（例如 PT12H、P1D）。", null, id);
         }
 
         // ---------- 通用欄位 ----------
@@ -513,12 +554,12 @@ public class JourneyGraphValidator {
                     continue;
                 }
                 String type = (String) n.get("type");
-                if ("EventSourceNode".equals(type)) {
+                if (SOURCES.contains(type)) {
                     anySource = true;
                 }
                 if ("StartNode".equals(type)) {
                     for (int t : edges.getOrDefault(i, List.of())) {
-                        if (!"EventSourceNode".equals(nodes.get(t).get("type"))) {
+                        if (!SOURCES.contains((String) nodes.get(t).get("type"))) {
                             err(
                                     "definition.nodes[" + i + "].outputs.next",
                                     "起點之後只能接事件來源，「" + labelOf(t) + "」不是。",
@@ -528,7 +569,7 @@ public class JourneyGraphValidator {
                     }
                 } else {
                     for (int t : edges.getOrDefault(i, List.of())) {
-                        if ("EventSourceNode".equals(nodes.get(t).get("type"))) {
+                        if (SOURCES.contains((String) nodes.get(t).get("type"))) {
                             err(
                                     "definition.nodes[" + t + "]",
                                     "事件來源「" + labelOf(t) + "」只能直接接在起點之後。",
@@ -729,6 +770,12 @@ public class JourneyGraphValidator {
                     }
                 }
             }
+            if (reentry instanceof Map<?, ?> r
+                    && r.get("mode") instanceof String m
+                    && m.contains("DEDUP_KEY")
+                    && nodes.stream().anyMatch(n -> n != null && "AudienceSourceNode".equals(n.get("type")))) {
+                err("definition.settings.reentry.mode", "有「進入受眾就觸發」的旅程不能用去重鍵的重入模式。", null, null);
+            }
             Object goal = settings.get("goal");
             if (goal != null) {
                 if (!(goal instanceof Map<?, ?> g)) {
@@ -772,7 +819,7 @@ public class JourneyGraphValidator {
                         err(f + ".since", "since 本版只支援 ENROLLMENT。", null, null);
                     }
                 } else if ("attribute".equals(c.get("type"))) {
-                    checkCondition(c, f, null, MAX_DEPTH, false);
+                    checkCondition(c, f, null, MAX_DEPTH, false, false);
                 } else {
                     err(f + ".type", "全域退出條件只支援 event、attribute。", null, null);
                 }

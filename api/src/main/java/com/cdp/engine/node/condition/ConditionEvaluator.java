@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 /**
  * 條件樹求值（journeys.md 第 4 節「條件欄位的根」「比較語意」）。純函式、無狀態。
@@ -19,6 +20,7 @@ public final class ConditionEvaluator {
     private static final int MAX_DEPTH = 10;
     private static final String TRIGGER_PREFIX = "trigger.properties.";
     private static final String EVENT_PREFIX = "properties.";
+    private static final Pattern NUMBER = Pattern.compile("-?\\d+(\\.\\d+)?([eE][+-]?\\d{1,4})?");
 
     private ConditionEvaluator() {}
 
@@ -27,9 +29,57 @@ public final class ConditionEvaluator {
 
     /** 求值。resolver 以 field 取值，欄位不存在回 null。 */
     public static Evaluation evaluate(Object condition, Function<String, Object> resolver) {
+        return evaluate(condition, resolver, Map.of());
+    }
+
+    /**
+     * 同上，另給受眾葉節點用的成員判定（segment_id → 在不在）。判定過的記在 evaluated 的 segment_memberships；沒判定到的受眾
+     * 葉節點一律不成立。
+     */
+    public static Evaluation evaluate(
+            Object condition, Function<String, Object> resolver, Map<String, Boolean> memberships) {
         Map<String, Object> evaluated = new LinkedHashMap<>();
-        boolean matched = eval(condition, resolver, evaluated, 0);
+        boolean matched = eval(condition, resolver, memberships, evaluated, 0);
+        Map<String, Boolean> used = new LinkedHashMap<>();
+        for (String id : segmentIdsOf(condition)) {
+            if (memberships.containsKey(id)) {
+                used.put(id, memberships.get(id));
+            }
+        }
+        if (!used.isEmpty()) {
+            evaluated.put("segment_memberships", used);
+        }
         return new Evaluation(matched, evaluated);
+    }
+
+    /** 受眾葉節點 {type: segment, segment_id, is_member}（journeys.md §4.2）。 */
+    public static boolean isSegmentLeaf(Object node) {
+        return node instanceof Map<?, ?> m
+                && m.size() == 3
+                && "segment".equals(m.get("type"))
+                && m.get("segment_id") instanceof String id
+                && !id.isBlank()
+                && m.get("is_member") instanceof Boolean;
+    }
+
+    /** 條件樹引用的受眾（依出現順序、去重）。 */
+    public static Set<String> segmentIdsOf(Object condition) {
+        Set<String> out = new LinkedHashSet<>();
+        segments(condition, out, 0);
+        return out;
+    }
+
+    private static void segments(Object node, Set<String> out, int depth) {
+        if (!(node instanceof Map<?, ?> map) || depth > MAX_DEPTH) {
+            return;
+        }
+        if (map.get("children") instanceof List<?> list) {
+            for (Object child : list) {
+                segments(child, out, depth + 1);
+            }
+        } else if ("segment".equals(map.get("type")) && map.get("segment_id") instanceof String id) {
+            out.add(id);
+        }
     }
 
     /** 條件樹用到的全部葉節點 field（依出現順序、去重）。 */
@@ -87,17 +137,25 @@ public final class ConditionEvaluator {
     }
 
     private static boolean eval(
-            Object node, Function<String, Object> resolver, Map<String, Object> evaluated, int depth) {
+            Object node,
+            Function<String, Object> resolver,
+            Map<String, Boolean> memberships,
+            Map<String, Object> evaluated,
+            int depth) {
         if (!(node instanceof Map<?, ?> map) || depth > MAX_DEPTH) {
             return false;
         }
         if (map.get("op") instanceof String group) {
-            return evalGroup(group, map.get("children"), resolver, evaluated, depth);
+            return evalGroup(group, map.get("children"), resolver, memberships, evaluated, depth);
         }
         if ("attribute".equals(map.get("type")) && map.get("field") instanceof String field) {
             Object actual = resolver.apply(field);
             evaluated.put(field.replace('.', '_'), actual);
             return leaf(String.valueOf(map.get("operator")), actual, map.get("value"));
+        }
+        if (isSegmentLeaf(map)) {
+            Boolean member = memberships.get((String) map.get("segment_id"));
+            return member != null && member.equals(map.get("is_member"));
         }
         return false;
     }
@@ -106,6 +164,7 @@ public final class ConditionEvaluator {
             String op,
             Object children,
             Function<String, Object> resolver,
+            Map<String, Boolean> memberships,
             Map<String, Object> evaluated,
             int depth) {
         if (!(children instanceof List<?> list) || list.isEmpty()) {
@@ -115,7 +174,7 @@ public final class ConditionEvaluator {
         boolean any = false;
         boolean first = false;
         for (int i = 0; i < list.size(); i++) {
-            boolean r = eval(list.get(i), resolver, evaluated, depth + 1);
+            boolean r = eval(list.get(i), resolver, memberships, evaluated, depth + 1);
             all &= r;
             any |= r;
             if (i == 0) {
@@ -164,6 +223,14 @@ public final class ConditionEvaluator {
         return test.test(decimal(actual).compareTo(decimal(expected)));
     }
 
+    /** 字串是數字寫法才回數值（audience.md §3「ARRAY 的元素比對」）。 */
+    private static BigDecimal numeric(String s) {
+        if (s.length() > 200 || !NUMBER.matcher(s).matches()) {
+            return null;
+        }
+        return new BigDecimal(s);
+    }
+
     private static boolean finiteNumber(Object o) {
         return o instanceof Number n && Double.isFinite(n.doubleValue());
     }
@@ -173,7 +240,10 @@ public final class ConditionEvaluator {
             return expected instanceof String e && s.contains(e);
         }
         if (actual instanceof List<?> l) {
-            return l.stream().anyMatch(v -> jsonEquals(v, expected));
+            BigDecimal number = expected instanceof String e ? numeric(e) : null;
+            return l.stream()
+                    .anyMatch(v -> jsonEquals(v, expected)
+                            || (number != null && finiteNumber(v) && decimal(v).compareTo(number) == 0));
         }
         return false;
     }

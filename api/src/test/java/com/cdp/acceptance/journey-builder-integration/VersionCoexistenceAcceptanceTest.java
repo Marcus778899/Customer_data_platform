@@ -8,6 +8,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
+import com.cdp.acceptance.journeyaudienceapi.DictionarySetup;
 import com.cdp.acceptance.security.AuthHttp.Resp;
 
 import tools.jackson.databind.JsonNode;
@@ -71,6 +72,7 @@ class VersionCoexistenceAcceptanceTest extends BuilderBase {
         Actor adminA = actor("ADMIN");
         Actor adminB = actor("ADMIN");
         Map<String, Object> d = def(Map.of(), List.of(start(), src(ev, null, "end_1"), end("end_1")));
+        DictionarySetup.enableFor(port, d);
         String id = okJson(as(adminA, "POST", "/api/v1/journeys/drafts", Map.of("name", d.get("name"))), 201)
                 .path("journey_id")
                 .asString();

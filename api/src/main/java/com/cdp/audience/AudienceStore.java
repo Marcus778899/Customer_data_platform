@@ -2,6 +2,7 @@ package com.cdp.audience;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -68,8 +69,24 @@ public interface AudienceStore {
 
     void delete(String segmentId, String deletedBy, Instant at);
 
+    /** 名稱（含已刪除的）。 */
+    Map<String, String> names(Collection<String> segmentIds);
+
+    /**
+     * 可能用到受眾的旅程：上線中的最新版本（version 與固定版本 pins 有值、draft 為 null），以及未停止旅程的草稿（version 為
+     * null；送審中 pins 為審核固定的版本，否則 null 且帶 draft）。已刪除的旅程不列。
+     */
+    List<JourneyUsage> journeyUsage();
+
+    record JourneyUsage(String journeyId, String name, Integer version, String pins, String draft) {}
+
     /** 目前交易內的查詢逾時（SET LOCAL statement_timeout）。 */
     void limitStatementTime(Duration timeout);
+
+    /** 目前的 statement_timeout 設定值，給 {@link #restoreStatementTimeout} 還原用。 */
+    String statementTimeout();
+
+    void restoreStatementTimeout(String value);
 
     /** tree、excluded 是以 {@code profile p} 為外層的述詞。 */
     Counts count(String tree, String excluded, Map<String, Object> params);

@@ -30,6 +30,8 @@ public class JdbcJourneyDefinitionStore implements JourneyDefinitionStore {
     private static final TypeReference<List<JourneyNodeDefinition>> NODES =
             new TypeReference<>() {};
 
+    private static final TypeReference<Map<String, Integer>> VERSIONS = new TypeReference<>() {};
+
     private final JdbcClient jdbc;
     private final JsonMapper json;
 
@@ -49,12 +51,13 @@ public class JdbcJourneyDefinitionStore implements JourneyDefinitionStore {
                         jdbc.sql(
                                         "insert into journey_definition (journey_id, version,"
                                                 + " name, description, status, settings, entry_node, nodes,"
-                                                + " created_at, published_at)"
+                                                + " created_at, published_at, audience_versions)"
                                                 + " select cast(:id as text),"
                                                 + " coalesce(max(version), 0) + 1, cast(:name as text),"
                                                 + " cast(:description as text), cast(:status as text),"
                                                 + " cast(:settings as jsonb), cast(:entry as text),"
-                                                + " cast(:nodes as jsonb), :createdAt, :publishedAt"
+                                                + " cast(:nodes as jsonb), :createdAt, :publishedAt,"
+                                                + " cast(:audiences as jsonb)"
                                                 + " from journey_definition where journey_id = :id"
                                                 + " returning version")
                                 .param("id", d.journeyId())
@@ -66,6 +69,7 @@ public class JdbcJourneyDefinitionStore implements JourneyDefinitionStore {
                                 .param("nodes", nodes)
                                 .param("createdAt", ts(d.createdAt()))
                                 .param("publishedAt", ts(d.publishedAt()))
+                                .param("audiences", json.writeValueAsString(d.audienceVersions()))
                                 .query(Integer.class)
                                 .single();
                 return new JourneyDefinition(
@@ -78,7 +82,8 @@ public class JdbcJourneyDefinitionStore implements JourneyDefinitionStore {
                         d.entryNode(),
                         d.nodes(),
                         d.createdAt(),
-                        d.publishedAt());
+                        d.publishedAt(),
+                        d.audienceVersions());
             } catch (DuplicateKeyException e) {
                 last = e;
             }
@@ -90,7 +95,7 @@ public class JdbcJourneyDefinitionStore implements JourneyDefinitionStore {
     public Optional<JourneyDefinition> find(String journeyId, int version) {
         return jdbc.sql(
                         "select journey_id, version, name, description, status, settings,"
-                                + " entry_node, nodes, created_at, published_at from journey_definition"
+                                + " entry_node, nodes, created_at, published_at, audience_versions from journey_definition"
                                 + " where journey_id = :id and version = :version")
                 .param("id", journeyId)
                 .param("version", version)
@@ -131,7 +136,8 @@ public class JdbcJourneyDefinitionStore implements JourneyDefinitionStore {
                 rs.getString("entry_node"),
                 json.readValue(rs.getString("nodes"), NODES),
                 instant(rs, "created_at"),
-                instant(rs, "published_at"));
+                instant(rs, "published_at"),
+                json.readValue(rs.getString("audience_versions"), VERSIONS));
     }
 
     private static OffsetDateTime ts(Instant instant) {
