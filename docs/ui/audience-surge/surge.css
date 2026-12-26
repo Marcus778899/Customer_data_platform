@@ -1,4 +1,4 @@
-/* audience-surge-ui（v0.5.0）：本單「新增」到 web/src/styles/app.css 的樣式（canvas-audience-ui 照抄；只用 tokens.css 的 token）。
+/* audience-surge-ui（v0.5.0）：本單「新增」到 web/src/styles/app.css 的樣式（第 1～5 節 entry-hold-ui、第 6 節 canvas-card-ui 照抄；只用 tokens.css 的 token）。
    載入順序：app.css → ../audience/audience.css → 這份。規格見 docs/ui/audience-surge.md */
 
 /* ---------- 1 待處理數：導覽、窄螢幕「選單」 ---------- */
@@ -13,7 +13,6 @@
 .hold-bar small { display: block; font-size: var(--text-sm); }
 .hold-bar .acts { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .hold-bar .btn.secondary { border-color: var(--color-warning-fg); color: var(--color-warning-fg); }
-.hold-bar .btn.link { color: var(--color-warning-fg); text-decoration: underline; padding: 0 var(--space-2); }
 .hold-bar.wait > .lucide { opacity: .6; }
 .hold-bar .skel { width: 60%; background: var(--color-surface); }
 .hold-tag { margin-top: var(--space-1); }
@@ -30,7 +29,7 @@
 .hold-gauge { display: flex; height: 12px; margin: var(--space-2) 0; border-radius: 2px; overflow: hidden; background: var(--color-neutral-bg); }
 .hold-gauge i { flex: none; width: var(--in); min-width: 4px; background: var(--color-text); }
 .hold-gauge u { flex: 1; margin-left: 2px; background: repeating-linear-gradient(-45deg, var(--color-node-wait) 0 4px, var(--color-warning-bg) 4px 8px); }
-.hold-gauge.under u { background: none; }
+.hold-gauge.under u { background: none; } /* .none（0 人）沒有子元素，只剩空軌 */
 .hold-over { font-size: var(--text-sm); color: var(--color-text-muted); line-height: 1.5; text-wrap: pretty; }
 .hold-way { margin: 0; display: grid; grid-template-columns: 4.5em minmax(0, 1fr); gap: var(--space-2) var(--space-3); align-items: baseline; }
 .hold-way dt { font-size: var(--text-sm); color: var(--color-text-muted); }
@@ -52,16 +51,18 @@ table.hold-done small { display: block; font-size: var(--text-sm); color: var(--
 
 /* ---------- 4 放行、略過對話框 ---------- */
 .hold-sum { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-1) var(--space-4); align-items: center; padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--color-bg); border: 1px solid var(--color-border); }
-.hold-sum > strong { font-size: calc(var(--text-xl) * 1.5); line-height: 1.2; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.hold-sum > strong small { font-size: var(--text-sm); letter-spacing: 0; }
+.hold-cnt strong { display: block; font-size: calc(var(--text-xl) * 1.5); line-height: 1.2; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hold-cnt strong small { font-size: var(--text-sm); letter-spacing: 0; }
 .hold-sum p { font-size: var(--text-sm); line-height: 1.5; overflow-wrap: anywhere; }
 .hold-sum p b { font-size: var(--text-md); }
-.hold-sum.up > strong { color: var(--color-warning-fg); }
-.hold-sum s { color: var(--color-text-muted); font-size: var(--text-sm); }
+.hold-sum.up strong { color: var(--color-warning-fg); }
+.hold-cnt span { color: var(--color-text-muted); font-size: var(--text-sm); }
 .hold-key input { max-width: 200px; font-size: var(--text-lg); font-variant-numeric: tabular-nums; }
 .hold-lead { font-weight: 600; }
 
 /* ---------- 5 送審、審核、停止：等待中的客戶會怎樣（接在 .wont 下面） ---------- */
+.wont strong { min-width: 4.75em; } /* 上下兩塊的說明對齊同一條線 */
+.rv-side .wont { grid-template-columns: minmax(0, 1fr); } /* 審核頁右欄只有 380px：人數一行、說明一行 */
 .wont.lost { background: var(--color-warning-bg); color: var(--color-warning-fg); }
 .wont .btn.link { display: flex; min-height: 32px; justify-content: flex-start; color: inherit; text-decoration: underline; font-size: var(--text-sm); }
 
@@ -95,6 +96,7 @@ table.hold-done small { display: block; font-size: var(--text-sm); color: var(--
   .wont .btn.link { min-height: var(--touch-target); }
   /* 對話框裡只剩 280px：人數一行、說明一行，不擠成兩欄 */
   .hold-sum, .wont, .wont.fail { grid-template-columns: minmax(0, 1fr); }
+  .wont strong { min-width: 0; }
   .wont.fail .btn { justify-self: start; margin-top: var(--space-2); }
 }
 /* 編輯頁的圖示側欄：待處理數疊在圖示右上角 */
