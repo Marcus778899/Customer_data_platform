@@ -147,7 +147,8 @@
 | suppression-export-design | architect | blocked | 0 | 設計途中回應被安全分類器中止，待甲方決定是否重派 |
 | journey-audience-api | backend | done | 1 | PR #405 |
 | canvas-dictionary-ui | frontend | done | 2 | PR #406 |
-| audience-entry-engine | backend | in-progress | 0 | 測試已鎖定，backend 實作中 |
+| audience-entry-engine | backend | done | 0 | PR #412 |
+| canvas-card-ui | frontend | qa | 0 | PR #413；qa B 與 CI 中 |
 
 ## 卡住／待甲方決定
 
@@ -240,11 +241,13 @@
 - 下一張 designer 單評估（canvas-dictionary-ui 仲裁）：畫布條件填了格式錯的值（例 1,000）後切走再回來，值與比較方式都清空，要不要加提示
 - 下一張 designer 單追認（canvas-dictionary-ui 仲裁）：事件下拉停用時沒說明原因，文案待定
 - 開 canvas-audience-ui 時：接點與建議見 .agent/reports/canvas-dictionary-ui.review.md
-- 待開 advance-retry-fix（backend，#408；受眾查詢一直逾時會拖住所有旅程的等待節點）：audience-entry-engine 合併後、audience-integration 之前，v0.5.0 必做；做法與驗收條件見 .agent/reports/journey-audience-api.review.md
-- 下一張 architect 單（原定 suppression-export-design）：fields.md §4 的 FIELD_IN_USE 要連同上線旅程固定的受眾版本一起擋，否則改欄位型別會讓「排除」失效、原本排除的人進旅程（journey-audience-api review 建議 9）。#399 若擱置要另開單，發版前做完
 - 開 canvas-audience-ui 時：審核頁顯示受眾固定的版本號（journey-audience-api review 建議 8）；開 audience-perf-test 時加量單人判斷耗時（建議 10）
 - 下一張 designer 單（文案，canvas-dictionary-ui 複審建議 1、3、4）：換進入事件清掉其他節點條件時的提示、新事件沒有這個屬性的說明、試算沒填完的提示
-- 2026-12-27 v0.5.0 進度：旅程接受眾後端（PR #405，V18）、畫布下拉選單（PR #406）已合併。進行中：audience-entry-engine（V19，#410，backend 實作中）、canvas-card-ui（剛開單）。suppression-export-design（#399）停住待甲方決定。接著：advance-retry-fix；canvas-audience-ui → entry-hold-ui；audience-integration；audience-perf-test；#390 fast（發版前做完）；uat 要接真後端實跑欄位管理並目視全站下拉箭頭；#355 uat 確認後關閉
+- 下一張 designer 單補規格（canvas-card-ui qa）：5 組以上 A/B 卡片有人數列或狀態列時的高度；手動拖過的版面卡片長高時是否推開鄰居
+- 下一張 designer 單追認 canvas-card-ui（.agent/reports/canvas-card-ui.json 的 open_questions）：有人數列時高卡片高度、手動版面不推開鄰居、唯讀圖連線外伸、人數數字大時被截斷
+- v0.5.0 發版前必做：advance-retry-fix（backend，等 entry-baseline-design 合併）＝#408＋.agent/reports/audience-entry-engine.review.md 建議 1、2、3；#408 做法見 .agent/reports/journey-audience-api.review.md；排在 audience-integration 之前，entry-hold-ui 也要等它（旅程列表的 has_entry_hold）
+- 開 audience-perf-test 時加量 audience-entry-engine review 建議 5；發版前 security 確認重算失敗的 log 會不會帶出條件的值（建議 6）
+- 2026-12-27 v0.5.0 進度：進入受眾就觸發後端（PR #412，V19）已合併。進行中：canvas-card-ui（PR #413 驗證中）、entry-baseline-design（architect，小型 docs 單）。suppression-export-design（#399）停住待甲方決定。接著：advance-retry-fix；canvas-audience-ui → entry-hold-ui；audience-integration；audience-perf-test；#390 fast（發版前做完）；uat 要接真後端實跑欄位管理並目視全站下拉箭頭；#355 uat 確認後關閉
 
 ## 注意事項（踩過的坑）
 
