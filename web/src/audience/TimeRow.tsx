@@ -5,16 +5,17 @@ import { dateToIso, type BehaviorDraft, type TimeDraft } from './draft'
 import { DIRECTIONS, PERIODS } from './operators'
 import { Part } from './Part'
 import { PeriodInput } from './PeriodInput'
-import { fieldName, rangeText } from './say'
+import { fieldOptions } from './fieldOptions'
+import { rangeText } from './say'
 import { addDays } from './zone'
 
 export function TimeControls({ draft, invalid }: { draft: BehaviorDraft; invalid: boolean }) {
-  const { dict, patch } = useEditor()
+  const { dict, patch, isAdmin } = useEditor()
   const time = draft.time
   const set = (p: Partial<TimeDraft>) => patch(draft.key, { time: { ...time, ...p } })
   const range = dict.zone ? rangeText(time.from, time.to, dict.zone) : { from: '', to: '' }
   const anchors = (dict.fields ?? []).filter(
-    (f) => f.scope === 'PROFILE' && (f.data_type === 'DATE' || f.data_type === 'DATETIME') && (f.status === 'ACTIVE' || f.ref === time.anchor),
+    (f) => f.scope === 'PROFILE' && (f.data_type === 'DATE' || f.data_type === 'DATETIME'),
   )
   const bound = (label: '從' | '到', value: string) => (
     <input
@@ -58,7 +59,7 @@ export function TimeControls({ draft, invalid }: { draft: BehaviorDraft; invalid
               label="哪個日期"
               value={time.anchor}
               placeholder="選一個"
-              options={anchors.map((f) => ({ value: f.ref, label: fieldName(f) }))}
+              options={fieldOptions(anchors, time.anchor, isAdmin)}
               onChange={(anchor) => set({ anchor })}
             />
           </Part>

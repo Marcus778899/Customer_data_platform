@@ -3,11 +3,11 @@ import type { FieldDefinition } from '../api/types'
 import { Choices } from './Choices'
 import { useEditor } from './context'
 import { DateTimeInput } from './DateInput'
-import type { AttributeDraft } from './draft'
+import { switchOperator, type AttributeDraft } from './draft'
+import { fieldOptions } from './fieldOptions'
 import { compareChoices } from './operators'
 import { Part } from './Part'
 import { PeriodInput, UnitNote } from './PeriodInput'
-import { fieldName } from './say'
 import { ValueInput } from './ValueInput'
 import { ZoneNote } from './ZoneNote'
 
@@ -32,14 +32,7 @@ export function AttributeRow({ draft, event }: { draft: AttributeDraft; event?: 
   const label = event === undefined ? '欄位' : '事件屬性'
   const inScope = (dict.fields ?? []).filter((f) => f.scope === scope && (event === undefined || f.event_name === event))
   const field = draft.field ? names.field(draft.field, event) : undefined
-  const options = inScope
-    .filter((f) => f.status === 'ACTIVE' || f.ref === draft.field)
-    .map((f) => {
-      const locked = f.sensitivity === 'RESTRICTED' && !isAdmin
-      const note = f.status === 'DISABLED' ? '（已停用）' : locked ? '（只有管理員能用）' : ''
-      return { value: f.ref, label: `${fieldName(f)}${note}`, disabled: locked && f.ref !== draft.field }
-    })
-  if (draft.field && !field) options.push({ value: draft.field, label: '原本選的欄位', disabled: false })
+  const options = fieldOptions(inScope, draft.field, isAdmin)
   const invalid = problems.get(draft.key)?.kind === 'bad' || (asked && problems.has(draft.key))
   const op = draft.operator
   const type = field?.data_type
@@ -82,7 +75,7 @@ export function AttributeRow({ draft, event }: { draft: AttributeDraft; event?: 
         </Part>
         {field && (
           <Part label="比較" wrap={dated}>
-            <Choices label="比較" value={op} options={compareChoices(field)} onChange={(operator) => change({ operator })} />
+            <Choices label="比較" value={op} options={compareChoices(field)} onChange={(operator) => change(switchOperator(draft, operator, field.data_type))} />
             {type === 'NUMBER' && !noValue && op !== 'BETWEEN' && number('數值', draft.text, 'text')}
             {type === 'NUMBER' && op === 'BETWEEN' && number('最小', draft.text, 'text')}
             {dated && period && (

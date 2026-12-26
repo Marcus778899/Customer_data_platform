@@ -110,6 +110,49 @@ export const emptySegment = (): SegmentDraft => ({ kind: 'segment', key: nextKey
 export const emptyGroup = (op: GroupOp, children: Draft[] = []): GroupDraft => ({ kind: 'group', key: nextKey(), op, children })
 export const emptyDefinition = (): DefinitionDraft => ({ root: emptyGroup('AND'), exclusions: [], bare: false })
 
+// ---------- 比較方式與值 ----------
+/** 多值比較的值：清單是唯一依據，text 是同一份清單的輸入框寫法。兩者只能一起改 */
+export function listValue(input: string | string[]): { text: string; list: string[] } {
+  return typeof input === 'string' ? { text: input, list: splitList(input) } : { text: input.join(', '), list: input }
+}
+
+/** 一種比較在畫面上用哪些欄位 */
+type Shape = 'none' | 'one' | 'many' | 'number' | 'numbers' | 'date' | 'dates' | 'period' | 'days'
+function shapeOf(operator: string, type: DataType): Shape {
+  if (['IS_NULL', 'IS_NOT_NULL', 'IS_EMPTY', 'TRUE', 'FALSE', ''].includes(operator)) return 'none'
+  if (type === 'NUMBER') return operator === 'BETWEEN' ? 'numbers' : 'number'
+  if (type === 'DATE' || type === 'DATETIME') {
+    if (operator === 'ANNIVERSARY_WITHIN_NEXT') return 'days'
+    if (operator === 'WITHIN_LAST' || operator === 'MORE_THAN_AGO' || operator === 'WITHIN_NEXT') return 'period'
+    return operator === 'BETWEEN' ? 'dates' : 'date'
+  }
+  return ['IN', 'NOT_IN', 'CONTAINS_ANY', 'CONTAINS_ALL'].includes(operator) ? 'many' : 'one'
+}
+
+const NO_VALUE = { text: '', max: '', list: [] as string[], date: '', date2: '', n: '', unit: 'D' as Unit }
+
+/**
+ * 換比較方式：新比較的輸入格看得到的值才留下，其餘全部清掉，畫面與送出的內容才會一致。
+ * 所有換比較都要走這裡。
+ */
+export function switchOperator(d: AttributeDraft, operator: string, type: DataType) {
+  const from = shapeOf(d.operator, type)
+  const to = shapeOf(operator, type)
+  const next = { ...NO_VALUE, operator }
+  if (to === 'one') return { ...next, text: from === 'one' ? d.text : from === 'many' && d.list.length === 1 ? d.list[0] : '' }
+  if (to === 'many') return { ...next, ...listValue(from === 'many' ? d.list : from === 'one' && d.text ? [d.text] : []) }
+  if (to === 'number' || to === 'numbers') {
+    if (from !== 'number' && from !== 'numbers') return next
+    return { ...next, text: d.text, max: from === to ? d.max : '' }
+  }
+  if (to === 'date' || to === 'dates') {
+    if (from !== 'date' && from !== 'dates') return next
+    return { ...next, date: d.date, date2: from === to ? d.date2 : '' }
+  }
+  if ((to === 'period' || to === 'days') && from === to) return { ...next, n: d.n, unit: d.unit }
+  return next
+}
+
 // ---------- Definition → 畫面值 ----------
 export function parsePeriod(value: unknown): Period {
   const m = /^P(?:(\d+)D|T(\d+)H)$/.exec(String(value ?? ''))
@@ -128,7 +171,7 @@ function fromNode(node: AudienceNode): Draft {
       if (node.operator === 'BETWEEN') {
         d.text = d.date = String(v[0] ?? '')
         d.max = d.date2 = String(v[1] ?? '')
-      } else d.list = v.map(String)
+      } else Object.assign(d, listValue(v.map(String)))
     } else if (v !== undefined) {
       d.text = d.date = String(v)
       Object.assign(d, parsePeriod(v))
@@ -239,9 +282,8 @@ function attributeValue(d: AttributeDraft, type: DataType): Result<unknown> {
   }
   const many = op === 'IN' || op === 'NOT_IN' || op === 'CONTAINS_ANY' || op === 'CONTAINS_ALL'
   if (many) {
-    const list = d.list.length ? d.list : splitList(d.text)
-    if (!list.length) return todo
-    return list.length > 100 ? bad('最多 100 個。') : { ok: list }
+    if (!d.list.length) return todo
+    return d.list.length > 100 ? bad('最多 100 個。') : { ok: d.list }
   }
   if (!d.text) return todo
   return d.text.length > 200 ? bad('最多 200 個字。') : { ok: d.text }

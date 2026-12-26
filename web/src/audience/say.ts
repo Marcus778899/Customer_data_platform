@@ -69,7 +69,7 @@ function attributeParts(d: AttributeDraft, names: Names, event?: string): Part[]
   const op = d.operator
   const numeric = field?.data_type === 'NUMBER'
   const value = numeric ? numberText(d.text) : d.text
-  const list = d.list.length ? d.list : d.text.split(/[,，、]/).map((v) => v.trim()).filter(Boolean)
+  const list = d.list
   const date = d.date ? dateText(d.date, names.zone) : ''
   switch (op) {
     case 'IS_NOT_NULL':

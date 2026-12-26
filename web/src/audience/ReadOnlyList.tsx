@@ -42,14 +42,25 @@ function List({ items, op, names, numbers }: { items: Draft[]; op: GroupOp; name
 
 const opText = (op: GroupOp) => (op === 'AND' ? '全部都要符合' : op === 'OR' ? '符合任一個就算' : '不可以是')
 
+const marked = <T extends { display_name: string | null; status: string }>(item: T | undefined) =>
+  item?.status === 'DISABLED' ? { ...item, display_name: `${item.display_name}（已停用）` } : item
+
+/** 唯讀條件要看得出哪些欄位、事件已停用（fields.md §2） */
+const withDisabledMarks = (names: Names): Names => ({
+  ...names,
+  field: (ref, event) => marked(names.field(ref, event)),
+  event: (name) => marked(names.event(name)),
+})
+
 export function ReadOnlyList({ root, names }: { root: GroupDraft; names: Names }) {
+  const shown = withDisabledMarks(names)
   return (
     <section>
       <div className="au-h">
         <h2>條件</h2>
         <span className="muted">{opText(root.op)}</span>
       </div>
-      <List items={root.children} op={root.op} names={names} numbers={numbering(root)} />
+      <List items={root.children} op={root.op} names={shown} numbers={numbering(root)} />
     </section>
   )
 }

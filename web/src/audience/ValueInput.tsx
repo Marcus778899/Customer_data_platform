@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import type { FieldDefinition } from '../api/types'
 import { useEditor } from './context'
-import { splitList, type AttributeDraft } from './draft'
+import { listValue, type AttributeDraft } from './draft'
 import { Choices } from './Choices'
 import { Part } from './Part'
 
@@ -36,7 +36,8 @@ function Chips({ options, selected, onChange }: { options: string[]; selected: s
             type="button"
             className="chip"
             aria-pressed={on}
-            onClick={() => onChange(on ? selected.filter((x) => x !== v) : all.filter((x) => x === v || selected.includes(x)))}
+            // 值照點選順序排，新點的接在後面
+            onClick={() => onChange(on ? selected.filter((x) => x !== v) : [...selected, v])}
           >
             {v}
           </button>
@@ -53,7 +54,7 @@ export function ValueInput({ draft, field, invalid }: { draft: AttributeDraft; f
   const suggestions = useSuggestions(field)
   const op = draft.operator
   const many = op === 'IN' || op === 'NOT_IN' || op === 'CONTAINS_ANY' || op === 'CONTAINS_ALL'
-  const setList = (list: string[]) => patch(draft.key, { list, text: '' })
+  const setList = (list: string[]) => patch(draft.key, listValue(list))
 
   if (field.data_type === 'ENUM') {
     if (many) return <Chips options={field.allowed_values} selected={draft.list} onChange={setList} />
@@ -71,7 +72,7 @@ export function ValueInput({ draft, field, invalid }: { draft: AttributeDraft; f
     )
   }
   if (field.data_type === 'ARRAY' && many && suggestions.length) {
-    return <Chips options={suggestions} selected={draft.list.length ? draft.list : splitList(draft.text)} onChange={setList} />
+    return <Chips options={suggestions} selected={draft.list} onChange={setList} />
   }
   return (
     <Part label="值">
@@ -80,10 +81,10 @@ export function ValueInput({ draft, field, invalid }: { draft: AttributeDraft; f
         className="t"
         aria-label="值"
         aria-invalid={invalid || undefined}
-        value={draft.text || draft.list.join(', ')}
+        value={draft.text}
         placeholder={many ? '用逗號分隔' : '輸入'}
         list={suggestions.length ? listId : undefined}
-        onChange={(e) => patch(draft.key, { text: e.target.value, list: [] })}
+        onChange={(e) => patch(draft.key, many ? listValue(e.target.value) : { text: e.target.value })}
       />
       {suggestions.length > 0 && (
         <datalist id={listId}>

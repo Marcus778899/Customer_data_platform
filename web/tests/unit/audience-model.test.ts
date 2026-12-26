@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../src/api/client'
 import type { Definition, FieldDefinition } from '../../src/api/types'
-import { build, duration, fromDefinition, keyForPath, nodeAt, numbering, patchNode, stable } from '../../src/audience/draft'
+import { build, duration, emptyAttribute, fromDefinition, keyForPath, listValue, nodeAt, numbering, patchNode, stable, switchOperator } from '../../src/audience/draft'
 import { rangeText, summaryText } from '../../src/audience/say'
 import { serverErrors } from '../../src/audience/serverErrors'
 import { addDays, toIso, toLocal, zoneLabel } from '../../src/audience/zone'
@@ -105,5 +105,30 @@ describe('列表的一行說法', () => {
   it('排除接在分號後面；沒有排除只收句號', () => {
     expect(say([])).toBe('「居住城市」是台北市。')
     expect(say([{ type: 'segment', segment_id: 'a' }, { type: 'segment', segment_id: 'b' }])).toBe('「居住城市」是台北市；不包含「客訴處理中」、「黑名單」。')
+  })
+})
+
+describe('換比較方式', () => {
+  const draft = (over: Partial<ReturnType<typeof emptyAttribute>>) => ({ ...emptyAttribute(), field: 'x', ...over })
+
+  it('清單的兩種寫法永遠一起改', () => {
+    expect(listValue('甲, 乙，丙')).toEqual({ text: '甲, 乙，丙', list: ['甲', '乙', '丙'] })
+    expect(listValue(['甲', '乙'])).toEqual({ text: '甲, 乙', list: ['甲', '乙'] })
+  })
+
+  it('單值與清單：剛好一個才帶得過去', () => {
+    expect(switchOperator(draft({ operator: 'EQ', text: '甲' }), 'IN', 'STRING')).toMatchObject({ list: ['甲'], text: '甲' })
+    expect(switchOperator(draft({ operator: 'IN', ...listValue(['甲']) }), 'EQ', 'STRING')).toMatchObject({ text: '甲', list: [] })
+    expect(switchOperator(draft({ operator: 'IN', ...listValue(['甲', '乙']) }), 'EQ', 'STRING')).toMatchObject({ text: '', list: [] })
+  })
+
+  it('不同形狀不留看不到的舊值', () => {
+    const recent = draft({ operator: 'WITHIN_LAST', n: '30', text: 'P30D', date: 'P30D' })
+    for (const op of ['BEFORE', 'AFTER', 'BETWEEN']) expect(switchOperator(recent, op, 'DATE')).toMatchObject({ date: '', date2: '', n: '', text: '' })
+    const range = draft({ operator: 'BETWEEN', date: '2026-01-01', date2: '2026-01-31' })
+    expect(switchOperator(range, 'BEFORE', 'DATE')).toMatchObject({ date: '2026-01-01', date2: '' })
+    expect(switchOperator(range, 'ANNIVERSARY_WITHIN_NEXT', 'DATE')).toMatchObject({ date: '', n: '' })
+    expect(switchOperator(draft({ operator: 'BETWEEN', text: '1', max: '5' }), 'GT', 'NUMBER')).toMatchObject({ text: '1', max: '' })
+    expect(switchOperator(draft({ operator: 'EQ', text: '1' }), 'IS_NULL', 'NUMBER')).toMatchObject({ text: '' })
   })
 })

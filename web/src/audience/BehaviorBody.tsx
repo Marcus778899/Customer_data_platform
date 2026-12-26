@@ -7,12 +7,13 @@ import { EventFilter } from './EventFilter'
 import { AGO_COMPARE, FUNCTIONS, MEASURES, NUMBER_COMPARE } from './operators'
 import { Part } from './Part'
 import { PeriodInput, UnitNote } from './PeriodInput'
-import { eventName, fieldName } from './say'
+import { fieldOptions } from './fieldOptions'
+import { eventName } from './say'
 import { TimeControls } from './TimeRow'
 import { ZoneNote } from './ZoneNote'
 
 export function BehaviorBody({ draft }: { draft: BehaviorDraft }) {
-  const { dict, names, patch, problems, asked } = useEditor()
+  const { dict, names, patch, problems, asked, isAdmin } = useEditor()
   const change = (p: Parameters<typeof patch>[1]) => patch(draft.key, p)
   const invalid = problems.get(draft.key)?.kind === 'bad' || (asked && problems.has(draft.key))
   const m = draft.measure
@@ -25,7 +26,6 @@ export function BehaviorBody({ draft }: { draft: BehaviorDraft }) {
     (f) =>
       f.scope === 'EVENT' &&
       f.event_name === draft.event &&
-      (f.status === 'ACTIVE' || f.ref === draft.aggField) &&
       (m === 'DISTINCT' || f.data_type === 'NUMBER'),
   )
   const valueLabel = m === 'COUNT' ? '次數' : m === 'DISTINCT' ? '種數' : '數值'
@@ -77,7 +77,7 @@ export function BehaviorBody({ draft }: { draft: BehaviorDraft }) {
               label={m === 'AGGREGATE' ? '哪個數字' : '哪個屬性'}
               value={draft.aggField}
               placeholder="選一個"
-              options={properties.map((f) => ({ value: f.ref, label: fieldName(f) }))}
+              options={fieldOptions(properties, draft.aggField, isAdmin)}
               onChange={(aggField) => change({ aggField })}
             />
             {m === 'AGGREGATE' && <Choices label="怎麼算" value={draft.fn} options={FUNCTIONS} onChange={(fn) => change({ fn })} />}
