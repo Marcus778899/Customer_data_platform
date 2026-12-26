@@ -143,7 +143,8 @@ public class ApiExceptionHandler {
         body.put("code", code);
         body.put("detail", detail);
         body.put("request_id", MDC.get(RequestIdFilter.MDC_KEY));
-        if (status.value() == 400) {
+        // audience.md §6：409 裡只有 AUDIENCE_CYCLE 帶 errors
+        if (status.value() == 400 || ErrorCode.AUDIENCE_CYCLE.name().equals(code)) {
             body.put("errors", errors);
         }
         return ResponseEntity.status(status)

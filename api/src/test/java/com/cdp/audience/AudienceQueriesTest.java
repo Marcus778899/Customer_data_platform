@@ -1,0 +1,120 @@
+package com.cdp.audience;
+
+import static com.cdp.audience.AudienceFixtures.JSON;
+import static com.cdp.audience.AudienceFixtures.NOW;
+import static com.cdp.audience.AudienceFixtures.attr;
+import static com.cdp.audience.AudienceFixtures.definition;
+import static com.cdp.audience.AudienceFixtures.field;
+import static com.cdp.audience.AudienceFixtures.given;
+import static com.cdp.audience.AudienceFixtures.givenEvent;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.math.BigDecimal;
+import java.sql.SQLException;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.PlatformTransactionManager;
+
+import com.cdp.common.web.ApiException;
+import com.cdp.common.web.ErrorCode;
+import com.cdp.common.web.PlatformProperties;
+import com.cdp.field.DataType;
+import com.cdp.field.DefinitionStatus;
+import com.cdp.field.FieldStore;
+import com.cdp.field.Sensitivity;
+import com.cdp.query.MaskingProperties;
+import com.cdp.query.PiiMasker;
+
+class AudienceQueriesTest {
+
+    private final AudienceStore store = mock(AudienceStore.class);
+    private final FieldStore fields = mock(FieldStore.class);
+    private final AudienceQueries queries = new AudienceQueries(
+            store,
+            new AudienceSqlCompiler(store, fields, new PlatformProperties(null), JSON),
+            fields,
+            new PiiMasker(new MaskingProperties(Set.of("name", "phone"))),
+            new AudienceProperties("PT1S", "1"),
+            JSON,
+            mock(PlatformTransactionManager.class));
+
+    AudienceQueriesTest() {
+        given(fields, field(null, "phone", DataType.STRING, Sensitivity.PII, DefinitionStatus.ACTIVE));
+        given(fields, field(null, "income", DataType.NUMBER, Sensitivity.RESTRICTED, DefinitionStatus.ACTIVE));
+        given(fields, field("buy", "amount", DataType.NUMBER, Sensitivity.PUBLIC, DefinitionStatus.ACTIVE));
+        givenEvent(fields, "buy", DefinitionStatus.ACTIVE);
+    }
+
+    @Test
+    void countSubtractsExcluded() {
+        when(store.count(anyString(), anyString(), anyMap())).thenReturn(new AudienceStore.Counts(10, 5, 2));
+        AudienceViews.Estimate e = queries.estimate(definition(attr("phone", "IS_NULL", null)), Map.of(), NOW);
+        assertThat(e).isEqualTo(new AudienceViews.Estimate(3, 5, 2, 10, NOW));
+    }
+
+    @Test
+    void sampleMasksPiiAndOmitsRestricted() {
+        String tree = "{'op':'AND','children':[" + attr("phone", "IS_NOT_NULL", null) + ","
+                + attr("income", "GT", "1") + ","
+                + "{'type':'behavior','event':'buy','occurrence':'AGGREGATE','operator':'GT','value':1,"
+                + "'aggregation':{'function':'SUM','field':'properties.amount'}}]}";
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("profile_id", "P1");
+        row.put("attributes", "{\"phone\":\"0912345678\",\"income\":9,\"name\":\"王\"}");
+        row.put("id_type", "EMAIL");
+        row.put("id_value", "alice@example.com");
+        row.put("c2", new BigDecimal("200.000"));
+        when(store.sample(anyString(), anyMap(), anyMap(), anyInt())).thenReturn(List.of(row));
+
+        AudienceViews.Sample s = queries.sample(definition(tree), Map.of(), NOW);
+
+        assertThat(s.columns()).extracting(AudienceViews.Column::path)
+                .containsExactly("definition.tree.children[0]", "definition.tree.children[2]");
+        AudienceViews.Row r = s.items().get(0);
+        assertThat(r.profileName()).isEqualTo("王");
+        assertThat(r.profileIdentifier().value()).isEqualTo("a***@example.com");
+        assertThat(r.values().get("c1")).isEqualTo(new AudienceViews.Cell("***", true));
+        assertThat(r.values().get("c2")).isEqualTo(new AudienceViews.Cell(new BigDecimal("200"), false));
+    }
+
+    @Test
+    void canceledStatementBecomes503_otherFailuresPassThrough() {
+        when(store.count(anyString(), anyString(), any()))
+                .thenThrow(new DataAccessResourceFailureException(
+                        "canceled", new SQLException("canceling statement", "57014")))
+                .thenThrow(new DataAccessResourceFailureException("down", new SQLException("down", "08006")))
+                .thenReturn(new AudienceStore.Counts(1, 1, 0));
+        Definition d = definition(attr("phone", "IS_NULL", null));
+
+        assertThatThrownBy(() -> queries.estimate(d, Map.of(), NOW))
+                .isInstanceOfSatisfying(ApiException.class,
+                        e -> assertThat(e.code()).isEqualTo(ErrorCode.AUDIENCE_QUERY_TIMEOUT));
+        assertThatThrownBy(() -> queries.estimate(d, Map.of(), NOW))
+                .isInstanceOf(DataAccessResourceFailureException.class);
+        // 名額有放回去
+        assertThat(queries.estimate(d, Map.of(), NOW).count()).isEqualTo(1);
+    }
+
+    @Test
+    void emptySettingsMeanDefaults() {
+        AudienceProperties defaults = new AudienceProperties("", " ");
+        assertThat(defaults.timeout().toSeconds()).isEqualTo(10);
+        assertThat(defaults.concurrency()).isEqualTo(4);
+        for (String[] bad : new String[][] {{"abc", "1"}, {"PT0S", "1"}, {"PT1S", "0"}, {"PT1S", "x"}}) {
+            assertThatThrownBy(() -> new AudienceProperties(bad[0], bad[1]))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+}

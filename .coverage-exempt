@@ -15,6 +15,9 @@ examples/*
 # 只有型別宣告：TypeScript 型別編譯後沒有程式，v8 報告裡 0 行
 web/src/api/types.ts
 
+# 只有編譯期常數與空的私有建構子：JaCoCo 報告裡 0 行。之後加方法時要把它從這裡移除
+api/src/main/java/com/cdp/audience/AudienceLimits.java
+
 # 純介面（沒有 default／static 方法）：JaCoCo 量的是 bytecode，抽象方法沒有行，報告裡 0 行。
 # 之後替介面加 default／static 方法時，要把它從這裡移除
 api/src/main/java/com/cdp/common/IdGenerator.java

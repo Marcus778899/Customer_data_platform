@@ -44,11 +44,20 @@ public interface FieldStore {
     /** ACTIVE、未刪除旅程最新版本的設定與節點。 */
     List<JourneyDoc> activeJourneys();
 
-    /** 引用此欄位的受眾（最新版本）名稱；受眾由 audience-core-api 接上。 */
+    /** 引用此欄位的受眾（最新版本）名稱。 */
     List<String> audienceNamesUsingField(String fieldId);
 
-    /** 引用此事件的受眾（最新版本）名稱；受眾由 audience-core-api 接上。 */
+    /** 引用此事件的受眾（最新版本）名稱。 */
     List<String> audienceNamesUsingEvent(String eventName);
+
+    /** field_id → 引用它的受眾名稱；列表用，一次查完。 */
+    Map<String, List<String>> audienceNamesByField();
+
+    /** event_name → 引用它的受眾名稱。 */
+    Map<String, List<String>> audienceNamesByEvent();
+
+    /** 受眾寫入的全域鎖（到交易結束）：改欄位型別與受眾存檔不能同時通過。 */
+    void lockAudienceWrites();
 
     /** 最近 sample 筆資料裡該鍵的原始 JSON 值；eventName 為 null = 客戶屬性。 */
     List<String> recentValues(String eventName, String key, int sample);

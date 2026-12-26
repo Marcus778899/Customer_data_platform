@@ -245,12 +245,43 @@ public class JdbcFieldStore implements FieldStore {
 
     @Override
     public List<String> audienceNamesUsingField(String fieldId) {
-        return List.of();
+        return audienceNamesByField().getOrDefault(fieldId, List.of());
     }
 
     @Override
     public List<String> audienceNamesUsingEvent(String eventName) {
-        return List.of();
+        return audienceNamesByEvent().getOrDefault(eventName, List.of());
+    }
+
+    @Override
+    public Map<String, List<String>> audienceNamesByField() {
+        return namesByKey("cross join lateral unnest(v.depends_on_fields) as r(key)", "r.key");
+    }
+
+    @Override
+    public Map<String, List<String>> audienceNamesByEvent() {
+        // 只有行為條件有 event 鍵
+        return namesByKey(
+                "cross join lateral jsonb_path_query(v.definition, 'strict $.**.event') as r(key)", "r.key #>> '{}'");
+    }
+
+    @Override
+    public void lockAudienceWrites() {
+        jdbc.sql(JdbcAudienceStore.WRITE_LOCK).query((rs, n) -> n).list();
+    }
+
+    /** 未刪除受眾的最新版本：鍵 → 受眾名稱（每個受眾一次）。 */
+    private Map<String, List<String>> namesByKey(String join, String key) {
+        Map<String, List<String>> out = new LinkedHashMap<>();
+        jdbc.sql(
+                        "select distinct " + key + " as ref, a.name, a.segment_id from audience a"
+                                + " join audience_version v on v.segment_id = a.segment_id"
+                                + " and v.version = a.latest_version " + join
+                                + " where a.deleted_at is null order by a.name, a.segment_id")
+                .query(rs -> {
+                    out.computeIfAbsent(rs.getString("ref"), k -> new ArrayList<>()).add(rs.getString("name"));
+                });
+        return out;
     }
 
     @Override
