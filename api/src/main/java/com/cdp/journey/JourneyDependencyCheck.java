@@ -85,8 +85,6 @@ public class JourneyDependencyCheck {
                     }
                 });
             } else if ("AudienceSourceNode".equals(type)) {
-                // 進入觸發由下一版的引擎實作：先擋住，不讓它上線後沒有人進得來
-                issues.add(new Issue(base + ".type", "「進入受眾就觸發」尚未支援，請改用事件觸發。", null, nodeId));
                 if (config.get("segment_id") instanceof String id) {
                     references.add(new Reference(id, base + ".config.segment_id", nodeId));
                 }

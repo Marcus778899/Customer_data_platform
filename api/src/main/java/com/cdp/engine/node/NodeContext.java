@@ -23,7 +23,46 @@ public record NodeContext(
         Instant enrolledAt,
         WakeSignal wakeSignal,
         Instant now,
-        String journeyId) {
+        String journeyId,
+        Map<String, Integer> audienceVersions) {
+
+    public NodeContext {
+        audienceVersions = audienceVersions == null ? Map.of() : audienceVersions;
+    }
+
+    /** 沒有固定受眾版本的 14 欄建構式。 */
+    public NodeContext(
+            String enrollmentId,
+            String profileId,
+            String nodeId,
+            NodeConfig config,
+            Map<String, Object> profileFields,
+            Map<String, Boolean> segmentMemberships,
+            Map<String, Object> behaviorResults,
+            List<DeliveryRecord> deliveryHistory,
+            TriggerSnapshot trigger,
+            Map<String, Object> variables,
+            Instant enrolledAt,
+            WakeSignal wakeSignal,
+            Instant now,
+            String journeyId) {
+        this(
+                enrollmentId,
+                profileId,
+                nodeId,
+                config,
+                profileFields,
+                segmentMemberships,
+                behaviorResults,
+                deliveryHistory,
+                trigger,
+                variables,
+                enrolledAt,
+                wakeSignal,
+                now,
+                journeyId,
+                Map.of());
+    }
 
     /** 沿用的 13 欄建構式（journeyId 為 null）。 */
     public NodeContext(
