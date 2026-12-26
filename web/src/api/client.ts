@@ -2,7 +2,23 @@
 // session 的寫入請求（非 GET，登入／登出除外）帶 X-XSRF-TOKEN（docs/contracts/auth.md §1.1）。
 import type {
   CurrentUser,
+  Audience,
+  AudienceSummary,
+  AudienceVersion,
+  Definition,
+  DefinitionStatus,
   Delivery,
+  Estimate,
+  EventDefinition,
+  EventPatch,
+  FieldDefinition,
+  FieldPatch,
+  FieldScope,
+  FieldValues,
+  NewEventBody,
+  NewFieldBody,
+  PlatformSettings,
+  Sample,
   Draft,
   DraftDefinition,
   DraftLayout,
@@ -29,6 +45,8 @@ export class ApiError extends Error {
   readonly retryAfter: number | null
   /** 400 VALIDATION_FAILED 的 errors（契約 journeys.md §3）；其他情況為空陣列 */
   readonly issues: Issue[]
+  /** 回應的 detail（例：409 FIELD_IN_USE 寫使用中的受眾名稱） */
+  readonly detail: string | null
   constructor(
     status: number,
     code: string | null,
@@ -36,9 +54,11 @@ export class ApiError extends Error {
     message?: string,
     retryAfter: number | null = null,
     issues: Issue[] = [],
+    detail: string | null = null,
   ) {
     super(message ?? `HTTP ${status}`)
     this.issues = issues
+    this.detail = detail
     this.status = status
     this.code = code
     this.requestId = requestId
@@ -91,7 +111,7 @@ function xsrfToken(): string | null {
 }
 
 async function toError(res: Response): Promise<ApiError> {
-  const body: { code?: string; request_id?: string; errors?: Issue[] } | null = await res.json().catch(() => null)
+  const body: { code?: string; request_id?: string; detail?: string; errors?: Issue[] } | null = await res.json().catch(() => null)
   const ra = Number.parseInt(res.headers.get('Retry-After') ?? '', 10)
   return new ApiError(
     res.status,
@@ -100,6 +120,7 @@ async function toError(res: Response): Promise<ApiError> {
     undefined,
     Number.isFinite(ra) && ra >= 0 ? ra : null,
     Array.isArray(body?.errors) ? body.errors : [],
+    body?.detail ?? null,
   )
 }
 
@@ -218,3 +239,44 @@ export const stopJourney = (id: string, reason: string) =>
   request<JourneyDetail>('POST', `/api/v1/journeys/${enc(id)}/stop`, { body: { reason } })
 export const getFieldKeys = (eventName?: string) =>
   request<FieldKeys>('GET', `/api/v1/journeys/field-keys${qs({ event_name: eventName })}`, { pageOn403: false })
+
+// ---------- 欄位與事件管理（fields.md §2）；status 省略 = 只要 ACTIVE ----------
+export const listFields = (p: { scope?: FieldScope; event_name?: string; status?: DefinitionStatus[] } = {}) =>
+  request<{ items: FieldDefinition[] }>(
+    'GET',
+    `/api/v1/fields${qs({ scope: p.scope, event_name: p.event_name, status: p.status?.join(',') })}`,
+  )
+export const createField = (body: NewFieldBody) => request<FieldDefinition>('POST', '/api/v1/fields', { body })
+export const updateField = (id: string, body: FieldPatch) =>
+  request<FieldDefinition>('PATCH', `/api/v1/fields/${enc(id)}`, { body })
+export const getFieldValues = (id: string) =>
+  request<FieldValues>('GET', `/api/v1/fields/${enc(id)}/values`, { pageOn403: false })
+export const listEventDefinitions = (p: { status?: DefinitionStatus[] } = {}) =>
+  request<{ items: EventDefinition[] }>('GET', `/api/v1/event-definitions${qs({ status: p.status?.join(',') })}`)
+export const createEventDefinition = (body: NewEventBody) =>
+  request<EventDefinition>('POST', '/api/v1/event-definitions', { body })
+export const updateEventDefinition = (eventName: string, body: EventPatch) =>
+  request<EventDefinition>('PATCH', `/api/v1/event-definitions/${enc(eventName)}`, { body })
+
+// ---------- 受眾（audience.md §2） ----------
+export const getSettings = () => request<PlatformSettings>('GET', '/api/v1/settings', { pageOn403: false })
+export const listAudiences = (p: { q?: string; cursor?: string; limit?: number } = {}) =>
+  request<Page<AudienceSummary>>('GET', `/api/v1/audiences${qs({ q: p.q, cursor: p.cursor, limit: p.limit })}`)
+export const createAudience = (body: { name: string; description?: string | null; definition: Definition }) =>
+  request<Audience>('POST', '/api/v1/audiences', { body })
+export const getAudience = (id: string) => request<Audience>('GET', `/api/v1/audiences/${enc(id)}`)
+export const getAudienceVersion = (id: string, version: number) =>
+  request<AudienceVersion>('GET', `/api/v1/audiences/${enc(id)}/versions/${version}`)
+export const updateAudience = (
+  id: string,
+  body: { version: number; name: string; description: string | null; definition: Definition },
+) => request<Audience>('PUT', `/api/v1/audiences/${enc(id)}`, { body })
+export const deleteAudience = (id: string) => request<void>('DELETE', `/api/v1/audiences/${enc(id)}`)
+export const estimateAudience = (id: string) =>
+  request<Estimate>('GET', `/api/v1/audiences/${enc(id)}/estimate`, { pageOn403: false })
+export const sampleAudience = (id: string) =>
+  request<Sample>('GET', `/api/v1/audiences/${enc(id)}/sample`, { pageOn403: false })
+export const estimateDefinition = (body: { definition: Definition; segment_id?: string }) =>
+  request<Estimate>('POST', '/api/v1/audiences/estimate', { body })
+export const sampleDefinition = (body: { definition: Definition; segment_id?: string }) =>
+  request<Sample>('POST', '/api/v1/audiences/sample', { body })

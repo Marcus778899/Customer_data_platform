@@ -135,10 +135,13 @@
 | landing-hardening-api | backend | done | 0 | PR #377 |
 | trace-stop-close-api | backend | done | 0 | PR #376 |
 | ui-polish-fix | frontend | done | 0 | PR #378 |
-| field-registry-api | backend | qa | 0 | 等 CI 後 qa B |
-| landing-sender-guard-fix | backend | qa | 1 | PR #383；第 2 輪等 CI |
+| field-registry-api | backend | done | 0 | PR #387 |
+| landing-sender-guard-fix | backend | done | 1 | PR #383 |
 | audience-demo-data | backend | done | 0 | PR #385 |
-| field-registry-ui | frontend | qa-fail | 1 | PR #386；qa FAIL 1 |
+| field-registry-ui | frontend | done | 1 | PR #386 |
+| audience-surge-ui | designer | in-progress | 0 |  |
+| audience-core-api | backend | in-progress | 0 |  |
+| audience-builder-ui | frontend | in-progress | 0 |  |
 
 ## 卡住／待甲方決定
 
@@ -194,11 +197,8 @@
 - 2026-12-17 CI 共同阻塞：advanced-states.test.tsx「深層連結 401 → 登入 → 回原軌跡頁」在 #334、#337 都失敗（後端 PR，後端測試全過）；修正單草稿 login-return-flaky-fix，優先合併，其他單照做到 merge 前再各自 sync
 - 2026-12-18 login-return-flaky-fix 已合併（PR #345），CI 共同阻塞解除；review 建議開 #347（backlog）。landing-e2e（PR #344）測試全過，覆蓋率檢查擋 examples/ 的 Airflow 範例，另開 coverage-exempt-examples（architect）處理，合併後 #344 sync 再 merge
 - 工具誤判（2026-12-18）：guard_bash.py 擋 architect 執行 ae ci coverage-gate --self-test（coverage-exempt-examples 派工單的驗證指令），連用 Bash grep lib/agent_engineering/*.py 也擋；以 PR CI 的 Coverage 步驟代替。下張 architect 設計單順手在 docs/design/INIT-01.md「覆蓋率」補 examples/*
-- 下張 architect 單順手：landing-retry 設計自行決定表「認人成功執行一次即歸零」有歧義，改清楚為「仍認不到客戶而繼續等時歸零，認到後處理失敗才 +1」（landing-retry-api review）
-- 下張 architect 單順手（landing-retry-api review 2）：.env.example CDP_LANDING_MAX_ATTEMPTS 註解補「認人查詢本身出錯也算一次失敗」；連同 contracts/landing.md §3 attempts 限事件列、design/landing.md 待決定 1、2 引用 D-096／D-097、自行決定表歸零措辭、INIT-01 覆蓋率不量的檔補 examples/*
 - 2026-12-18 v0.4.0 實作全部合併：landing-e2e（PR #344）、landing-retry-api（PR #346）、coverage-exempt-examples（PR #349）、login-return-flaky-fix（PR #345）；backlog #347 #350。階段收尾：uat 進行中（docs/uat/v0.4.0.md），範圍內 backlog #155 #156 #263 #264 #269 #270 #311 #312 待 uat 確認後關閉；之後 security、README、甲方驗收
 - 2026-12-18 uat v0.4.0 第一輪（docs/uat/v0.4.0.md）：驗收條件 6 條 PASS；blocker 0、major 1（F-4 停止旅程後軌跡頁多一筆綠色已完成 → trace-stopped-wait-fix，frontend）、minor F-1 #351、F-3 併入 #350。backlog 已驗：#155 #156 #311 #312 #270；部分驗：#263（條件用語、欄位下拉、旅程頁圖右側未測）#264（自然停止路徑見 F-4）#269（逐角色 403 未測）。F-4 修好後 uat 第二輪補測未測項，再關 issue
-- 下張 architect 單（trace-stopped-wait-fix review 建議 2）：JourneyStopSweeper 停止時另接一列軌跡、沒關掉原本未離開的列（exited_at = null，與 journey-engine §4.1「null = 目前節點」衝突）；二選一：後端改成關掉該列，或契約 §4.5 寫明 ABORTED 會多一列停止列
 - 2026-12-18 uat v0.4.0 第二輪：F-4 重測 PASS；累計 blocker 0、major 2（F-6 旅程進度頁客戶名「未具名客戶」→ trace-customer-name-fix；F-9 等事件節點卡等待上限被截斷 → canvas-wait-summary-fix）、minor 6（F-1 #351、F-3 併 #350、F-5 F-7 F-8 F-10 開 backlog）。範圍內 backlog 8 項 uat 判可結案；Airflow 實跑未測（無環境）。待 2 張 major 修完 uat 小範圍重測，再 security
 - 下一張 designer 單追認（canvas-wait-summary-fix）：無篩選等事件節點卡摘要改為「最多 N，事件 xxx」／「不設時限，事件 xxx」（等待上限排在事件名前，原為「事件 x，最多 1 天」），.n-sum 加 title 顯示全文
 - 下張 architect／designer 單評估（trace-customer-name-fix review）：旅程進度頁快照姓名優先於目前姓名，客戶改名後進度頁顯示舊名、列表頁顯示新名，是否要改
@@ -217,12 +217,16 @@
 - uat 確認後關 issue：#362～#365（PR #377）、#354（PR #376）、#351 #356 #361（PR #378）
 - 開 journey-audience-api 時併入缺陷修正：DefaultEnrollmentAdvancer.terminate 補完軌跡列時清掉 evaluated（達成目標、全域退出、喚醒後結束），修法與驗收條件見 .agent/reports/trace-stop-close-api.review.md
 - 開 audience-entry-engine 時：保留 JourneyStopSweeper 的補完行為，並把 A/trace-stop-close-api/ 列為須維持通過。下張 architect 單：spec 07 §5 補「非喚醒的結束補完該列時保留原 evaluated」。uat 目視一筆新的停止資料（軌跡停在等待節點顯示已中止、進階資訊沒有尚未離開）
-- field-registry-api：驗收條件 2「改型別被擋（FIELD_IN_USE）」要有受眾表才測得到，本單不驗、qa B 不因此判 FAIL；開 audience-core-api 時把它寫進驗收條件
 - uat 實跑（audience-demo-data）：make demo-customers 跑兩次（客戶 300、事件 1101 筆不重複、landing 全部 APPLIED、demo_seed_etl 為 NOLOGIN、沒有新增旅程進度）、make demo-seed WITH_ADMIN=1（事件欄位出現 amount）；剛好 90 天的客戶 23 小時後會過期，核對人數前先重跑；欄位要先由管理員啟用
 - 開 audience-core-api／audience-entry-engine 時寫進背景（field-registry-api 回報）：cdp.audience.* 設定的空字串要當預設值，@Scheduled(fixedDelayString) 直接讀會失敗，比照 FieldObserver 用 SchedulingConfigurer；接點 FieldStore.audienceNamesUsingField／audienceNamesUsingEvent 目前回空清單，由 audience-core-api 補；V16 回填與 /values 對大資料量的耗時併入 audience-perf-test
 - 開 journey-audience-api 時併入（audience-demo-data review）：customers.py 三項小修——SIGHUP 也撤銷送件帳號、刪 event 加 AND backfill、查帳號狀態失敗時提示手動撤銷；細節見 .agent/reports/audience-demo-data.review.md
 - 偶發測試（2026-12-25）：RowErrorIsolationAcceptanceTest.errorOnOneEventRow_failsOnlyThatRow_andQueuesAndCleanupContinue（landing-hardening-api，已合併）在 PR #383 的 CI（run 51809931547）出現 UnfinishedStubbing，跟該 PR 無關，已重跑；原因待查，再出現或確認是競態就開 fix 單
-- 2026-12-26 v0.5.0 進度：第一批已合併 PR #376 #377 #378 #385。landing-sender-guard-fix（PR #383）、field-registry-api（PR #387，V16）等 CI；field-registry-ui（PR #386）qa B；audience-surge-ui（designer）開工。接著：audience-core-api（等 V16）、audience-perf-test。field-registry-api 會改 .env.example，合併後要請甲方跑 ae check-env；uat 要接真後端實跑欄位管理並目視全站下拉箭頭
+- v0.5.0 部署注意（發版前告訴甲方，接在 V15 那條後）：V16 會展開全部客戶屬性與事件來回填，跑完前新版核心不會啟動，耗時未量（併入 audience-perf-test）；甲方把 .env 的 CDP_SCHEDULER_POOL_SIZE 從 5 改成 7
+- 注意（2026-12-26）：同時跑 3 個以上會執行 make check 的 agent 會讓本機負載過高、前端測試整批逾時（landing-sender-guard-fix qa 回報環境問題 1 次）。沒改前端的單，qa 的前端結果以 PR CI 為準，本機不跑；同時跑完整 make check 的 agent 最多 2 個
+- v0.5.0 部署注意（接在 V15 那條後）：Flyway 帳號不是資料庫擁有者時，換成另一個非超級使用者的擁有者跑 V15 仍會失敗（會回滾、不傷資料）；可行做法是帳號不變、先由擁有者執行 REVOKE TEMPORARY ON DATABASE … FROM PUBLIC 再重啟，或改用超級使用者。收件區維運文件的補充 issue 要在發版前做完（landing-sender-guard-fix review，fast 單）
+- 開 canvas-dictionary-ui 時順手（field-registry-ui review）：web/src/canvas/ValidationPanel.tsx 的 it.rule !== null 改成 != null（缺席時會顯示「規則 undefined」）；下次動 pages/fields/ 補 useActions.saved() 清提示的測試
+- 2026-12-26 v0.5.0 進度：第一批全部合併（PR #376 #377 #378 #383 #385 #386 #387），甲方已填 .env（50 項齊全）。第二批：audience-core-api（V17）、audience-builder-ui qa A 中，audience-surge-ui（designer）設計中。接著：audience-perf-test、suppression-export-design、journey-audience-api（audience-core-api 合併後）；canvas-dictionary-ui（audience-builder-ui 合併後）；#390 收件區維運文件補充（fast，發版前做完）；uat 要接真後端實跑欄位管理並目視全站下拉箭頭
+- audience-contract-clarify（architect）處理先前累積的 architect 順手事項；其中 audience-core-api 等兩點定案（NEQ 型別不符、深度與引用層數算法），合併後用 SendMessage 通知 backend。audience-perf-test 加三項：V16 在 10 萬客戶、100 萬事件下的耗時、/values 查客戶屬性、/event-definitions 的 recent_count
 
 ## 注意事項（踩過的坑）
 

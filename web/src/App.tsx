@@ -8,6 +8,8 @@ import { AudiencePage } from './pages/AudiencePage'
 import { CustomerPage } from './pages/CustomerPage'
 import { CustomerSearchPage } from './pages/CustomerSearchPage'
 import { EnrollmentBrowsePage } from './pages/EnrollmentBrowsePage'
+import { FieldPropsPage } from './pages/fields/FieldPropsPage'
+import { FieldsPage } from './pages/fields/FieldsPage'
 import { ForbiddenPage } from './pages/ForbiddenPage'
 import { JourneyListPage } from './pages/JourneyListPage'
 import { JourneyPage } from './pages/JourneyPage'
@@ -34,6 +36,7 @@ function currentNav(pathname: string): NavKey {
   if (pathname === '/customers' || pathname.startsWith('/customers/') || pathname.startsWith('/enrollments/'))
     return 'customers'
   if (pathname === '/audience') return 'audience'
+  if (pathname === '/fields' || pathname.startsWith('/fields/')) return 'fields'
   return null
 }
 
@@ -180,6 +183,7 @@ export function App() {
   const reviewRoute = /^\/journeys\/([^/]+)\/review\/?$/.exec(pathname)
   const historyRoute = /^\/journeys\/([^/]+)\/history\/?$/.exec(pathname)
   const customer = /^\/customers\/([^/]+)\/?$/.exec(pathname)
+  const eventProps = /^\/fields\/events\/([^/]+)\/?$/.exec(pathname)
   const here = pathname + search
   let page
   if (forbiddenAt === here) page = <ForbiddenPage />
@@ -196,6 +200,8 @@ export function App() {
   else if (pathname === '/customers') page = <CustomerSearchPage loc={loc} />
   else if (customer) page = <CustomerPage id={decodeURIComponent(customer[1])} />
   else if (pathname === '/audience') page = <AudiencePage />
+  else if (pathname === '/fields') page = <FieldsPage loc={loc} />
+  else if (eventProps) page = <FieldPropsPage key={eventProps[1]} eventName={decodeURIComponent(eventProps[1])} loc={loc} />
   else if (pathname === '/account/password') page = <PasswordPage />
   else page = <NotFoundPage />
 
