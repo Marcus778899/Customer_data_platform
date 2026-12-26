@@ -3,6 +3,7 @@ import type { Definition, SampleColumn, SampleRow } from '../api/types'
 import { nodeAt } from './draft'
 import { FUNCTIONS, labelOf } from './operators'
 import { fieldName, type Names } from './say'
+import { toLocal } from './zone'
 
 export interface Reason {
   label: string
@@ -11,18 +12,26 @@ export interface Reason {
 
 const DAY = 86_400_000
 
-/** 日期換成「N 天前」（以瀏覽器當天計） */
-export function daysText(value: string, now: number): string {
+/** 沒有時間的日期跟平台時區的今天做日曆日相減（audience.md §3.1）；時區不知道就照原日期寫 */
+function calendarDays(date: string, now: number, zone: string | undefined): number {
+  if (!zone) return Number.NaN
+  const today = toLocal(new Date(now).toISOString(), zone).slice(0, 10)
+  return (Date.parse(today) - Date.parse(date)) / DAY
+}
+
+/** 日期換成「N 天前」 */
+export function daysText(value: string, now: number, zone?: string, dateOnly = false): string {
   const at = Date.parse(value)
   if (Number.isNaN(at)) return value
-  const days = Math.trunc((now - at) / DAY)
+  const days = dateOnly ? calendarDays(value.slice(0, 10), now, zone) : Math.trunc((now - at) / DAY)
+  if (Number.isNaN(days)) return value
   if (days === 0) return '今天'
   return days > 0 ? `${days} 天前` : `${-days} 天後`
 }
 
-function valueText(value: unknown, column: SampleColumn, now: number): string {
+function valueText(value: unknown, column: SampleColumn, now: number, zone: string | undefined): string {
   if (value === null || value === undefined || value === '') return '沒有填'
-  if (column.data_type === 'DATE' || column.data_type === 'DATETIME') return daysText(String(value), now)
+  if (column.data_type === 'DATE' || column.data_type === 'DATETIME') return daysText(String(value), now, zone, column.data_type === 'DATE')
   if (typeof value === 'number') return value.toLocaleString('en-US', { maximumFractionDigits: 2 })
   if (typeof value === 'boolean') return value ? '是' : '否'
   return Array.isArray(value) ? value.join('、') : String(value)
@@ -32,7 +41,7 @@ export function reasons(
   row: SampleRow,
   columns: SampleColumn[],
   definition: Definition,
-  names: Pick<Names, 'field'>,
+  names: Pick<Names, 'field' | 'zone'>,
   now: number,
 ): Reason[] {
   return columns.flatMap((column) => {
@@ -52,7 +61,7 @@ export function reasons(
         label = `${field}${fn === 'DISTINCT_COUNT' ? '種類' : labelOf(FUNCTIONS, fn)}`
       }
     }
-    const value = cell.masked ? '已遮罩' : valueText(cell.value, column, now) + (cell.value === null ? '' : suffix)
+    const value = cell.masked ? '已遮罩' : valueText(cell.value, column, now, names.zone) + (cell.value === null ? '' : suffix)
     return [{ label, value }]
   })
 }

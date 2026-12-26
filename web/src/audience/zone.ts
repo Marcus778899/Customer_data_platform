@@ -2,11 +2,19 @@
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
+/** `Date.UTC` 會把 0–99 年當成 1900 年代；日期欄逐字打年份時會先送出 0002、0020 */
+function utc(year: number, month: number, day: number, hour: number, minute: number, second: number): number {
+  const at = new Date(Date.UTC(2000, month - 1, day, hour, minute, second))
+  at.setUTCFullYear(year, month - 1, day)
+  return at.getTime()
+}
+
 /** 某個瞬間在該時區相對 UTC 的分鐘數 */
 function offsetMinutes(at: number, zone: string): number {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: zone,
     hourCycle: 'h23',
+    era: 'short',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -14,8 +22,11 @@ function offsetMinutes(at: number, zone: string): number {
     minute: '2-digit',
     second: '2-digit',
   }).formatToParts(new Date(at))
-  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value)
-  const local = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'))
+  const text = (type: string) => parts.find((p) => p.type === type)?.value
+  const get = (type: string) => Number(text(type))
+  // 西元 1 年 1 月 1 日往西的時區會落到西元前
+  const year = text('era') === 'BC' ? 1 - get('year') : get('year')
+  const local = utc(year, get('month'), get('day'), get('hour'), get('minute'), get('second'))
   return Math.round((local - Math.floor(at / 1000) * 1000) / 60_000)
 }
 
@@ -29,7 +40,7 @@ export function toIso(local: string, zone: string): string {
   const m = /^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d):(\d\d)(?::(\d\d))?)?$/.exec(local)
   if (!m) return ''
   const [, y, mo, d, h = '00', mi = '00', s = '00'] = m
-  const wall = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s))
+  const wall = utc(Number(y), Number(mo), Number(d), Number(h), Number(mi), Number(s))
   // 兩次逼近：跨日光節約切換時以實際時刻的偏移為準
   let offset = offsetMinutes(wall, zone)
   offset = offsetMinutes(wall - offset * 60_000, zone)

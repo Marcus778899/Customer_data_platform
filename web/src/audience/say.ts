@@ -38,6 +38,9 @@ export function numberText(text: string): string {
   const n = parseNumber(text)
   return n === null ? text : n.toLocaleString('en-US', { maximumFractionDigits: 10 })
 }
+/** 清單裡的值本身含連接用的字時加引號，["甲、乙","丙"] 才不會寫得跟三個值一樣 */
+const quoted = (v: string) => (/[,，、或]|^\s|\s$/.test(v) ? `「${v}」` : v)
+
 /** 期間的說法：月、年一律寫天數 */
 export function periodText(p: Period): string {
   if (!p.n) return ''
@@ -69,7 +72,7 @@ function attributeParts(d: AttributeDraft, names: Names, event?: string): Part[]
   const op = d.operator
   const numeric = field?.data_type === 'NUMBER'
   const value = numeric ? numberText(d.text) : d.text
-  const list = d.list
+  const list = d.list.map(quoted)
   const date = d.date ? dateText(d.date, names.zone) : ''
   switch (op) {
     case 'IS_NOT_NULL':
@@ -127,9 +130,20 @@ function attributeParts(d: AttributeDraft, names: Names, event?: string): Part[]
   }
 }
 
-function windowParts(d: BehaviorDraft, names: Names): Part[] {
+/** 整句讀到目前為止是否寫過期間 */
+interface Seen {
+  window: boolean
+}
+const WINDOWED = ['ANY', 'NEVER', 'COUNT', 'AGGREGATE', 'DISTINCT']
+
+/**
+ * 「從以前到現在」平常不寫；但前面寫過期間時一定要寫，
+ * 否則跟「期間相同所以省略」分不出來，兩個不同的受眾會是同一句話。
+ */
+function windowParts(d: BehaviorDraft, names: Names, seen: Seen): Part[] {
   const w = d.time
-  if (d.measure === 'LAST_OCCURRED' || d.measure === 'FIRST_OCCURRED' || w.kind === 'ALL') return []
+  if (!WINDOWED.includes(d.measure)) return []
+  if (w.kind === 'ALL') return seen.window ? [t('從以前到現在')] : []
   if (w.kind === 'RELATIVE') return [fill(periodText(w) && `最近 ${periodText(w)}`), t('內')]
   if (w.kind === 'ABSOLUTE') {
     const r = names.zone ? rangeText(w.from, w.to, names.zone) : { from: w.from.slice(0, 10), to: w.to.slice(0, 10) }
@@ -139,11 +153,11 @@ function windowParts(d: BehaviorDraft, names: Names): Part[] {
   return [fill(anchor, t), fill(periodText(w) && `${w.direction === 'AFTER' ? '之後' : '之前'} ${periodText(w)}`), t('內')]
 }
 
-function behaviorParts(d: BehaviorDraft, names: Names, skipWindow: boolean): Part[] {
+function behaviorParts(d: BehaviorDraft, names: Names, skipWindow: boolean, seen: Seen): Part[] {
   const event = fill(d.event && `「${eventName(names.event(d.event))}」`, t)
   const filter = d.filter ? [t('（只算'), ...groupParts(d.filter, names, d.event), t('）')] : []
   const target = [event, ...filter]
-  const window = skipWindow ? [] : windowParts(d, names)
+  const window = skipWindow ? [] : windowParts(d, names, seen)
   const compare = () => {
     if (d.operator === 'BETWEEN') return `介於 ${numberText(d.text) || '？'} 到 ${numberText(d.max) || '？'}`
     return d.operator && d.text ? `${labelOf(NUMBER_COMPARE, d.operator)} ${numberText(d.text)}` : ''
@@ -182,10 +196,10 @@ function behaviorParts(d: BehaviorDraft, names: Names, skipWindow: boolean): Par
   }
 }
 
-export function leafParts(d: Draft, names: Names, skipWindow = false, event?: string): Part[] {
-  if (d.kind === 'group') return [t('（'), ...groupParts(d, names, event), t('）')]
+export function leafParts(d: Draft, names: Names, skipWindow = false, event?: string, seen: Seen = { window: false }): Part[] {
+  if (d.kind === 'group') return [t('（'), ...groupParts(d, names, event, seen), t('）')]
   if (d.kind === 'attribute') return attributeParts(d, names, event)
-  if (d.kind === 'behavior') return behaviorParts(d, names, skipWindow)
+  if (d.kind === 'behavior') return behaviorParts(d, names, skipWindow, seen)
   return [
     t(d.member ? '在' : '不在'),
     fill(d.segmentId && `「${audienceName(names, d.segmentId)}」`),
@@ -193,15 +207,16 @@ export function leafParts(d: Draft, names: Names, skipWindow = false, event?: st
   ]
 }
 
-function groupParts(g: GroupDraft, names: Names, event?: string): Part[] {
+function groupParts(g: GroupDraft, names: Names, event?: string, seen: Seen = { window: false }): Part[] {
   if (!g.children.length) return [GAP]
   const out: Part[] = g.op === 'NOT' ? [t('不可以是：')] : []
   let previous = ''
   g.children.forEach((c, i) => {
     if (i) out.push(t(g.op === 'OR' ? '，或' : '，而且'))
     // 跟前一個同一個期間就不重複寫
-    const window = c.kind === 'behavior' ? plain(windowParts(c, names)) : ''
-    out.push(...leafParts(c, names, window !== '' && window === previous, event))
+    const window = c.kind === 'behavior' ? plain(windowParts(c, names, seen)) : ''
+    out.push(...leafParts(c, names, window !== '' && window === previous, event, seen))
+    if (window) seen.window = true
     previous = window
   })
   return out
