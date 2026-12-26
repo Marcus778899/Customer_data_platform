@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -16,6 +17,9 @@ import com.cdp.journey.JourneyReviewStore;
 import com.cdp.journey.ReviewStatus;
 import com.cdp.journey.UserRef;
 import com.cdp.query.PageCursor;
+
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 表 journey_review；操作者的顯示名稱 join app_user（停用者照常帶出）。 */
 @Repository
@@ -30,10 +34,32 @@ public class JdbcJourneyReviewStore implements JourneyReviewStore {
                     + " left join app_user sb on sb.user_id = r.submitted_by"
                     + " left join app_user db on db.user_id = r.decided_by";
 
-    private final JdbcClient jdbc;
+    private static final TypeReference<Map<String, Integer>> VERSIONS = new TypeReference<>() {};
 
-    public JdbcJourneyReviewStore(JdbcClient jdbc) {
+    private final JdbcClient jdbc;
+    private final JsonMapper json;
+
+    public JdbcJourneyReviewStore(JdbcClient jdbc, JsonMapper json) {
         this.jdbc = jdbc;
+        this.json = json;
+    }
+
+    @Override
+    public void saveAudienceVersions(String reviewId, Map<String, Integer> versions) {
+        jdbc.sql("update journey_review set audience_versions = cast(:versions as jsonb) where review_id = :id")
+                .param("id", reviewId)
+                .param("versions", json.writeValueAsString(versions))
+                .update();
+    }
+
+    @Override
+    public Map<String, Integer> audienceVersions(String reviewId) {
+        return jdbc.sql("select audience_versions::text from journey_review where review_id = :id")
+                .param("id", reviewId)
+                .query(String.class)
+                .optional()
+                .map(v -> json.readValue(v, VERSIONS))
+                .orElse(Map.of());
     }
 
     @Override

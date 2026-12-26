@@ -11,10 +11,12 @@ import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.cdp.audience.AudienceMembership;
 import com.cdp.delivery.CancelReason;
 import com.cdp.delivery.OutboxStore;
 import com.cdp.engine.StateStore;
@@ -23,6 +25,7 @@ import com.cdp.engine.model.EnrollmentStatus;
 import com.cdp.engine.model.EnrollmentTrace;
 import com.cdp.engine.model.WakeCondition;
 import com.cdp.engine.model.WakeSignal;
+import com.cdp.engine.node.DataRequirements;
 import com.cdp.engine.node.Effect;
 import com.cdp.engine.node.JourneyNode;
 import com.cdp.engine.node.NodeConfig;
@@ -56,6 +59,7 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
     private final ProfileReadStore profiles;
     private final OutboxStore outbox;
     private final Clock clock;
+    private final AudienceMembership audiences;
 
     public DefaultEnrollmentAdvancer(
             StateStore stateStore,
@@ -63,7 +67,9 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
             NodeRegistry nodes,
             ProfileReadStore profiles,
             OutboxStore outbox,
-            Clock clock) {
+            Clock clock,
+            AudienceMembership audiences) {
+        this.audiences = audiences;
         this.stateStore = stateStore;
         this.journeys = journeys;
         this.nodes = nodes;
@@ -91,6 +97,8 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
                 seq = APPEND_TRACE;
             }
         }
+        // 目前節點那一列已記的判斷內容：中途結束時補完軌跡要保留（spec 07 §5）
+        Map<String, Object> carried = open == null ? Map.of() : open.evaluated();
         JourneyDefinition journey =
                 journeys.find(state.journeyId(), state.journeyVersion())
                         .orElse(null);
@@ -108,7 +116,8 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
                     current.currentNodeId(),
                     open == null ? "Unknown" : open.nodeType(),
                     enteredAt,
-                    now);
+                    now,
+                    carried);
         }
         if (signal != null && open == null) {
             log.error("no open trace for waiting enrollment_id={}", state.enrollmentId());
@@ -121,7 +130,8 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
                     current.currentNodeId(),
                     at == null ? "Unknown" : at.type(),
                     enteredAt,
-                    now);
+                    now,
+                    carried);
         }
 
         Map<String, Object> attributes = null;
@@ -147,7 +157,8 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
                             seq,
                             def == null ? "Unknown" : def.type(),
                             enteredAt,
-                            now);
+                            now,
+                            carried);
                 }
             }
             if (def == null) {
@@ -159,14 +170,17 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
                         current.currentNodeId(),
                         "Unknown",
                         enteredAt,
-                        now);
+                        now,
+                        carried);
             }
 
             NodeResult result;
+            boolean judging = false;
             try {
                 JourneyNode impl = nodes.get(def.type());
                 NodeConfig nodeConfig = new NodeConfig(def.config());
-                Set<String> needed = impl.requirements(nodeConfig).profileFields();
+                DataRequirements requirements = impl.requirements(nodeConfig);
+                Set<String> needed = requirements.profileFields();
                 Map<String, Object> fields = Map.of();
                 if (!needed.isEmpty()) {
                     if (attributes == null) {
@@ -179,6 +193,15 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
                         }
                     }
                 }
+                Map<String, Boolean> memberships = new LinkedHashMap<>();
+                judging = true;
+                for (String segmentId : requirements.segmentIds()) {
+                    memberships.put(
+                            segmentId,
+                            audiences.isPinnedMember(
+                                    segmentId, journey.audienceVersions(), current.profileId(), now));
+                }
+                judging = false;
                 NodeContext context =
                         new NodeContext(
                                 current.enrollmentId(),
@@ -186,7 +209,7 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
                                 def.id(),
                                 nodeConfig,
                                 fields,
-                                Map.of(),
+                                memberships,
                                 Map.of(),
                                 current.deliveryHistory(),
                                 current.triggerSnapshot(),
@@ -197,6 +220,10 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
                                 current.journeyId());
                 result = impl.execute(context);
             } catch (RuntimeException e) {
+                // 受眾查詢失敗或逾時是暫時的：整批回滾，下一輪重來
+                if (judging && e instanceof DataAccessException) {
+                    throw e;
+                }
                 log.error(
                         "node execute failed enrollment_id={} node_id={}",
                         current.enrollmentId(),
@@ -210,7 +237,8 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
                         def.id(),
                         def.type(),
                         enteredAt,
-                        now);
+                        now,
+                        carried);
             }
 
             List<Effect> effects = stamp(current.enrollmentId(), def.id(), seq, result.effects());
@@ -231,7 +259,8 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
                                 def.id(),
                                 def.type(),
                                 enteredAt,
-                                now);
+                                now,
+                                evaluated);
                     }
                     EnrollmentState moved =
                             copy(
@@ -260,6 +289,7 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
                     seq++;
                     enteredAt = now;
                     signal = null;
+                    carried = Map.of();
                 }
                 case WAIT -> {
                     EnrollmentState waiting =
@@ -335,7 +365,8 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
                 current.currentNodeId(),
                 at == null ? "Unknown" : at.type(),
                 enteredAt,
-                now);
+                now,
+                carried);
     }
 
     private static boolean hasAttributeExit(Map<String, Object> settings) {
@@ -356,7 +387,8 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
             long seq,
             String nodeType,
             Instant enteredAt,
-            Instant now) {
+            Instant now,
+            Map<String, Object> evaluated) {
         EnrollmentState ended =
                 terminate(
                         current,
@@ -366,7 +398,8 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
                         current.currentNodeId(),
                         nodeType,
                         enteredAt,
-                        now);
+                        now,
+                        evaluated);
         outbox.cancelPendingByEnrollment(
                 current.enrollmentId(), CancelReason.ENROLLMENT_ENDED, now);
         return ended;
@@ -391,7 +424,8 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
                 open == null ? APPEND_TRACE : open.seq(),
                 nodeType,
                 open == null ? now : open.enteredAt(),
-                now);
+                now,
+                open == null ? Map.of() : open.evaluated());
     }
 
     private EnrollmentState terminate(
@@ -402,7 +436,8 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
             String nodeId,
             String nodeType,
             Instant enteredAt,
-            Instant now) {
+            Instant now,
+            Map<String, Object> evaluated) {
         EnrollmentState ended =
                 copy(current, status, nodeId, null, current.variables(), now, now, reason);
         stateStore.save(
@@ -416,7 +451,7 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
                         now,
                         null,
                         reason,
-                        Map.of()),
+                        evaluated),
                 List.of());
         return ended;
     }

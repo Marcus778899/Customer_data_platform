@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.cdp.audience.AudienceVersions;
 import com.cdp.common.IdGenerator;
 import com.cdp.common.web.ApiException;
 import com.cdp.common.web.ErrorCode;
@@ -32,6 +33,8 @@ public class JourneyDraftService {
     private final JourneyStore journeys;
     private final JourneyReviewStore reviews;
     private final JourneyGraphValidator validator;
+    private final JourneyDependencyCheck dependencies;
+    private final AudienceVersions audiences;
     private final UserRefs users;
     private final IdGenerator ids;
     private final Clock clock;
@@ -41,6 +44,8 @@ public class JourneyDraftService {
             JourneyStore journeys,
             JourneyReviewStore reviews,
             JourneyGraphValidator validator,
+            JourneyDependencyCheck dependencies,
+            AudienceVersions audiences,
             UserRefs users,
             IdGenerator ids,
             Clock clock,
@@ -48,6 +53,8 @@ public class JourneyDraftService {
         this.journeys = journeys;
         this.reviews = reviews;
         this.validator = validator;
+        this.dependencies = dependencies;
+        this.audiences = audiences;
         this.users = users;
         this.ids = ids;
         this.clock = clock;
@@ -109,6 +116,10 @@ public class JourneyDraftService {
             throw new ApiException(
                     ErrorCode.DRAFT_CONFLICT, "草稿已被更新（目前版次 " + current + "），請重新載入後再存檔。");
         }
+        // 引用受眾的草稿與「刪除受眾」排隊：刪除的一方看得到這次存檔
+        if (!JourneySegments.of(definition).isEmpty()) {
+            audiences.lockWrites();
+        }
         Instant now = clock.instant();
         journeys.saveDraft(journeyId, current + 1, definition, layout, caller.userId(), now);
         return toDraft(journeys.find(journeyId).orElseThrow());
@@ -143,12 +154,14 @@ public class JourneyDraftService {
     }
 
     @Transactional(readOnly = true)
-    public ValidationReport validate(String journeyId) {
+    public ValidationReport validate(String journeyId, Caller caller) {
         JourneyRow row = journeys.find(journeyId).orElseThrow(JourneyDraftService::journeyNotFound);
         if (row.draft() == null) {
             throw new ApiException(ErrorCode.DRAFT_NOT_FOUND, "這個旅程目前沒有草稿。");
         }
-        return validator.validate(row.draft());
+        return validator
+                .validate(row.draft())
+                .with(dependencies.check(row.draft(), journeyId, row.latestVersion(), caller.admin()));
     }
 
     // ---------- 內部 ----------

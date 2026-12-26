@@ -23,7 +23,11 @@ public class JourneyDraftController {
     private final JourneyDraftService drafts;
     private final JourneyReviewService reviews;
 
-    public JourneyDraftController(JourneyDraftService drafts, JourneyReviewService reviews) {
+    private final DraftAudienceCountService audienceCounts;
+
+    public JourneyDraftController(
+            JourneyDraftService drafts, JourneyReviewService reviews, DraftAudienceCountService audienceCounts) {
+        this.audienceCounts = audienceCounts;
         this.drafts = drafts;
         this.reviews = reviews;
     }
@@ -58,8 +62,13 @@ public class JourneyDraftController {
     }
 
     @PostMapping("/{journeyId}/draft/validate")
-    public ValidationReport validate(@PathVariable String journeyId) {
-        return drafts.validate(journeyId);
+    public ValidationReport validate(@PathVariable String journeyId, Authentication auth) {
+        return drafts.validate(journeyId, Caller.of(auth));
+    }
+
+    @GetMapping("/{journeyId}/draft/audience-counts")
+    public DraftAudienceCounts audienceCounts(@PathVariable String journeyId) {
+        return audienceCounts.counts(journeyId);
     }
 
     @PostMapping("/{journeyId}/draft/submit")

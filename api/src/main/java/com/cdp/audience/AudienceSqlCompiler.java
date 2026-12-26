@@ -56,7 +56,17 @@ public class AudienceSqlCompiler {
 
     /** 成員的 {@code profile_id} 集合。pins 指定引用受眾的版本，沒指定的用最新。 */
     public SqlFragment memberSql(Definition definition, Map<String, Integer> pins, Instant now) {
+        return memberSql(compilation(pins, now), definition);
+    }
+
+    /** 同 {@link #memberSql}，但引用的受眾一定要在 pins 裡，缺了丟 {@link MissingAudienceVersionException}。 */
+    SqlFragment pinnedMemberSql(Definition definition, Map<String, Integer> pins, Instant now) {
         Compilation c = compilation(pins, now);
+        c.strict = true;
+        return memberSql(c, definition);
+    }
+
+    private static SqlFragment memberSql(Compilation c, Definition definition) {
         String where = c.member(definition);
         return new SqlFragment("select p.profile_id from profile p where " + where, c.params);
     }
@@ -71,6 +81,7 @@ public class AudienceSqlCompiler {
         final Map<String, Object> params = new LinkedHashMap<>();
         private final Map<String, Integer> pins;
         private final Instant now;
+        private boolean strict;
         private final Map<String, Definition> referenced = new HashMap<>();
         private final Map<List<String>, Optional<FieldDefinition>> definitions = new HashMap<>();
 
@@ -99,6 +110,9 @@ public class AudienceSqlCompiler {
         private Definition referenced(String segmentId) {
             Definition known = referenced.get(segmentId);
             if (known == null) {
+                if (strict && !pins.containsKey(segmentId)) {
+                    throw new MissingAudienceVersionException(segmentId);
+                }
                 String stored = store.definition(segmentId, pins.get(segmentId))
                         .orElseThrow(() -> new ApiException(ErrorCode.AUDIENCE_NOT_FOUND, "找不到引用的受眾。"));
                 known = DefinitionParser.parse(json.readTree(stored)).definition();
@@ -146,8 +160,10 @@ public class AudienceSqlCompiler {
         private String attribute(Definition.Attribute a, String filterEvent) {
             String key = filterEvent == null ? a.field() : a.field().substring("properties.".length());
             Optional<FieldDefinition> field = field(filterEvent, key);
-            // 固定版本的舊條件在欄位改型別後可能不再適用：當作不成立
-            if (field.isEmpty() || !field.get().dataType().operators().contains(a.operator())) {
+            // 固定版本的舊條件在欄位改型別後，運算子或值可能不再適用：當作不成立
+            if (field.isEmpty()
+                    || !field.get().dataType().operators().contains(a.operator())
+                    || !DefinitionValidator.fits(field.get(), a.operator(), a.value())) {
                 return "false";
             }
             String v = "(" + (filterEvent == null ? "p.attributes" : "e.properties") + " -> cast(" + param(key)

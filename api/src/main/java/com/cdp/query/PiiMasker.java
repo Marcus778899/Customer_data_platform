@@ -29,7 +29,10 @@ public class PiiMasker {
                     "wake_at",
                     "template_id",
                     "channel_id",
-                    "idempotency_key");
+                    "idempotency_key",
+                    "segment_id",
+                    "segment_version",
+                    "segment_memberships");
 
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+$");
     private static final String MASK = "***";

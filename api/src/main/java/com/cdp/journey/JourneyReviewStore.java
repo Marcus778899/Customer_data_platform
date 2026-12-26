@@ -2,6 +2,7 @@ package com.cdp.journey;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import com.cdp.query.PageCursor;
@@ -11,6 +12,12 @@ public interface JourneyReviewStore {
 
     /** 同一旅程已有 PENDING 時丟 {@link org.springframework.dao.DuplicateKeyException}。 */
     void insert(JourneyReview review);
+
+    /** 送審時固定的受眾版本（含間接引用）。 */
+    void saveAudienceVersions(String reviewId, Map<String, Integer> versions);
+
+    /** 沒有固定任何受眾時為空。 */
+    Map<String, Integer> audienceVersions(String reviewId);
 
     Optional<JourneyReview> find(String journeyId, String reviewId);
 

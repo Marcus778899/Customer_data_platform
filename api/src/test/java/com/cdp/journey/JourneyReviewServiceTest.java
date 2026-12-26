@@ -24,6 +24,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DuplicateKeyException;
 
+import com.cdp.audience.AudienceVersions;
 import com.cdp.common.web.ApiException;
 import com.cdp.common.web.ErrorCode;
 import com.cdp.journey.JourneyStore.JourneyRow;
@@ -41,6 +42,8 @@ class JourneyReviewServiceTest {
                     journeys,
                     reviews,
                     new JourneyGraphValidator(),
+                    mock(JourneyDependencyCheck.class),
+                    mock(AudienceVersions.class),
                     new ReviewPolicy(true),
                     users,
                     () -> "01REVIEWID",
@@ -157,7 +160,7 @@ class JourneyReviewServiceTest {
     void approveCreatesVersionAndPublishes() {
         when(journeys.lock("j1")).thenReturn(Optional.of(row(JourneyStatus.DRAFT, validDraft(), 2)));
         when(reviews.find("j1", "r1")).thenReturn(Optional.of(pending("u1")));
-        when(journeys.insertVersion(eq("j1"), any(), any(), eq(NOW))).thenReturn(1);
+        when(journeys.insertVersion(eq("j1"), any(), any(), any(), eq(NOW))).thenReturn(1);
         when(reviews.decide("r1", ReviewStatus.APPROVED, "admin", NOW, "OK", 1)).thenReturn(true);
 
         service.approve("j1", "r1", new ReasonRequest("OK"), new Caller("admin", true));
@@ -193,7 +196,7 @@ class JourneyReviewServiceTest {
                 .satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.VALIDATION_FAILED));
 
         when(journeys.lock("j1")).thenReturn(Optional.of(row(JourneyStatus.DRAFT, validDraft(), 2)));
-        when(journeys.insertVersion(eq("j1"), any(), any(), eq(NOW))).thenReturn(1);
+        when(journeys.insertVersion(eq("j1"), any(), any(), any(), eq(NOW))).thenReturn(1);
         when(reviews.decide(eq("r1"), eq(ReviewStatus.APPROVED), any(), any(), any(), anyInt())).thenReturn(false);
         assertThatThrownBy(() -> service.approve("j1", "r1", null, admin))
                 .satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.REVIEW_NOT_PENDING));

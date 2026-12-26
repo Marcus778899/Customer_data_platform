@@ -15,6 +15,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.cdp.audience.AudienceMembership;
 import com.cdp.delivery.LoopProperties;
 import com.cdp.engine.JourneyRuntime;
 import com.cdp.engine.model.TriggerSnapshot;
@@ -24,6 +25,7 @@ import com.cdp.engine.runtime.EventReactor;
 import com.cdp.journey.EventSourceBinding;
 import com.cdp.journey.JourneyDefinition;
 import com.cdp.journey.JourneyDefinitionStore;
+import com.cdp.journey.JourneyNodeDefinition;
 
 /**
  * A 類扇出（Postgres 輪詢）：每個事件一個交易（DESIGN-03「relay 與迴圈」）：lockUndispatched → 對每個命中的
@@ -49,6 +51,7 @@ public class EventDispatcher {
     private final TransactionTemplate tx;
     private final Clock clock;
     private final EventReactor reactor;
+    private final AudienceMembership audiences;
 
     /** 沿用的建構式（不含事件反應；單元測試用）。 */
     public EventDispatcher(
@@ -63,7 +66,7 @@ public class EventDispatcher {
         this(events, journeys, runtime, properties, dispatchProperties, loop, tx, clock, null);
     }
 
-    @Autowired
+    /** 不含受眾判斷（單元測試用）：限定受眾的入口一律不建立。 */
     public EventDispatcher(
             EventStore events,
             JourneyDefinitionStore journeys,
@@ -74,6 +77,22 @@ public class EventDispatcher {
             TransactionTemplate tx,
             Clock clock,
             EventReactor reactor) {
+        this(events, journeys, runtime, properties, dispatchProperties, loop, tx, clock, reactor, null);
+    }
+
+    @Autowired
+    public EventDispatcher(
+            EventStore events,
+            JourneyDefinitionStore journeys,
+            JourneyRuntime runtime,
+            EngineProperties properties,
+            DispatchProperties dispatchProperties,
+            LoopProperties loop,
+            TransactionTemplate tx,
+            Clock clock,
+            EventReactor reactor,
+            AudienceMembership audiences) {
+        this.audiences = audiences;
         this.events = events;
         this.journeys = journeys;
         this.runtime = runtime;
@@ -217,20 +236,48 @@ public class EventDispatcher {
         return first;
     }
 
-    /** 入口 event_filter（D-085）：不符合就不建旅程進度。沒有篩選時不讀定義。 */
+    /**
+     * 入口 event_filter（D-085）與 profile_filter（journeys.md §4.2）：兩者都符合才建旅程進度。受眾查詢失敗直接丟出，算派發失敗。
+     */
     private boolean passesEntryFilter(EventSourceBinding binding, NormalizedEvent event) {
         JourneyDefinition definition =
                 journeys.find(binding.journeyId(), binding.version()).orElse(null);
         if (definition == null) {
             return true;
         }
-        Object filter =
+        Map<String, Object> config =
                 definition
                         .node(binding.sourceNodeId())
-                        .map(n -> n.config() == null ? null : n.config().get("event_filter"))
+                        .map(JourneyNodeDefinition::config)
                         .orElse(null);
+        if (config == null) {
+            return true;
+        }
         return ConditionEvaluator.eventMatches(
-                filter, event.properties() == null ? Map.of() : event.properties());
+                        config.get("event_filter"), event.properties() == null ? Map.of() : event.properties())
+                && passesProfileFilter(config.get("profile_filter"), definition, event);
+    }
+
+    private boolean passesProfileFilter(Object filter, JourneyDefinition definition, NormalizedEvent event) {
+        if (filter == null) {
+            return true;
+        }
+        if (audiences == null || !ConditionEvaluator.isSegmentLeaf(filter)) {
+            return false;
+        }
+        Map<?, ?> leaf = (Map<?, ?>) filter;
+        // 觸發的那筆事件要計入行為條件：來源時鐘稍快時，「現在」取事件時間
+        Instant now = clock.instant();
+        if (event.occurredAt().isAfter(now)) {
+            now = event.occurredAt();
+        }
+        boolean member =
+                audiences.isPinnedMember(
+                        (String) leaf.get("segment_id"),
+                        definition.audienceVersions(),
+                        event.identity().profileId(),
+                        now);
+        return leaf.get("is_member").equals(member);
     }
 
     private static TriggerSnapshot snapshot(NormalizedEvent event) {

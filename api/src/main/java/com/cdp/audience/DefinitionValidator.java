@@ -270,6 +270,21 @@ class DefinitionValidator {
         return low == null || high == null || low.compareTo(high) > 0 ? null : List.of(low, high);
     }
 
+    /**
+     * 編譯用：value 還合不合欄位現在的型別。ENUM 只看是不是字串：選項事後移除，條件仍照原值比對。
+     */
+    static boolean fits(FieldDefinition field, String operator, JsonNode value) {
+        if (operator.startsWith("IS_")) {
+            return true;
+        }
+        if (field.dataType() == DataType.ENUM) {
+            return "IN".equals(operator) || "NOT_IN".equals(operator)
+                    ? strings(value, Integer.MAX_VALUE, null)
+                    : Values.text(value) != null;
+        }
+        return valueProblem(field, operator, value) == null;
+    }
+
     /** audience.md §3 各型別的 value 規則；回傳 null = 合格。 */
     private static String valueProblem(FieldDefinition field, String operator, JsonNode value) {
         DataType type = field.dataType();

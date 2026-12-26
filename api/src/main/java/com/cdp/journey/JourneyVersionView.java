@@ -14,4 +14,9 @@ public record JourneyVersionView(
         String entryNode,
         List<JourneyNodeDefinition> nodes,
         Object layout,
-        Instant publishedAt) {}
+        Instant publishedAt,
+        List<AudienceUse> audiences) {
+
+    /** 這個版本固定的受眾版本（journeys.md §4.2）；name 為目前名稱。 */
+    public record AudienceUse(String segmentId, String name, int version) {}
+}

@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -180,6 +181,53 @@ public class JdbcAudienceStore implements AudienceStore {
                 .param("by", deletedBy)
                 .param("at", ts(at))
                 .update();
+    }
+
+    @Override
+    public Map<String, String> names(Collection<String> segmentIds) {
+        Map<String, String> out = new LinkedHashMap<>();
+        jdbc.sql("select segment_id, name from audience where segment_id in (:ids)")
+                .param("ids", segmentIds)
+                .query((rs, n) -> out.put(rs.getString("segment_id"), rs.getString("name")))
+                .list();
+        return out;
+    }
+
+    @Override
+    public List<JourneyUsage> journeyUsage() {
+        return jdbc.sql(
+                        "select j.journey_id, d.name, d.version, d.audience_versions::text as pins,"
+                                + " null::text as draft from journey j join journey_definition d"
+                                + " on d.journey_id = j.journey_id and d.version = j.latest_version"
+                                + " where j.status = 'ACTIVE' and j.deleted_at is null"
+                                + " and d.audience_versions <> '{}'::jsonb"
+                                + " union all select j.journey_id, j.draft ->> 'name', null::int,"
+                                + " r.audience_versions::text, j.draft::text from journey j"
+                                + " left join journey_review r on r.journey_id = j.journey_id and r.status = 'PENDING'"
+                                + " where j.draft is not null and j.deleted_at is null and j.status <> 'ABORTED'"
+                                + " order by 1, 3 nulls last")
+                .query((rs, n) -> new JourneyUsage(
+                        rs.getString("journey_id"),
+                        rs.getString("name"),
+                        rs.getObject("version", Integer.class),
+                        rs.getString("pins"),
+                        rs.getString("draft")))
+                .list();
+    }
+
+    @Override
+    public String statementTimeout() {
+        return jdbc.sql("select current_setting('statement_timeout')")
+                .query(String.class)
+                .single();
+    }
+
+    @Override
+    public void restoreStatementTimeout(String value) {
+        jdbc.sql("select set_config('statement_timeout', :value, true)")
+                .param("value", value)
+                .query(String.class)
+                .single();
     }
 
     @Override

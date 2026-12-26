@@ -174,14 +174,18 @@ public class JdbcJourneyStore implements JourneyStore {
 
     @Override
     public int insertVersion(
-            String journeyId, Map<String, Object> definition, Map<String, Object> layout, Instant now) {
+            String journeyId,
+            Map<String, Object> definition,
+            Map<String, Object> layout,
+            Map<String, Integer> audienceVersions,
+            Instant now) {
         return jdbc.sql(
                         "insert into journey_definition (journey_id, version, name, description, status,"
-                                + " settings, entry_node, nodes, created_at, published_at, layout)"
+                                + " settings, entry_node, nodes, created_at, published_at, layout, audience_versions)"
                                 + " select cast(:id as text), coalesce(max(version), 0) + 1,"
                                 + " cast(:name as text), cast(:description as text), 'ACTIVE',"
                                 + " cast(:settings as jsonb), cast(:entry as text), cast(:nodes as jsonb),"
-                                + " :now, :now, cast(:layout as jsonb)"
+                                + " :now, :now, cast(:layout as jsonb), cast(:audiences as jsonb)"
                                 + " from journey_definition where journey_id = :id returning version")
                 .param("id", journeyId)
                 .param("name", definition.get("name"))
@@ -191,6 +195,7 @@ public class JdbcJourneyStore implements JourneyStore {
                 .param("nodes", json.writeValueAsString(definition.get("nodes")))
                 .param("now", ts(now))
                 .param("layout", layout == null ? null : json.writeValueAsString(layout))
+                .param("audiences", json.writeValueAsString(audienceVersions))
                 .query(Integer.class)
                 .single();
     }

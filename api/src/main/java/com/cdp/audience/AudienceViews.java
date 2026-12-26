@@ -18,8 +18,10 @@ public final class AudienceViews {
 
     public record UsedByCount(int audiences, int journeys) {}
 
-    /** 旅程清單由 journey-audience-api 接上，目前恆為空。 */
-    public record UsedBy(List<Ref> audiences, List<Object> journeys) {}
+    public record UsedBy(List<Ref> audiences, List<JourneyUse> journeys) {}
+
+    /** version 為 null = 草稿；segmentVersion 為 null = 草稿且未送審。 */
+    public record JourneyUse(String journeyId, String name, Integer version, Integer segmentVersion) {}
 
     public record Summary(
             String segmentId,

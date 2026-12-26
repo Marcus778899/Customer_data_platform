@@ -5,6 +5,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -13,6 +15,7 @@ import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.cdp.audience.AudienceVersions;
 import com.cdp.common.IdGenerator;
 import com.cdp.common.web.ApiException;
 import com.cdp.common.web.ErrorCode;
@@ -45,6 +48,7 @@ public class JourneyService {
     private final JourneyStore journeys;
     private final JourneyReviewStore reviews;
     private final ReviewPolicy policy;
+    private final AudienceVersions audiences;
 
     public JourneyService(
             JourneyDefinitionStore store,
@@ -53,7 +57,9 @@ public class JourneyService {
             Clock clock,
             JourneyStore journeys,
             JourneyReviewStore reviews,
-            ReviewPolicy policy) {
+            ReviewPolicy policy,
+            AudienceVersions audiences) {
+        this.audiences = audiences;
         this.store = store;
         this.nodes = nodes;
         this.ids = ids;
@@ -87,6 +93,8 @@ public class JourneyService {
             }
         }
 
+        Map<String, Integer> pins = pinAudiences(request.nodes());
+
         Instant now = clock.instant();
         JourneyDefinition saved =
                 store.insertNewVersion(
@@ -100,7 +108,8 @@ public class JourneyService {
                                 request.entryNode(),
                                 request.nodes(),
                                 now,
-                                now));
+                                now,
+                                pins));
         if (existing) {
             journeys.markPublished(journeyId, saved.version(), false, now);
         } else {
@@ -109,6 +118,35 @@ public class JourneyService {
         reviews.insert(policy.adminKeyRecord(ids.newId(), journeyId, saved.version(), now));
         return new JourneyCreatedResponse(
                 saved.journeyId(), saved.version(), saved.status(), saved.publishedAt());
+    }
+
+    /** 金鑰建立版本：以建立當下的受眾版本為準（journeys.md §4.2）；不查字典（D-061）。 */
+    private Map<String, Integer> pinAudiences(List<JourneyNodeDefinition> list) {
+        Map<String, Integer> references = new LinkedHashMap<>();
+        Set<String> segments = new LinkedHashSet<>();
+        for (int i = 0; i < list.size(); i++) {
+            Set<String> used = new LinkedHashSet<>();
+            JourneySegments.collect(list.get(i).type(), list.get(i).config() == null ? Map.of() : list.get(i).config(), used);
+            for (String id : used) {
+                references.putIfAbsent(id, i);
+            }
+            segments.addAll(used);
+        }
+        if (segments.isEmpty()) {
+            return Map.of();
+        }
+        audiences.lockWrites();
+        Map<String, Integer> pins = audiences.pin(segments);
+        List<FieldError> errors = new ArrayList<>();
+        references.forEach((id, i) -> {
+            if (!pins.containsKey(id)) {
+                errors.add(new FieldError("nodes[" + i + "].config.profile_filter.segment_id", "找不到這個受眾"));
+            }
+        });
+        if (!errors.isEmpty()) {
+            throw invalid(errors);
+        }
+        return pins;
     }
 
     /** 鎖 journey 列；舊版（只有 journey_definition）的旅程補一列。找不到 = 404。 */

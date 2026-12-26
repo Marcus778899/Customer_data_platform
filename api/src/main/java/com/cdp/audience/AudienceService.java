@@ -3,7 +3,9 @@ package com.cdp.audience;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -21,6 +23,7 @@ import com.cdp.common.web.ApiException;
 import com.cdp.common.web.ErrorCode;
 import com.cdp.common.web.FieldError;
 import com.cdp.journey.Caller;
+import com.cdp.journey.JourneySegments;
 import com.cdp.query.Page;
 import com.cdp.query.PageCursor;
 
@@ -179,14 +182,27 @@ public class AudienceService {
         Instant now = now();
         write(() -> {
             find(segmentId);
-            List<AudienceViews.Ref> users = usage().usedBy(segmentId);
-            if (!users.isEmpty()) {
-                throw new ApiException(
-                        ErrorCode.AUDIENCE_IN_USE,
-                        "這個受眾正被其他受眾使用，不能刪除：" + names(users.stream().map(AudienceViews.Ref::name).toList()));
+            Usage usage = usage();
+            List<String> audiences = usage.usedBy(segmentId).stream().map(AudienceViews.Ref::name).toList();
+            List<String> journeys = usage.journeys(segmentId).stream()
+                    .map(AudienceViews.JourneyUse::name)
+                    .distinct()
+                    .toList();
+            if (!audiences.isEmpty() || !journeys.isEmpty()) {
+                throw new ApiException(ErrorCode.AUDIENCE_IN_USE, inUse(audiences, journeys));
             }
             store.delete(segmentId, caller.userId(), now);
         });
+    }
+
+    private static String inUse(List<String> audiences, List<String> journeys) {
+        if (journeys.isEmpty()) {
+            return "這個受眾正被其他受眾使用，不能刪除：" + names(audiences);
+        }
+        if (audiences.isEmpty()) {
+            return "這個受眾正被旅程使用，不能刪除：" + names(journeys);
+        }
+        return "這個受眾正在使用中，不能刪除。受眾：" + names(audiences) + "；旅程：" + names(journeys);
     }
 
     /** 寫入一律在全域鎖內：兩人互相引用、刪除與引用、欄位改型別與存檔都不會同時通過。 */
@@ -336,23 +352,57 @@ public class AudienceService {
     // ---------- 回應 ----------
 
     /** 目前所有受眾的名稱與直接引用（一次載入，列表不逐筆查）。 */
-    private record Usage(Map<String, String> names, Map<String, List<AudienceViews.Ref>> users) {
+    private record Usage(
+            Map<String, String> names,
+            Map<String, List<AudienceViews.Ref>> users,
+            Map<String, List<AudienceViews.JourneyUse>> journeyUsers) {
         List<AudienceViews.Ref> usedBy(String segmentId) {
             return users.getOrDefault(segmentId, List.of());
+        }
+
+        List<AudienceViews.JourneyUse> journeys(String segmentId) {
+            return journeyUsers.getOrDefault(segmentId, List.of());
         }
     }
 
     private Usage usage() {
         Map<String, String> names = new HashMap<>();
         Map<String, List<AudienceViews.Ref>> users = new HashMap<>();
+        Map<String, List<String>> references = new HashMap<>();
         for (AudienceStore.Record r : store.all()) {
             names.put(r.segmentId(), r.name());
-            for (String ref : new LinkedHashSet<>(stored(r).references())) {
+            references.put(r.segmentId(), stored(r).references());
+            for (String ref : new LinkedHashSet<>(references.get(r.segmentId()))) {
                 users.computeIfAbsent(ref, k -> new ArrayList<>())
                         .add(new AudienceViews.Ref(r.segmentId(), r.name()));
             }
         }
-        return new Usage(names, users);
+        return new Usage(names, users, journeyUsers(references));
+    }
+
+    /** journeys.md §4.2：固定版本的鍵已含間接引用；未送審的草稿沿最新版本展開。 */
+    private Map<String, List<AudienceViews.JourneyUse>> journeyUsers(Map<String, List<String>> references) {
+        Map<String, List<AudienceViews.JourneyUse>> out = new HashMap<>();
+        for (AudienceStore.JourneyUsage j : store.journeyUsage()) {
+            Map<String, Integer> used = new LinkedHashMap<>();
+            if (j.pins() != null) {
+                json.readTree(j.pins()).properties().forEach(e -> used.put(e.getKey(), e.getValue().asInt()));
+            } else {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> draft = json.readValue(j.draft(), Map.class);
+                Deque<String> queue = new ArrayDeque<>(JourneySegments.of(draft));
+                while (!queue.isEmpty()) {
+                    String id = queue.poll();
+                    if (!used.containsKey(id)) {
+                        used.put(id, null);
+                        queue.addAll(references.getOrDefault(id, List.of()));
+                    }
+                }
+            }
+            used.forEach((id, version) -> out.computeIfAbsent(id, k -> new ArrayList<>())
+                    .add(new AudienceViews.JourneyUse(j.journeyId(), j.name(), j.version(), version)));
+        }
+        return out;
     }
 
     private List<AudienceViews.Ref> references(AudienceStore.Record r, Usage usage) {
@@ -366,7 +416,8 @@ public class AudienceService {
         return new AudienceViews.Summary(
                 r.segmentId(), r.name(), r.description(), r.version(), r.updatedBy(), r.updatedAt(),
                 json.readTree(r.definition()),
-                new AudienceViews.UsedByCount(usage.usedBy(r.segmentId()).size(), 0),
+                new AudienceViews.UsedByCount(
+                        usage.usedBy(r.segmentId()).size(), usage.journeys(r.segmentId()).size()),
                 references(r, usage));
     }
 
@@ -376,7 +427,7 @@ public class AudienceService {
         return new AudienceViews.Detail(
                 s.segmentId(), s.name(), s.description(), s.version(), s.updatedBy(), s.updatedAt(), s.definition(),
                 s.usedByCount(), s.references(), r.createdBy(), r.createdAt(),
-                new AudienceViews.UsedBy(usage.usedBy(r.segmentId()), List.of()));
+                new AudienceViews.UsedBy(usage.usedBy(r.segmentId()), usage.journeys(r.segmentId())));
     }
 
     // ---------- 共用 ----------

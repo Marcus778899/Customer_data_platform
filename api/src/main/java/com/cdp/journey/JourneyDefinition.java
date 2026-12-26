@@ -16,7 +16,27 @@ public record JourneyDefinition(
         String entryNode,
         List<JourneyNodeDefinition> nodes,
         Instant createdAt,
-        Instant publishedAt) {
+        Instant publishedAt,
+        Map<String, Integer> audienceVersions) {
+
+    public JourneyDefinition {
+        audienceVersions = audienceVersions == null ? Map.of() : audienceVersions;
+    }
+
+    /** 沒有用到受眾的版本。 */
+    public JourneyDefinition(
+            String journeyId,
+            int version,
+            String name,
+            String description,
+            JourneyStatus status,
+            Map<String, Object> settings,
+            String entryNode,
+            List<JourneyNodeDefinition> nodes,
+            Instant createdAt,
+            Instant publishedAt) {
+        this(journeyId, version, name, description, status, settings, entryNode, nodes, createdAt, publishedAt, Map.of());
+    }
 
     public Optional<JourneyNodeDefinition> node(String nodeId) {
         if (nodes == null || nodeId == null) {
