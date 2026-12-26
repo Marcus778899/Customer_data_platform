@@ -145,7 +145,8 @@
 | audience-contract-clarify | architect | done | 0 | PR #395 |
 | landing-row-error-flaky-fix | backend | done | 0 | PR #401 |
 | suppression-export-design | architect | blocked | 0 | 設計途中回應被安全分類器中止，待甲方決定是否重派 |
-| journey-audience-api | backend | in-progress | 0 | 測試已鎖定，backend 實作中 |
+| journey-audience-api | backend | done | 1 | PR #405 |
+| canvas-dictionary-ui | frontend | qa | 2 | PR #406；審查 1 項已修，qa B 與 CI 中 |
 
 ## 卡住／待甲方決定
 
@@ -218,7 +219,6 @@
 - v0.5.0 uat 目視（ui-polish-fix）：點出口標籤是否誤觸接點、最右欄節點標籤是否被畫布邊緣切掉、小地圖拖曳與滾輪縮放
 - v0.5.0 部署注意（發版前告訴甲方）：V15 升級時 Flyway 帳號必須是核心資料庫擁有者或超級使用者，否則升級中止、核心起不來；升級期間收件區兩張表會鎖住、送件等待；送件帳號連其他資料庫要在 pg_hba.conf 限定並中斷既有連線（tools/landing/README.md）
 - uat 確認後關 issue：#362～#365（PR #377）、#354（PR #376）、#351 #356 #361（PR #378）
-- 開 audience-entry-engine 時：保留 JourneyStopSweeper 的補完行為，並把 A/trace-stop-close-api/ 列為須維持通過。下張 architect 單：spec 07 §5 補「非喚醒的結束補完該列時保留原 evaluated」。uat 目視一筆新的停止資料（軌跡停在等待節點顯示已中止、進階資訊沒有尚未離開）
 - uat 實跑（audience-demo-data）：make demo-customers 跑兩次（客戶 300、事件 1101 筆不重複、landing 全部 APPLIED、demo_seed_etl 為 NOLOGIN、沒有新增旅程進度）、make demo-seed WITH_ADMIN=1（事件欄位出現 amount）；剛好 90 天的客戶 23 小時後會過期，核對人數前先重跑；欄位要先由管理員啟用
 - 開 audience-core-api／audience-entry-engine 時寫進背景（field-registry-api 回報）：cdp.audience.* 設定的空字串要當預設值，@Scheduled(fixedDelayString) 直接讀會失敗，比照 FieldObserver 用 SchedulingConfigurer；接點 FieldStore.audienceNamesUsingField／audienceNamesUsingEvent 目前回空清單，由 audience-core-api 補；V16 回填與 /values 對大資料量的耗時併入 audience-perf-test
 - v0.5.0 部署注意（發版前告訴甲方，接在 V15 那條後）：V16 會展開全部客戶屬性與事件來回填，跑完前新版核心不會啟動，耗時未量（併入 audience-perf-test）；甲方把 .env 的 CDP_SCHEDULER_POOL_SIZE 從 5 改成 7
@@ -230,13 +230,19 @@
 - 下一張 designer 單追認 audience-builder-ui：沒填完按儲存擋下並跳到第一張、沒改內容仍可儲存、各預設值、規格沒寫的文案；清單在 .agent/reports/audience-builder-ui.json 的 open_questions
 - 開 entry-hold-ui 時：按「恢復入口」若又有人在等，後端回 409，畫面換成放行對話框並重打人數（規格有寫、沒另畫）
 - audience-perf-test 要量：受眾人數與樣本查詢、V17 建索引、V16 在 10 萬客戶與 100 萬事件下的耗時、/values 查客戶屬性、/event-definitions 的 recent_count
-- 開 audience-entry-engine 時：重算直接用 memberSql、不走 AudienceQueries.limited；新設定 CDP_AUDIENCE_SCAN_TIMEOUT 空字串 = 預設值（audience-core-api review 建議 6）
 - 開 audience-perf-test 時：另量受眾 500 個時列表、單筆、試算與存檔的耗時（每次都載入全部受眾；audience-core-api review 建議 8）；要在電腦不休眠、沒有其他 agent 跑測試時做
 - 2026-12-26 suppression-export-design（#399）停住：architect 寫設計本文時，一則回應被安全分類器中止並要求不要重新產生，看不到是哪一部分；設計與契約都還沒寫。未重試、未換方式。worktree 有兩處未提交的小修（spec 06 第 90 行、audience.md 受影響測試表）。待甲方決定：重派同一張、拆成封鎖名單與匯出兩張、或先擱置
 - 注意：驗收測試不要在背景排程執行中對 @MockitoSpyBean 打樁（排程會在 context 啟動時立刻跑一次、把未完成的樁吃掉，CI 偶發 UnfinishedStubbing）；改用啟動時就包好的代理（寫法見 RowErrorIsolationAcceptanceTest）。同樣寫法還有 EventDispatchRetryAcceptanceTest，目前風險低，再出現才改
-- 開 audience-entry-engine 時：驗收要涵蓋「草稿送審中的人數用固定版本」（journey-audience-api 測不到，因含 AudienceSourceNode 的草稿還不能送審）與 cancelled_holds
 - 開 canvas-dictionary-ui、canvas-audience-ui 時：負責檔案加 web/src/audience/（派工表漏列）；重用條件元件要先做的事見 .agent/reports/audience-builder-ui.review.md「接點」。audience-builder-ui uat 目視：用鍵盤改日期的年份、點掉清單最後一個值後的焦點。下張 designer 單：生日類條件（每年這天）的樣本寫法（現在寫成一萬多天前）
-- 2026-12-26 v0.5.0 進度：受眾後端（PR #396）、圈人畫面（PR #397）、偶發測試修正（PR #401）已合併。進行中：journey-audience-api（V18，#400，backend 收尾）；canvas-dictionary-ui（剛開單）；suppression-export-design（#399）停住待甲方決定。接著：audience-entry-engine（V19，journey-audience-api 合併後）；canvas-card-ui → canvas-audience-ui → entry-hold-ui；suppression-export-ui（designer，設計後）；audience-perf-test；#390 fast（發版前做完）；uat 要接真後端實跑欄位管理並目視全站下拉箭頭
+- 工具誤判（2026-12-26）：ae task new canvas-dictionary-ui 擋「還留著模板佔位字「條件一」」，實際內文是「試算與條件一致」；佔位字比對沒看前後文。改寫措辭後開單成功，請流程維護者檢查
+- 下一張 designer 單追認 canvas-dictionary-ui 的文案（清單在 .agent/reports/canvas-dictionary-ui.json 的 open_questions）；uat 目視：1024 寬度畫布版面、清單載入失敗、一個都沒啟用兩個狀態
+- 下一張 designer 單評估（canvas-dictionary-ui 仲裁）：畫布條件填了格式錯的值（例 1,000）後切走再回來，值與比較方式都清空，要不要加提示
+- 下一張 designer 單追認（canvas-dictionary-ui 仲裁）：事件下拉停用時沒說明原因，文案待定
+- 開 canvas-audience-ui 時：接點與建議見 .agent/reports/canvas-dictionary-ui.review.md
+- 待開 advance-retry-fix（backend，#408；受眾查詢一直逾時會拖住所有旅程的等待節點）：audience-entry-engine 合併後、audience-integration 之前，v0.5.0 必做；做法與驗收條件見 .agent/reports/journey-audience-api.review.md
+- 下一張 architect 單（原定 suppression-export-design）：fields.md §4 的 FIELD_IN_USE 要連同上線旅程固定的受眾版本一起擋，否則改欄位型別會讓「排除」失效、原本排除的人進旅程（journey-audience-api review 建議 9）。#399 若擱置要另開單，發版前做完
+- 開 canvas-audience-ui 時：審核頁顯示受眾固定的版本號（journey-audience-api review 建議 8）；開 audience-perf-test 時加量單人判斷耗時（建議 10）
+- 2026-12-27 v0.5.0 進度：旅程接受眾後端（PR #405，V18）已合併。進行中：audience-entry-engine（V19，剛開單）、canvas-dictionary-ui（PR #406，審查 1 項已修，驗證中）。suppression-export-design（#399）停住待甲方決定。接著：advance-retry-fix；canvas-card-ui → canvas-audience-ui → entry-hold-ui；audience-integration；audience-perf-test；#390 fast（發版前做完）；uat 要接真後端實跑欄位管理並目視全站下拉箭頭
 
 ## 注意事項（踩過的坑）
 
