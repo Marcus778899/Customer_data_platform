@@ -144,9 +144,10 @@ describe('麵包屑結構（DOM）', () => {
     resetEnv()
   })
 
-  it('受眾頁（單段）：nav > ol > li，唯一一段是目前頁、非連結、aria-current=page', async () => {
+  it('受眾列表頁（單段）：nav > ol > li，唯一一段是目前頁、非連結、aria-current=page', async () => {
     mockApi({ me: user() })
     start('/audience')
+    await screen.findByRole('heading', { level: 1, name: '受眾' })
     const nav = await screen.findByRole('navigation', { name: '麵包屑' })
     const ol = nav.querySelector(':scope > ol')
     expect(ol).not.toBeNull()
