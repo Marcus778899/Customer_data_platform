@@ -11,7 +11,7 @@
  *       · 每個條件欄位一個樣本輸入（textbox，accessible name 含欄位顯示名，例「會員等級」）；
  *       · role=status：「這位客戶會符合」或「這位客戶不會符合」＋逐條結果 li（含欄位顯示名）；
  *       · 固定說明（含「不會讀取真實客戶」）。
- *   - 樣本文字轉型：空白 = 欄位不存在（缺值）；條件的 value 是 number 時，數字樣子的文字當 number、否則當字串；value 是字串或陣列時樣本一律字串。
+ *   - 樣本文字轉型依欄位管理的型別（fields.md）：空白 = 欄位不存在（缺值）；數字欄位把數字樣子的文字當 number、否則當字串；文字欄位一律字串。
  *     （因此契約 §4.1 中需要「字串 600 對 number 500」「陣列」「空字串」等 UI 打不出來的向量，由 worker 的單元測試逐條跑，
  *      這裡只驗 UI 能表達的向量。）
  *   - 有 behavior／segment 葉節點時，試試看區所有輸入停用並說明含「不支援」。
@@ -24,6 +24,8 @@ export * from '../journey-canvas-ui/fixtures'
 
 export const tierLeaf = (operator: string, value?: unknown) =>
   value === undefined ? { type: 'attribute', field: 'tier', operator } : { type: 'attribute', field: 'tier', operator, value }
+export const spentLeaf = (operator: string, value?: unknown) =>
+  value === undefined ? { type: 'attribute', field: 'total_spent', operator } : { type: 'attribute', field: 'total_spent', operator, value }
 export const cartLeaf = (operator: string, value?: unknown) =>
   value === undefined
     ? { type: 'attribute', field: 'trigger.properties.cart_total', operator }

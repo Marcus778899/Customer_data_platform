@@ -22,7 +22,6 @@ import type {
   Draft,
   DraftDefinition,
   DraftLayout,
-  FieldKeys,
   Issue,
   ValidationReport,
   EnrollmentDetail,
@@ -237,8 +236,6 @@ export const listReviews = (id: string, cursor?: string) =>
   request<Page<Review>>('GET', `/api/v1/journeys/${enc(id)}/reviews${qs({ cursor })}`, { pageOn403: false })
 export const stopJourney = (id: string, reason: string) =>
   request<JourneyDetail>('POST', `/api/v1/journeys/${enc(id)}/stop`, { body: { reason } })
-export const getFieldKeys = (eventName?: string) =>
-  request<FieldKeys>('GET', `/api/v1/journeys/field-keys${qs({ event_name: eventName })}`, { pageOn403: false })
 
 // ---------- 欄位與事件管理（fields.md §2）；status 省略 = 只要 ACTIVE ----------
 export const listFields = (p: { scope?: FieldScope; event_name?: string; status?: DefinitionStatus[] } = {}) =>

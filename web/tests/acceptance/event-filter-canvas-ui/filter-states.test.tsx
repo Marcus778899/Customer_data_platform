@@ -1,66 +1,59 @@
 // @vitest-environment jsdom
-/** event-filter-canvas-ui：欄位建議載入中／失敗改手動輸入／事件名稱未填；驗證錯誤依 field 標到對應條件；不支援的條件。 */
+/** event-filter-canvas-ui：字典載入中／失敗／事件未選；驗證錯誤依 field 標到對應條件；不支援的條件。 */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { saveDraftNow } from '../journey-canvas-ui/fixtures'
 import {
-  DRAFT_PATH, FK, and, bodyText, cleanup, deferred, efBackend, efDef, fieldKeysBody, filterOf, json, leaf, nodeButton, open,
+  DRAFT_PATH, and, baseDictionary, bodyText, cleanup, deferred, dictionaryRoutes, efBackend, efDef, filterOf, json, leaf, nodeButton, open,
   putWith, resetEnv, rowsOf, screen, SRC_LEGEND, teardown, userEvent, waitFor, within, optionCount,
 } from './fixtures'
 
 beforeEach(resetEnv)
 afterEach(() => { cleanup(); teardown() })
 
-describe('欄位建議的載入與失敗', () => {
-  it('載入中：role=status「正在載入欄位建議」，比較與值停用；回來後骨架消失', async () => {
+const FIELDS = 'GET /api/v1/fields'
+const fieldsOk = () => dictionaryRoutes(baseDictionary())[FIELDS]
+
+describe('欄位清單的載入與失敗', () => {
+  it('載入中：欄位選單停用，條件內容不遺失、不送 PUT；回來後可選', async () => {
     const gate = deferred<Response>()
-    efBackend(efDef(), { [`GET ${FK}`]: () => gate.promise })
+    const ed = efBackend(efDef(and(leaf('properties.cart_total', 'GT', 500))), { [FIELDS]: () => gate.promise.then((r) => r.clone()) })
     const g = await open('加入購物車')
-    await userEvent.click(within(g).getByRole('button', { name: '加入第一個條件' }))
-    expect(await within(g).findByRole('status', { name: '正在載入欄位建議' })).toBeTruthy()
-    expect((within(g).getByLabelText('比較') as HTMLSelectElement).disabled).toBe(true)
-    expect((within(g).getByLabelText('值') as HTMLInputElement).disabled).toBe(true)
-    gate.resolve(fieldKeysBody())
-    await waitFor(() => expect(within(g).queryByRole('status', { name: '正在載入欄位建議' })).toBeNull())
-    await waitFor(() => expect(optionCount(within(g).getByLabelText('欄位'))).toBeGreaterThan(2))
+    expect((within(g).getByLabelText('欄位') as HTMLSelectElement).disabled).toBe(true)
+    await new Promise((r) => setTimeout(r, 300))
+    await saveDraftNow()
+    expect(ed.puts().length).toBe(0)
+    gate.resolve(fieldsOk()({ method: 'GET', path: '/api/v1/fields', search: '?status=ACTIVE,DISABLED', headers: {}, body: undefined }))
+    await waitFor(() => expect((within(g).getByLabelText('欄位') as HTMLSelectElement).disabled).toBe(false))
+    expect((within(g).getByLabelText('欄位') as HTMLSelectElement).value).toBe('properties.cart_total')
+    expect((within(g).getByLabelText('值') as HTMLInputElement).value).toBe('500')
   })
 
-  it('載入失敗：警告「欄位建議暫時載不到」＋「重試」，仍可手動輸入欄位代碼；重試成功後警告消失', async () => {
+  it('載入失敗：有說明與「重試」，已填的條件留著；重試成功後可以選欄位', async () => {
     let fail = true
-    const ed = efBackend(efDef(), {
-      [`GET ${FK}`]: () => (fail ? json({ type: 'about:blank', title: 'x', status: 503, code: 'UNAVAILABLE', detail: 'd', request_id: 'R1' }, 503) : fieldKeysBody()),
+    const ed = efBackend(efDef(and(leaf('properties.cart_total', 'GT', 500))), {
+      [FIELDS]: (c) => (fail ? json({ type: 'about:blank', title: 'x', status: 503, code: 'UNAVAILABLE', detail: 'd', request_id: 'R1' }, 503) : fieldsOk()(c)),
     })
     const g = await open('加入購物車')
-    await userEvent.click(within(g).getByRole('button', { name: '加入第一個條件' }))
-    await waitFor(() => expect(bodyText()).toContain('欄位建議暫時載不到'))
-    expect(await within(g).findByLabelText('欄位代碼')).toBeTruthy()
-    const before = ed.api.calls.filter((c) => c.path === FK).length
+    await waitFor(() => expect(bodyText()).toMatch(/載不到|載入失敗|無法載入|沒有載入/))
+    expect(bodyText()).not.toContain('手動輸入')
+    expect(rowsOf(g).length).toBe(1)
     fail = false
-    await userEvent.click(within(g).getByRole('button', { name: '重試' }))
-    await waitFor(() => expect(ed.api.calls.filter((c) => c.path === FK).length).toBeGreaterThan(before))
-    await waitFor(() => expect(bodyText()).not.toContain('欄位建議暫時載不到'))
+    await userEvent.click(screen.getByRole('button', { name: /重試/ }))
+    await waitFor(() => expect(optionCount(within(g).getByLabelText('欄位'))).toBeGreaterThan(2))
+    expect(bodyText()).not.toMatch(/載不到|載入失敗|無法載入|沒有載入/)
+    expect((within(g).getByLabelText('欄位') as HTMLSelectElement).value).toBe('properties.cart_total')
+    await saveDraftNow()
+    expect(ed.puts().length).toBe(0)
   })
 
-  it('手動欄位代碼格式不符（Cart Total）：aria-invalid、role=alert「格式不符」並以 aria-describedby 綁定，不寫入草稿', async () => {
-    const ed = efBackend(efDef(), { [`GET ${FK}`]: () => json({}, 500) })
-    const g = await open('加入購物車')
-    await userEvent.click(within(g).getByRole('button', { name: '加入第一個條件' }))
-    const box = (await within(g).findByLabelText('欄位代碼')) as HTMLInputElement
-    await userEvent.type(box, 'Cart Total')
-    await waitFor(() => expect(box.getAttribute('aria-invalid')).toBe('true'))
-    const alert = within(g).getByRole('alert')
-    expect(alert.textContent).toContain('格式不符')
-    expect(box.getAttribute('aria-describedby')).toContain(alert.id)
-    await saveDraftNow() // 手動儲存：按儲存草稿後，不完整的值仍不可寫入
-    await new Promise((r) => setTimeout(r, 500))
-    for (const c of ed.puts()) expect(filterOf(c.body as never, 'src_1')?.children?.length ?? 0).toBe(0)
-  })
-
-  it('事件名稱還沒填：提示「先填上面的事件名稱」並可「手動輸入欄位代碼…」', async () => {
+  it('還沒選事件：沒有手動輸入欄位的入口', async () => {
     efBackend(efDef(null, null, ''))
     const g = await open('加入購物車')
-    await userEvent.click(within(g).getByRole('button', { name: '加入第一個條件' }))
-    expect(bodyText()).toContain('先填上面的事件名稱')
-    expect(within(g).getByRole('button', { name: '手動輸入欄位代碼…' })).toBeTruthy()
+    const add = within(g).queryByRole('button', { name: '加入第一個條件' })
+    if (add && !(add as HTMLButtonElement).disabled) await userEvent.click(add)
+    expect(g.textContent).not.toContain('手動輸入')
+    expect(within(g).queryByRole('button', { name: /手動輸入/ })).toBeNull()
+    expect(within(g).queryByLabelText('欄位代碼')).toBeNull()
   })
 })
 

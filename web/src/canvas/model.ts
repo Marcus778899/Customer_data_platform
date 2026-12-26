@@ -3,7 +3,8 @@
 import { Graph, layout as dagreLayout } from '@dagrejs/dagre'
 import type { DraftDefinition, DraftLayout, JourneyNode } from '../api/types'
 import { CARD_H, CARD_W } from '../graph/card'
-import { cardFilterSummary, FILTER_OPS, keyLabel } from './eventFilter'
+import type { Names } from './dictionary'
+import { cardFilterSummary, keyLabel } from './eventFilter'
 
 export type Def = DraftDefinition
 export type DefNode = JourneyNode
@@ -118,12 +119,6 @@ export interface CondGroup {
 export type Cond = CondLeaf | CondGroup
 export const isGroup = (c: Cond): c is CondGroup => 'op' in c
 
-/** 輸入框顯示的文字：本地暫存的文字仍對應目前的值就沿用（保留輸入中的 "1."），否則（例如刪列後列位移）改顯示值本身 */
-export function shownText(text: string, parse: (t: string) => unknown, value: unknown): string {
-  const same = JSON.stringify(parse(text)) === JSON.stringify(value) || (value === undefined && text === '')
-  return same ? text : condValueText(value)
-}
-
 /** 常見欄位的白話名（設計稿 ed-condition）；沒有對照的欄位顯示原代碼 */
 const FIELD_LABEL: Record<string, string> = {
   tier: '會員等級',
@@ -133,7 +128,6 @@ const FIELD_LABEL: Record<string, string> = {
 export const fieldLabel = (code: string): string => FIELD_LABEL[code] ?? code
 export const eventFieldLabel = (key: string): string => FIELD_LABEL[`trigger.properties.${key}`] ?? keyLabel(key)
 
-export const OPERATORS: { value: string; label: string; noValue?: boolean }[] = FILTER_OPS.map((o) => ({ value: o.value, label: o.menu, ...(o.noValue ? { noValue: true } : {}) }))
 export const MAX_COND_DEPTH = 5
 
 export function condOf(node: DefNode): CondGroup {
@@ -141,14 +135,6 @@ export function condOf(node: DefNode): CondGroup {
   return c && typeof c === 'object' && 'op' in c ? (c as CondGroup) : { op: 'AND', children: [] }
 }
 
-/** 把輸入的文字轉成條件值：比大小的運算子盡量轉數字，IN 類以逗號分隔成陣列 */
-export function parseCondValue(operator: string, text: string): unknown {
-  if (operator === 'IN' || operator === 'NOT_IN') {
-    return text.split(',').map((s) => s.trim()).filter(Boolean)
-  }
-  if (['GT', 'GTE', 'LT', 'LTE'].includes(operator) && text.trim() !== '' && Number.isFinite(Number(text))) return Number(text)
-  return text
-}
 export function condValueText(v: unknown): string {
   if (Array.isArray(v)) return v.join(',')
   return v === undefined || v === null ? '' : String(v)
@@ -325,27 +311,32 @@ export const linkTargets = (def: Def, selfId: string): DefNode[] =>
   def.nodes.filter((n) => n.id !== selfId && n.type !== 'StartNode' && n.type !== 'EventSourceNode')
 
 export const hasEventSource = (def: Def) => def.nodes.some((n) => n.type === 'EventSourceNode')
-export const entryEventName = (def: Def): string => {
-  const src = def.nodes.find((n) => n.type === 'EventSourceNode')
-  const e = src?.config.event_name
-  return typeof e === 'string' ? e.trim() : ''
-}
+/** 進入事件名稱（可能多個入口） */
+export const entryEventNames = (def: Def): string[] =>
+  def.nodes.flatMap((n) => {
+    const e = n.type === 'EventSourceNode' ? n.config.event_name : ''
+    return typeof e === 'string' && e ? [e] : []
+  })
 
-export function summaryOf(n: DefNode): string {
+/** 節點卡摘要；names 省略（審核頁）時顯示代碼 */
+export function summaryOf(n: DefNode, names?: Names): string {
   const c = n.config
+  const event = typeof c.event_name === 'string' ? c.event_name : ''
+  const eventText = (empty: string) => (event.trim() ? (names?.event(event) ?? event) : empty)
+  const fieldName = names && ((field: string) => names.eventField(event, field))
   const s = (v: unknown, empty: string) => (typeof v === 'string' && v.trim() ? v : empty)
   switch (n.type) {
     case 'EventSourceNode':
-      return cardFilterSummary('source', c.event_filter) ?? `事件 ${s(c.event_name, '尚未設定')}`
+      return cardFilterSummary('source', c.event_filter, '', fieldName) ?? `事件 ${eventText('尚未設定')}`
     case 'SendMessageNode':
       return `範本 ${s(c.template_id, '尚未填')}`
     case 'WaitDelayNode':
       return `等 ${durationText(c.duration)}`
     case 'WaitForEventNode': {
-      const f = cardFilterSummary('wait', c.event_filter, c.timeout ? durationText(c.timeout) : '不設時限')
+      const f = cardFilterSummary('wait', c.event_filter, c.timeout ? durationText(c.timeout) : '不設時限', fieldName)
       if (f) return f
       // 等待上限放最前面：事件名稱很長被單行截斷時，上限仍在截斷點之前
-      return `${c.timeout ? `最多 ${durationText(c.timeout)}` : '不設時限'}，事件 ${s(c.event_name, '尚未設定')}`
+      return `${c.timeout ? `最多 ${durationText(c.timeout)}` : '不設時限'}，事件 ${eventText('尚未設定')}`
     }
     case 'ConditionNode': {
       const k = countLeaves(condOf(n))

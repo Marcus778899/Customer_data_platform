@@ -2,7 +2,7 @@
 /** journey-canvas-ui：新建草稿、九種節點、連線、節點與旅程設定編輯、儲存（含 layout）、重新整理還原。假設見 fixtures.tsx。 */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
-  DRAFT_PATH, EDIT, JID, NINE, addNode, byName, byType, chooseLabel, cleanup, editorBackend, json, nodeById, nodeButtons,
+  DRAFT_PATH, EDIT, JID, NINE, addNode, byName, byType, choose, chooseLabel, cleanup, editorBackend, json, nodeById, nodeButtons,
   openEditor, rename, resetEnv, screen, selectNode, skeleton, start, teardown, tryNodeButton, typeInto, userEvent,
   waitFor, waitForPut, within, backend, bodyText, loopDef, libraryItem, type Def,
 } from './fixtures'
@@ -41,19 +41,21 @@ describe('新建草稿', () => {
     expect(ed.puts().length).toBe(0)
   })
 
-  it('「設定進入事件」→ 填事件名稱 → 草稿出現 EventSourceNode 並儲存；之後條件欄位建議以該事件名稱呼叫 field-keys', async () => {
+  it('「設定進入事件」→ 從選單選事件 → 草稿出現 EventSourceNode 並儲存；之後條件節點可選該事件的屬性', async () => {
     const ed = editorBackend({ def: skeleton(), revision: 1 })
     await openEditor()
     await userEvent.click(await screen.findByRole('button', { name: '設定進入事件' }))
-    await userEvent.type(await screen.findByRole('textbox', { name: /事件/ }), 'cart_item_added')
+    const pick = await screen.findByRole('combobox', { name: /哪件事|事件名稱/ })
+    await waitFor(() => expect((pick as HTMLSelectElement).options.length).toBeGreaterThan(1))
+    await choose(pick, ['cart_item_added', '放入購物車'])
     const put = await waitForPut((b) => byType(b.definition, 'EventSourceNode').length === 1, ed)
     expect(byType(put.definition, 'EventSourceNode')[0].config.event_name).toBe('cart_item_added')
     expect(put.revision).toBe(1)
     await addNode('條件')
+    await userEvent.click(screen.getByRole('button', { name: '加入條件' }))
     await waitFor(() => {
-      const fk = ed.api.calls.filter((c) => c.path === '/api/v1/journeys/field-keys')
-      expect(fk.length).toBeGreaterThan(0)
-      expect(fk.some((c) => new URLSearchParams(c.search).get('event_name') === 'cart_item_added')).toBe(true)
+      const values = [...(screen.getByLabelText('欄位') as HTMLSelectElement).options].map((o) => o.value)
+      expect(values).toContain('trigger.properties.cart_total')
     })
   })
 })
@@ -73,7 +75,9 @@ describe('九種節點、連線、編輯、儲存、還原', () => {
     await openEditor()
     // 進入事件
     await userEvent.click(await screen.findByRole('button', { name: '設定進入事件' }))
-    await userEvent.type(await screen.findByRole('textbox', { name: /事件/ }), 'cart_item_added')
+    const pick = await screen.findByRole('combobox', { name: /哪件事|事件名稱/ })
+    await waitFor(() => expect((pick as HTMLSelectElement).options.length).toBeGreaterThan(1))
+    await choose(pick, ['cart_item_added', '放入購物車'])
 
     await addNode('訊息')
     await rename('提醒信')
@@ -87,7 +91,7 @@ describe('九種節點、連線、編輯、儲存、還原', () => {
 
     await addNode('等事件')
     await rename('等結帳')
-    await typeInto('等這個事件', 'order_completed')
+    await chooseLabel('等這個事件', ['order_completed', '完成訂單'])
     await typeInto('最多等', '1')
     await chooseLabel('單位', ['天'])
 
@@ -241,7 +245,7 @@ describe('旅程設定', () => {
     await typeInto('旅程名稱', '棄單挽回 v2')
     await typeInto(/描述/, '提醒並導回結帳')
     await userEvent.click(screen.getByRole('radio', { name: /同一筆購物車只進入一次/ }))
-    await typeInto('判斷用的欄位', 'cart_id')
+    await chooseLabel('判斷用的欄位', ['cart_id', 'properties.cart_id', 'trigger.properties.cart_id', '購物車編號'])
     const apply = screen.queryByRole('button', { name: '套用' })
     if (apply) await userEvent.click(apply)
     const put = await waitForPut((b) => b.definition.name === '棄單挽回 v2', ed)

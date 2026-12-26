@@ -9,7 +9,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
-  AMY, backend, bodyText, cleanup, journeyDetail, json, problem, resetEnv, screen, start, teardown, user, userEvent,
+  AMY, backend, bodyText, choose, cleanup, dictionaryRoutes, journeyDetail, json, problem, resetEnv, screen, start, teardown, user, userEvent,
   waitFor,
 } from '../../journey-canvas-ui/fixtures'
 import type { Call, Def } from '../../journey-canvas-ui/fixtures'
@@ -66,7 +66,7 @@ function world() {
       return json(draft())
     }),
     [`POST ${API}/draft/validate`]: guard(() => json({ valid: true, errors: [], warnings: [] })),
-    'GET /api/v1/journeys/field-keys': () => json({ profile_attributes: [], event_properties: [], as_of: '2026-11-18T01:00:00Z' }),
+    ...dictionaryRoutes(),
     [`GET ${API}`]: () => json(detail()),
     [`GET ${API}/reviews`]: () => json({ items: w.review ? [w.review] : [], next_cursor: null }),
     [`POST ${API}/draft/submit`]: guard((c) => {
@@ -103,7 +103,9 @@ describe('畫布建旅程 → 送審 → 他人核准上線', () => {
 
     // 2) 設進入事件 → 手動儲存（不自動 PUT；按「儲存草稿」才送，帶目前 revision）
     await userEvent.click(await screen.findByRole('button', { name: '設定進入事件' }))
-    await userEvent.type(await screen.findByRole('textbox', { name: /事件/ }), 'cart_item_added')
+    const pick = await screen.findByRole('combobox', { name: /哪件事|事件名稱/ })
+    await waitFor(() => expect((pick as HTMLSelectElement).options.length).toBeGreaterThan(1))
+    await choose(pick, ['cart_item_added', '放入購物車'])
     expect(api.calls.filter((c) => c.method === 'PUT')).toEqual([])
     await userEvent.click(await screen.findByRole('button', { name: /^儲存草稿/ }))
     await waitFor(() => expect(w.definition?.nodes.some((n) => n.type === 'EventSourceNode')).toBe(true), { timeout: 8000 })

@@ -48,12 +48,12 @@ describe('送審中：篩選區塊唯讀', () => {
   const lockedBackend = () =>
     efBackend(efDef(), { [`GET ${DRAFT_PATH}`]: () => json(lockedDraft()) }, { detail: { review_status: 'PENDING', latest_review: brief(REVIEW) } })
 
-  it('名稱、事件名稱、值為原生 readOnly；欄位、比較停用；沒有可用的新增／移除／清除按鈕', async () => {
+  it('名稱、值為原生 readOnly；事件、欄位、比較停用；沒有可用的新增／移除／清除按鈕', async () => {
     lockedBackend()
     const g = await open('加入購物車')
     expect(bodyText()).toContain('草稿已鎖定，不能修改')
     expect((screen.getByLabelText('名稱') as HTMLInputElement).hasAttribute('readonly')).toBe(true)
-    expect((screen.getByLabelText(/事件名稱/) as HTMLInputElement).hasAttribute('readonly')).toBe(true)
+    expect((screen.getByLabelText(/哪件事|事件名稱/) as HTMLSelectElement).disabled).toBe(true)
     const row = rowsOf(g)[0]
     expect((within(row).getByLabelText('值') as HTMLInputElement).hasAttribute('readonly')).toBe(true)
     expect((within(row).getByLabelText('欄位') as HTMLSelectElement).disabled).toBe(true)
