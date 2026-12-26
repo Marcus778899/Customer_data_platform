@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../src/api/client'
-import type { Definition, FieldDefinition } from '../../src/api/types'
-import { build, duration, emptyAttribute, fromDefinition, keyForPath, listValue, nodeAt, numbering, patchNode, stable, switchOperator } from '../../src/audience/draft'
+import type { DataType, Definition, FieldDefinition } from '../../src/api/types'
+import { build, duration, emptyAttribute, fromDefinition, keyForPath, listValue, nodeAt, numbering, patchNode, stable, switchOperator, writableAsText } from '../../src/audience/draft'
 import { rangeText, summaryText } from '../../src/audience/say'
 import { serverErrors } from '../../src/audience/serverErrors'
 import { addDays, toIso, toLocal, zoneLabel } from '../../src/audience/zone'
@@ -116,12 +116,6 @@ describe('換比較方式', () => {
     expect(listValue(['甲', '乙'])).toEqual({ text: '甲, 乙', list: ['甲', '乙'] })
   })
 
-  it('單值與清單：剛好一個才帶得過去', () => {
-    expect(switchOperator(draft({ operator: 'EQ', text: '甲' }), 'IN', 'STRING')).toMatchObject({ list: ['甲'], text: '甲' })
-    expect(switchOperator(draft({ operator: 'IN', ...listValue(['甲']) }), 'EQ', 'STRING')).toMatchObject({ text: '甲', list: [] })
-    expect(switchOperator(draft({ operator: 'IN', ...listValue(['甲', '乙']) }), 'EQ', 'STRING')).toMatchObject({ text: '', list: [] })
-  })
-
   it('不同形狀不留看不到的舊值', () => {
     const recent = draft({ operator: 'WITHIN_LAST', n: '30', text: 'P30D', date: 'P30D' })
     for (const op of ['BEFORE', 'AFTER', 'BETWEEN']) expect(switchOperator(recent, op, 'DATE')).toMatchObject({ date: '', date2: '', n: '', text: '' })
@@ -130,5 +124,77 @@ describe('換比較方式', () => {
     expect(switchOperator(range, 'ANNIVERSARY_WITHIN_NEXT', 'DATE')).toMatchObject({ date: '', n: '' })
     expect(switchOperator(draft({ operator: 'BETWEEN', text: '1', max: '5' }), 'GT', 'NUMBER')).toMatchObject({ text: '1', max: '' })
     expect(switchOperator(draft({ operator: 'EQ', text: '1' }), 'IS_NULL', 'NUMBER')).toMatchObject({ text: '' })
+  })
+})
+
+// 仲裁 audience-builder-ui 的規則表：每個型別的「來源 × 目標」全部組合
+describe('換比較方式：來源 × 目標', () => {
+  const NONE = ['IS_NULL', 'IS_NOT_NULL']
+  const MANY = ['IN', 'NOT_IN', 'CONTAINS_ANY', 'CONTAINS_ALL']
+  const PERIOD = ['WITHIN_LAST', 'MORE_THAN_AGO', 'WITHIN_NEXT']
+  const OPS: Partial<Record<DataType, string[]>> = {
+    STRING: ['EQ', 'NEQ', 'CONTAINS', 'NOT_CONTAINS', 'STARTS_WITH', 'ENDS_WITH', 'IN', 'NOT_IN', ...NONE],
+    ARRAY: ['CONTAINS_ANY', 'CONTAINS_ALL', 'NOT_CONTAINS', 'IS_EMPTY', ...NONE],
+    ENUM: ['EQ', 'NEQ', 'IN', 'NOT_IN', ...NONE],
+    BOOLEAN: ['TRUE', 'FALSE', ...NONE],
+    NUMBER: ['GT', 'GTE', 'LT', 'LTE', 'EQ', 'NEQ', 'BETWEEN', ...NONE],
+    DATE: ['BEFORE', 'AFTER', 'BETWEEN', ...PERIOD, 'ANNIVERSARY_WITHIN_NEXT', ...NONE],
+    DATETIME: ['BEFORE', 'AFTER', 'BETWEEN', ...PERIOD, ...NONE],
+  }
+  const TEXTS = ['台北市', '台北市, 台中市', '台北市，台中市', '台北市、台中市', '台北,', ',']
+  const LISTS = [['台北市'], ['台北市', '台中市'], ['台北,市'], ['台北,市', '台中市']]
+  const split = (v: string) => v.split(/[,，、]/).map((x) => x.trim()).filter(Boolean)
+  const blank = { text: '', max: '', list: [] as string[], date: '', date2: '', n: '', unit: 'D' as 'D' | 'H' }
+
+  type Values = Partial<typeof blank>
+  function sources(type: DataType, op: string): Values[] {
+    if (NONE.includes(op) || ['IS_EMPTY', 'TRUE', 'FALSE'].includes(op)) return [{}]
+    if (type === 'NUMBER') return [op === 'BETWEEN' ? { text: '1', max: '5' } : { text: '1' }]
+    if (type === 'DATE' || type === 'DATETIME') {
+      if (PERIOD.includes(op)) return [{ n: '3', unit: 'H' }]
+      if (op === 'ANNIVERSARY_WITHIN_NEXT') return [{ n: '7' }]
+      return [op === 'BETWEEN' ? { date: '2026-01-01', date2: '2026-01-31' } : { date: '2026-01-01' }]
+    }
+    if (MANY.includes(op)) return LISTS.map((l) => listValue(l))
+    return (type === 'ENUM' ? ['金卡', '金卡,白金'] : TEXTS).map((text) => ({ text }))
+  }
+
+  function expected(type: DataType, from: string, to: string, v: Values): Values {
+    const single = (op: string) => (type === 'NUMBER' ? op !== 'BETWEEN' : ['BEFORE', 'AFTER'].includes(op))
+    if (NONE.includes(from) || NONE.includes(to) || [from, to].some((op) => ['IS_EMPTY', 'TRUE', 'FALSE'].includes(op))) return {}
+    if (type === 'NUMBER') return { text: v.text, max: from === 'BETWEEN' && to === 'BETWEEN' ? v.max : '' }
+    if (type === 'DATE' || type === 'DATETIME') {
+      const day = (op: string) => single(op) || op === 'BETWEEN'
+      if (day(from) && day(to)) return { date: v.date, date2: from === 'BETWEEN' && to === 'BETWEEN' ? v.date2 : '' }
+      const period = PERIOD.includes(from) && PERIOD.includes(to)
+      return period ? { n: v.n, unit: v.unit } : {}
+    }
+    if (MANY.includes(to)) {
+      if (MANY.includes(from)) return { text: v.text, list: v.list }
+      return type === 'ENUM' ? listValue([v.text!]) : { text: v.text, list: split(v.text!) }
+    }
+    if (!MANY.includes(from)) return { text: v.text }
+    return v.list!.length === 1 ? { text: v.list![0] } : {}
+  }
+
+  const rows = Object.entries(OPS).flatMap(([type, ops]) =>
+    ops.flatMap((from) =>
+      sources(type as DataType, from).flatMap((v) =>
+        ops.filter((to) => to !== from).map((to) => [type as DataType, from, JSON.stringify(v), to, v] as const),
+      ),
+    ),
+  )
+
+  it.each(rows)('%s %s %s → %s', (type, from, _label, to, v) => {
+    const out = switchOperator({ ...emptyAttribute(), field: 'x', operator: from, ...v }, to, type)
+    expect(out).toEqual({ ...blank, operator: to, ...expected(type, from, to, v) })
+  })
+
+  it('輸入框寫不寫得出清單', () => {
+    expect(writableAsText(listValue(['甲', '乙']))).toBe(true)
+    expect(writableAsText(listValue('甲,'))).toBe(true)
+    expect(writableAsText(listValue([]))).toBe(true)
+    expect(writableAsText(listValue(['台北,市']))).toBe(false)
+    expect(writableAsText(listValue([' 甲 ']))).toBe(false)
   })
 })

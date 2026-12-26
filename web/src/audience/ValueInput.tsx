@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import type { FieldDefinition } from '../api/types'
 import { useEditor } from './context'
-import { listValue, type AttributeDraft } from './draft'
+import { listValue, writableAsText, type AttributeDraft } from './draft'
 import { Choices } from './Choices'
 import { Part } from './Part'
 
@@ -74,6 +74,8 @@ export function ValueInput({ draft, field, invalid }: { draft: AttributeDraft; f
   if (field.data_type === 'ARRAY' && many && suggestions.length) {
     return <Chips options={suggestions} selected={draft.list} onChange={setList} />
   }
+  // 輸入框寫不出這份清單時逐個列出，才看得到實際會送的值
+  if (many && !writableAsText(draft)) return <Chips options={[]} selected={draft.list} onChange={setList} />
   return (
     <Part label="值">
       <input

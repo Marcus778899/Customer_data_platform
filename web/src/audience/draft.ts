@@ -116,6 +116,12 @@ export function listValue(input: string | string[]): { text: string; list: strin
   return typeof input === 'string' ? { text: input, list: splitList(input) } : { text: input.join(', '), list: input }
 }
 
+/** 逗號分隔的輸入框寫得出這份清單：值本身含分隔符號或頭尾空白就寫不出來 */
+export function writableAsText(d: Pick<AttributeDraft, 'text' | 'list'>): boolean {
+  const read = splitList(d.text)
+  return read.length === d.list.length && read.every((v, i) => v === d.list[i])
+}
+
 /** 一種比較在畫面上用哪些欄位 */
 type Shape = 'none' | 'one' | 'many' | 'number' | 'numbers' | 'date' | 'dates' | 'period' | 'days'
 function shapeOf(operator: string, type: DataType): Shape {
@@ -140,7 +146,12 @@ export function switchOperator(d: AttributeDraft, operator: string, type: DataTy
   const to = shapeOf(operator, type)
   const next = { ...NO_VALUE, operator }
   if (to === 'one') return { ...next, text: from === 'one' ? d.text : from === 'many' && d.list.length === 1 ? d.list[0] : '' }
-  if (to === 'many') return { ...next, ...listValue(from === 'many' ? d.list : from === 'one' && d.text ? [d.text] : []) }
+  if (to === 'many') {
+    if (from === 'many') return { ...next, text: d.text, list: d.list }
+    if (from !== 'one' || !d.text) return next
+    // 固定選項整個值就是一個選項；其他照輸入框的寫法切開，跟重打一次同樣的字結果一樣
+    return { ...next, ...listValue(type === 'ENUM' ? [d.text] : d.text) }
+  }
   if (to === 'number' || to === 'numbers') {
     if (from !== 'number' && from !== 'numbers') return next
     return { ...next, text: d.text, max: from === to ? d.max : '' }
