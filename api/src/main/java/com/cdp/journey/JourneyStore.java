@@ -61,7 +61,12 @@ public interface JourneyStore {
     void markAborted(String journeyId, String reason, String userId, Instant now);
 
     /** 在 journey_definition 建立新版本（status ACTIVE，version = max + 1），回傳版本號。 */
-    int insertVersion(String journeyId, Map<String, Object> definition, Map<String, Object> layout, Instant now);
+    int insertVersion(
+            String journeyId,
+            Map<String, Object> definition,
+            Map<String, Object> layout,
+            Map<String, Integer> audienceVersions,
+            Instant now);
 
     boolean versionExists(String journeyId, int version);
 

@@ -12,6 +12,7 @@ import com.cdp.engine.node.NodeConfig;
 import com.cdp.engine.node.NodeContext;
 import com.cdp.engine.node.NodeResult;
 import com.cdp.engine.node.ValidationResult;
+import com.cdp.engine.node.condition.ConditionEvaluator;
 import com.cdp.journey.JourneyDefinition;
 
 /** 事件入口（03 §5）。Enrollment 由此開始；v0.1.0 只比對 event_name，event_filter／profile_filter 須為 null。 */
@@ -49,8 +50,9 @@ public final class EventSourceNode implements JourneyNode {
             if (config.values().get("event_filter") != null) {
                 errors.add("EventSourceNode.config.event_filter 在 v0.1.0 須為 null");
             }
-            if (config.values().get("profile_filter") != null) {
-                errors.add("EventSourceNode.config.profile_filter 在 v0.1.0 須為 null");
+            Object profileFilter = config.values().get("profile_filter");
+            if (profileFilter != null && !ConditionEvaluator.isSegmentLeaf(profileFilter)) {
+                errors.add("EventSourceNode.config.profile_filter 須為 null 或單一受眾條件（segment_id、is_member）");
             }
         }
         return new ValidationResult(List.copyOf(errors));

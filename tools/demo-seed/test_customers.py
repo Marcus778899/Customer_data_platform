@@ -120,6 +120,39 @@ class ImportTest(unittest.TestCase):
                            clock=lambda: next(ticks))
 
 
+class StateFailsAfterCreate(FakeDb):
+    def run(self, sql, user=None, variables=None, what=""):
+        if what == "look up sender account" and self.state == "sender":
+            raise c.SeedError("psql down")
+        return super().run(sql, user=user, variables=variables, what=what)
+
+
+class CleanupTest(unittest.TestCase):
+    def test_failed_state_check_asks_for_manual_revoke(self):
+        with self.assertRaisesRegex(c.SeedError, "sender-revoke.sql"):
+            c.import_data(StateFailsAfterCreate(), c.generate(), NOW)
+
+    def test_failed_state_check_keeps_the_first_error(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaisesRegex(c.SeedError, "^send orders$"):
+            c.import_data(StateFailsAfterCreate(fail_on="send orders"), c.generate(), NOW)
+        self.assertIn("sender-revoke.sql", err.getvalue())
+
+    def test_only_backfill_events_are_removed(self):
+        db = FakeDb()
+        c.reset(db)
+        sql = [q for w, _, q in db.calls if w == "remove previous demo orders"][0]
+        self.assertIn("DELETE FROM event WHERE source_id = :'sender' AND backfill;", sql)
+
+    def test_term_and_hangup_run_the_cleanup(self):
+        with mock.patch.object(c.signal, "signal") as register:
+            c.exit_on_signals()
+        names = [n for n in ("SIGTERM", "SIGHUP") if hasattr(c.signal, n)]
+        self.assertEqual([call.args[0] for call in register.call_args_list], [getattr(c.signal, n) for n in names])
+        with self.assertRaises(SystemExit):
+            register.call_args.args[1](None, None)
+
+
 class DbTest(unittest.TestCase):
     def test_password_in_stderr_is_not_repeated(self):
         stderr = 'ERROR:  role already exists\nCONTEXT:  SQL statement "CREATE ROLE x PASSWORD \'s3cret\'"\n'

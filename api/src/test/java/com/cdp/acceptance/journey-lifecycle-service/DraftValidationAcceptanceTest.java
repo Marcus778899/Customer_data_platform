@@ -182,15 +182,17 @@ class DraftValidationAcceptanceTest extends LifecycleBase {
     }
 
     @Test
-    void conditionSubset_rejectsBehaviorAndSegmentLeaves_andDeepTrees() throws Exception {
-        for (String type : List.of("behavior", "segment")) {
-            Map<String, Object> leaf = new LinkedHashMap<>();
-            leaf.put("type", type);
-            leaf.put("field", "x");
-            leaf.put("operator", "EQ");
-            leaf.put("value", 1);
+    void conditionSubset_rejectsBehaviorAndSegmentWithoutId_andDeepTrees() throws Exception {
+        Map<String, Object> behavior = new LinkedHashMap<>();
+        behavior.put("type", "behavior");
+        behavior.put("field", "x");
+        behavior.put("operator", "EQ");
+        behavior.put("value", 1);
+        // v0.5.0 起支援 segment 葉節點（journeys.md §4.2）；缺 segment_id 仍拒絕
+        Map<String, Object> segmentWithoutId = Map.of("type", "segment", "is_member", true);
+        for (Map<String, Object> leaf : List.of(behavior, segmentWithoutId)) {
             JsonNode rep = validate(branchDef(leaf));
-            assertThat(rep.path("valid").asBoolean()).as(type).isFalse();
+            assertThat(rep.path("valid").asBoolean()).as(leaf.toString()).isFalse();
             assertThat(errorAt(rep, "cond_vip")).as(rep.toString()).isNotNull();
         }
         // NOT 恰一個子節點

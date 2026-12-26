@@ -10,6 +10,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.cdp.acceptance.journeyaudienceapi.DictionarySetup;
 import com.cdp.acceptance.security.AuthHttp;
 import com.cdp.acceptance.security.AuthHttp.Resp;
 
@@ -66,7 +67,9 @@ class JourneyApprovalTraceAcceptanceTest extends AuditBase {
                 .asString();
         Map<String, Object> save = new LinkedHashMap<>();
         save.put("revision", 1);
-        save.put("definition", definition(name));
+        Map<String, Object> definition = definition(name);
+        DictionarySetup.enableFor(port, definition);
+        save.put("definition", definition);
         save.put("layout", null);
         JsonNode saved = ok(
                 AuthHttp.session(

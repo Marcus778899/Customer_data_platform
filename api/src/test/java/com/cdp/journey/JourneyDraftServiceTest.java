@@ -21,6 +21,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import com.cdp.audience.AudienceVersions;
 import com.cdp.common.web.ApiException;
 import com.cdp.common.web.ErrorCode;
 import com.cdp.journey.JourneyStore.JourneyRow;
@@ -39,6 +40,8 @@ class JourneyDraftServiceTest {
                     journeys,
                     reviews,
                     new JourneyGraphValidator(),
+                    mock(JourneyDependencyCheck.class),
+                    mock(AudienceVersions.class),
                     users,
                     () -> "01JOURNEYID",
                     Clock.fixed(NOW, ZoneOffset.UTC),
@@ -141,12 +144,12 @@ class JourneyDraftServiceTest {
     void getAndValidate() {
         when(journeys.find("j1")).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.get("j1")).isInstanceOf(ApiException.class);
-        assertThatThrownBy(() -> service.validate("j1")).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> service.validate("j1", new Caller("u1", false))).isInstanceOf(ApiException.class);
 
         when(journeys.find("j1")).thenReturn(Optional.of(row(JourneyStatus.ACTIVE, null, 0)));
         assertThatThrownBy(() -> service.get("j1"))
                 .satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.DRAFT_NOT_FOUND));
-        assertThatThrownBy(() -> service.validate("j1"))
+        assertThatThrownBy(() -> service.validate("j1", new Caller("u1", false)))
                 .satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.DRAFT_NOT_FOUND));
 
         Map<String, Object> def = Map.of("name", "n", "nodes", List.of());
@@ -158,7 +161,7 @@ class JourneyDraftServiceTest {
         Draft d = service.get("j1");
         assertThat(d.latestReview()).isEqualTo(rejected);
         assertThat(d.updatedBy().displayName()).isEqualTo("名");
-        assertThat(service.validate("j1").valid()).isFalse();
+        assertThat(service.validate("j1", new Caller("u1", false)).valid()).isFalse();
 
         JourneyReview approved =
                 new JourneyReview("r", "j1", "PUBLISH", ReviewStatus.APPROVED, null, null, null, null, NOW, null, NOW, "x", 1);

@@ -22,6 +22,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import com.cdp.acceptance.engine.EngineTestSupport;
 import com.cdp.acceptance.engine.EngineTestSupport.MutableClock;
+import com.cdp.acceptance.journeyaudienceapi.DictionarySetup;
 import com.cdp.acceptance.security.AuthHttp;
 import com.cdp.acceptance.security.AuthHttp.Resp;
 import com.cdp.delivery.relay.OutboxRelay;
@@ -156,6 +157,7 @@ abstract class BranchBase {
      * 分支節點只能經草稿流程發佈。
      */
     protected String publish(Map<String, Object> definition) throws Exception {
+        DictionarySetup.enableFor(port, definition);
         Actor editor = actor("EDITOR");
         Actor admin = actor("ADMIN");
         String id = okJson(

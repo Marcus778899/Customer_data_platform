@@ -74,7 +74,8 @@ class JourneyServiceTest {
                     clock,
                     journeys,
                     reviews,
-                    new ReviewPolicy(true));
+                    new ReviewPolicy(true),
+                    org.mockito.Mockito.mock(com.cdp.audience.AudienceVersions.class));
 
 
     /** 包 EndNode，記下 validate 收到的 definition.journeyId。 */
@@ -227,7 +228,8 @@ class JourneyServiceTest {
                         clock,
                         journeys,
                         reviews,
-                        new ReviewPolicy(false));
+                        new ReviewPolicy(false),
+                        org.mockito.Mockito.mock(com.cdp.audience.AudienceVersions.class));
         assertThatThrownBy(() -> disabled.create(request("m")))
                 .isInstanceOfSatisfying(
                         ApiException.class,

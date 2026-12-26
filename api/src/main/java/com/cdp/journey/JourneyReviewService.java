@@ -5,11 +5,13 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.cdp.audience.AudienceVersions;
 import com.cdp.common.IdGenerator;
 import com.cdp.common.web.ApiException;
 import com.cdp.common.web.ErrorCode;
@@ -31,6 +33,8 @@ public class JourneyReviewService {
     private final JourneyStore journeys;
     private final JourneyReviewStore reviews;
     private final JourneyGraphValidator validator;
+    private final JourneyDependencyCheck dependencies;
+    private final AudienceVersions audiences;
     private final ReviewPolicy policy;
     private final UserRefs users;
     private final IdGenerator ids;
@@ -40,6 +44,8 @@ public class JourneyReviewService {
             JourneyStore journeys,
             JourneyReviewStore reviews,
             JourneyGraphValidator validator,
+            JourneyDependencyCheck dependencies,
+            AudienceVersions audiences,
             ReviewPolicy policy,
             UserRefs users,
             IdGenerator ids,
@@ -47,6 +53,8 @@ public class JourneyReviewService {
         this.journeys = journeys;
         this.reviews = reviews;
         this.validator = validator;
+        this.dependencies = dependencies;
+        this.audiences = audiences;
         this.policy = policy;
         this.users = users;
         this.ids = ids;
@@ -73,10 +81,18 @@ public class JourneyReviewService {
         if (reviews.findPending(journeyId).isPresent()) {
             throw pendingExists();
         }
-        ValidationReport report = validator.validate(row.draft());
+        // 先取受眾鎖再查受眾：送審與刪除受眾不會兩邊都成功
+        Set<String> segments = JourneySegments.of(row.draft());
+        if (!segments.isEmpty()) {
+            audiences.lockWrites();
+        }
+        ValidationReport report = validator
+                .validate(row.draft())
+                .with(dependencies.check(row.draft(), journeyId, row.latestVersion(), caller.admin()));
         if (!report.valid()) {
             throw validationFailed(report.errors());
         }
+        Map<String, Integer> pins = audiences.pin(segments);
         JourneyReview review =
                 new JourneyReview(
                         ids.newId(),
@@ -97,6 +113,9 @@ public class JourneyReviewService {
         } catch (DuplicateKeyException e) {
             throw pendingExists();
         }
+        if (!pins.isEmpty()) {
+            reviews.saveAudienceVersions(review.reviewId(), pins);
+        }
         return review;
     }
 
@@ -113,12 +132,19 @@ public class JourneyReviewService {
             throw new ApiException(ErrorCode.DRAFT_CONFLICT, "草稿內容與送審時不一致，請退回後重新送審。");
         }
         Map<String, Object> definition = validator.normalize(row.draft());
-        ValidationReport report = validator.validate(definition);
+        if (!JourneySegments.of(definition).isEmpty()) {
+            audiences.lockWrites();
+        }
+        ValidationReport report = validator
+                .validate(definition)
+                .with(dependencies.check(definition, journeyId, row.latestVersion(), caller.admin()));
         if (!report.valid()) {
             throw validationFailed(report.errors());
         }
         Instant now = clock.instant();
-        int version = journeys.insertVersion(journeyId, definition, row.draftLayout(), now);
+        // 用送審時固定的版本（D-056），不重新取最新
+        int version = journeys.insertVersion(
+                journeyId, definition, row.draftLayout(), reviews.audienceVersions(reviewId), now);
         if (!reviews.decide(reviewId, ReviewStatus.APPROVED, caller.userId(), now, blankToNull(reason), version)) {
             throw notPending();
         }
