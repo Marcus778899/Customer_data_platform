@@ -220,7 +220,7 @@ def reset(db):
     db.run("BEGIN;\n"
            "DELETE FROM landing.event_import WHERE source_id = :'sender';\n"
            "DELETE FROM landing.profile_upsert WHERE source_id = :'sender';\n"
-           "DELETE FROM event WHERE source_id = :'sender';\n"
+           "DELETE FROM event WHERE source_id = :'sender' AND backfill;\n"
            "COMMIT;\n", what="remove previous demo orders")
 
 
@@ -242,18 +242,40 @@ def wait_applied(db, table, batch, sleep=time.sleep, clock=time.monotonic):
         sleep(2)
 
 
+def revoke_sender(db, sent):
+    """Take the login of the sender account away. A failed state check must not hide an earlier error."""
+    by_hand = "run tools/landing/sender-revoke.sql by hand"
+    try:
+        leftover = sender_state(db) == "sender"
+    except SeedError as e:
+        message = "cannot check sender account %s, it may still be able to log in: %s (%s)" % (SENDER, by_hand, e)
+        if sent:
+            raise SeedError(message)
+        print("demo-customers: WARNING: " + message, file=sys.stderr)
+        return
+    if leftover:
+        db.script("sender-revoke.sql", "REVOKE OF SENDER ACCOUNT %s (%s)" % (SENDER, by_hand))
+
+
+def exit_on_signals():
+    """SIGTERM and SIGHUP (closed terminal) must also run the finally block that revokes the sender account."""
+    for name in ("SIGTERM", "SIGHUP"):
+        if hasattr(signal, name):  # no SIGHUP on Windows
+            signal.signal(getattr(signal, name), lambda *_: sys.exit(1))
+
+
 def import_data(db, customers, now):
     batch = "demo-customers-" + now.strftime("%Y%m%dT%H%M%S")
     reset(db)
+    sent = False
     try:
         db.script("sender-create.sql", "create sender account")
         db.run(profile_copy(customers, batch), user=SENDER, what="send customers")
         wait_applied(db, "profile_upsert", batch)
         db.run(event_copy(customers, batch, now), user=SENDER, what="send orders")
+        sent = True
     finally:
-        if sender_state(db) == "sender":
-            db.script("sender-revoke.sql", "REVOKE OF SENDER ACCOUNT %s (run tools/landing/sender-revoke.sql by hand)"
-                      % SENDER)
+        revoke_sender(db, sent)
     wait_applied(db, "event_import", batch)
     return batch
 
@@ -290,8 +312,7 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    # SIGTERM must also run the finally block that revokes the sender account
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+    exit_on_signals()
     try:
         main(sys.argv[1:])
     except SeedError as e:

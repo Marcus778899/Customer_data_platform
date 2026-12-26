@@ -179,6 +179,45 @@ class Session:
         return js or {}
 
 
+def enable_definition(path, body, key_of, ident, what):
+    """Create the dictionary entry; when the key already exists, turn it ACTIVE (fields.md 2)."""
+    r = call("POST", path, ADMIN_KEY, body, "POST " + what, tolerate=(409,))
+    if r.get("_status") != 409:
+        return
+    query = "?status=ACTIVE,DISABLED,PENDING"
+    for k in ("scope", "event_name"):
+        if path.endswith("/fields") and body.get(k):
+            query += "&%s=%s" % (k, urllib.parse.quote(body[k]))
+    items = call("GET", path + query, ADMIN_KEY, None, "GET " + what).get("items", [])
+    found = [d for d in items if key_of(d) == key_of(body)]
+    if not found:
+        fail("POST %s returned 409 and %s does not exist (display name already taken?)" % (what, key_of(body)))
+    status = found[0].get("status")
+    if status == "ACTIVE":
+        return
+    if status == "DISABLED" and found[0].get("display_name"):
+        patch = {"status": "ACTIVE"}
+    else:
+        keep = ("display_name", "data_type", "sensitivity")
+        patch = dict({k: body[k] for k in keep if k in body}, status="ACTIVE")
+    call("PATCH", "%s/%s" % (path, urllib.parse.quote(found[0][ident])), ADMIN_KEY, patch, "PATCH " + what)
+
+
+def enable_dictionary(event_names, cart_event):
+    """Submitting a journey needs every event and field it uses to be ACTIVE (journeys.md 4.2)."""
+    for name in event_names:
+        enable_definition("/api/v1/event-definitions", {"event_name": name, "display_name": "Demo " + name},
+                          lambda d: d.get("event_name"), "event_name", "/api/v1/event-definitions")
+    for scope, event, key, data_type in (("EVENT", cart_event, "amount", "NUMBER"),
+                                         ("PROFILE", None, "member_tier", "STRING")):
+        body = {"scope": scope, "key": key, "display_name": "Demo " + key, "data_type": data_type,
+                "sensitivity": "INTERNAL"}
+        if event:
+            body["event_name"] = event
+        enable_definition("/api/v1/fields", body, lambda d: (d.get("scope"), d.get("event_name") or "", d.get("key")),
+                          "field_id", "/api/v1/fields")
+
+
 def submit_only(editor, definition, what):
     """Draft -> editor submits; left pending for a real admin. Returns the journey id."""
     jid = editor.call("POST", "/api/v1/journeys/drafts", {"name": definition["name"]}, "create draft")["journey_id"]
@@ -332,7 +371,12 @@ def enrollments(profile_id):
     return r.get("items", [])
 
 
+def event_names(tag):
+    return ["demo_%s_%s" % (n, tag) for n in ("short", "long", "cart", "order", "loop", "loop_order")]
+
+
 def main_without_admin(tag, accounts, editor):
+    enable_dictionary(event_names(tag), "demo_cart_" + tag)
     defs = [journey("Demo short wait (%ds) %s" % (SHORT_WAIT_SECONDS, tag), "demo_short_" + tag,
                     "PT%dS" % SHORT_WAIT_SECONDS),
             journey("Demo long wait (%s) %s" % (LONG_WAIT, tag), "demo_long_" + tag, LONG_WAIT),
@@ -361,6 +405,7 @@ def main(with_admin=False):
         main_without_admin(tag, accounts, editor)
         return
     admin = Session("demo-admin@example.com", fixed or pw["demo-admin@example.com"])
+    enable_dictionary(event_names(tag), "demo_cart_" + tag)
     jsid, jsv = publish(editor, admin, journey("Demo short wait (%ds) %s" % (SHORT_WAIT_SECONDS, tag), ev_short,
                                                "PT%dS" % SHORT_WAIT_SECONDS), "short-wait journey")
     jlid, jlv = publish(editor, admin, journey("Demo long wait (%s) %s" % (LONG_WAIT, tag), ev_long, LONG_WAIT),
