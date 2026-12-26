@@ -12,6 +12,8 @@
  *     css-rules.test.ts 的 var() 只查 app.css 自己的定義再查 tokens.css。
  *   - 連線接點座標（canvas-connect-drag 改）：唯讀圖維持右緣中點→左緣中點；編輯畫布多出口各出口在右緣不同高度、同欄回頭線接目標上／下緣中點。
  *     詳見 anchorMismatches 的註解（mode 'readonly'／'editor'）。
+ *   - A/B 分流 5 組以上（canvas-card-ui，audience-surge.md）：卡高大於 144，唯讀圖的起點在右緣各列（y = 76＋28i），不是中點；
+ *     終點仍是實際高度的左緣中點。2～4 組與其他節點高 120／144，規則不變。
  *   - 漸層元素 class 含 `fade`（編輯畫布 `.cvfade`）；「消失」＝元素不存在、有 hidden、或自己／祖先帶 class `end`、opacity 0、display none。
  */
 import { screen, waitFor } from '@testing-library/react'
@@ -145,6 +147,11 @@ export function edgeEnds(): Array<{ id: string; start: [number, number]; end: [n
   })
 }
 
+/** 高於這個值的卡只有 5 組以上的 A/B 分流（最矮 72＋28×5＝212） */
+const TALL = 144
+/** 5 組以上各出口的流程座標 y（沒有人數／狀態列時的高度推出組數） */
+const manyOutlets = (b: Box) => Array.from({ length: Math.floor((b.h - 72) / 28) }, (_, i) => b.y + 76 + 28 * i)
+
 /**
  * 連線接點檢查。接點座標的假設（canvas-connect-drag 之後；規格 docs/ui/canvas-interaction.md §1，路徑以 `path` 的 d 屬性第一組與最後一組座標為準）：
  *   - 'readonly'（預設；旅程頁、軌跡圖，沿用 node-card-unify）：起點＝某張卡右緣中點、終點＝某張卡左緣中點（誤差 1.5）。
@@ -161,7 +168,12 @@ export function anchorMismatches(boxes: Box[] = readBoxes(), mode: 'readonly' | 
   const out: string[] = []
   for (const e of edgeEnds()) {
     const s = boxes.some((b) =>
-      near(e.start[0], b.x + b.w) && (mode === 'editor' ? e.start[1] >= b.y - tol && e.start[1] <= b.y + b.h + tol : near(e.start[1], b.y + b.h / 2)),
+      near(e.start[0], b.x + b.w) &&
+      (mode === 'editor'
+        ? e.start[1] >= b.y - tol && e.start[1] <= b.y + b.h + tol
+        : b.h > TALL
+          ? manyOutlets(b).some((y) => near(e.start[1], y))
+          : near(e.start[1], b.y + b.h / 2)),
     )
     const t = boxes.some(
       (b) =>
