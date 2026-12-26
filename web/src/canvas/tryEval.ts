@@ -1,7 +1,7 @@
 // 條件「試試看」試算的純邏輯：判斷規則同契約 docs/contracts/journeys.md §4「比較語意」與 §4.1 測試向量（引擎 ConditionEvaluator 同一套）。
 // 純前端：只用使用者輸入的樣本，不讀客戶、不呼叫 API。
 import type { DataType } from '../api/types'
-import { COMPARE_OPS, opValueText } from './eventFilter'
+import { COMPARE_OPS, opNoValue, opValueText } from './eventFilter'
 import { asNumber } from './leaf'
 import { condValueText, eventFieldLabel, fieldLabel, isGroup, type Cond, type CondGroup, type CondLeaf } from './model'
 
@@ -104,14 +104,20 @@ export const nameOf = (field: string, namer?: FieldNamer): string => {
 }
 
 // ---------- 整理條件 ----------
-/** 去掉還沒選欄位的葉節點與空群組（試算只看填完的條件；草稿本身照原樣寫入）；全空回 null */
-export function prune(c: Cond): Cond | null {
+/** 去掉不符合 keep 的葉節點（預設：還沒選欄位）與因此清空的群組；草稿本身照原樣寫入。全空回 null */
+export function prune(c: Cond, keep: (leaf: CondLeaf) => boolean = (l) => !!l.field): Cond | null {
   if (isGroup(c)) {
-    const children = c.children.map(prune).filter((x): x is Cond => x !== null)
+    const children = c.children.map((x) => prune(x, keep)).filter((x): x is Cond => x !== null)
     return children.length ? { ...c, children } : null
   }
-  return isAttrLeaf(c) && c.field ? c : null
+  return isAttrLeaf(c) && keep(c) ? c : null
 }
+
+/** 欄位、比較、值都有了：試算只看填完的條件，沒填完的不能當成「不成立」 */
+export const isFilled = (l: CondLeaf) =>
+  !!l.field &&
+  !!l.operator &&
+  (opNoValue(l.operator) || !(l.value === undefined || l.value === null || l.value === '' || (Array.isArray(l.value) && l.value.length === 0)))
 
 export function leavesOf(c: Cond): CondLeaf[] {
   return isGroup(c) ? c.children.flatMap(leavesOf) : [c]

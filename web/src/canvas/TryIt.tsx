@@ -2,7 +2,7 @@
 import { useId, useState } from 'react'
 import { useCanvasDict, useNames } from './dictionary'
 import { type CondGroup, type CondLeaf } from './model'
-import { buildExamples, evalTree, fragment, hasBadNot, hasUnsupported, leavesOf, nameOf, prune, sampleFields, sampleValue, type ExampleRow, type KindOf } from './tryEval'
+import { buildExamples, evalTree, fragment, hasBadNot, hasUnsupported, isFilled, leavesOf, nameOf, prune, sampleFields, sampleValue, type ExampleRow, type KindOf } from './tryEval'
 
 const PATH_CHECK = 'M20 6 9 17l-5-5'
 const PATH_X = 'M18 6 6 18M6 6l12 12'
@@ -53,7 +53,7 @@ export function TryIt({ cond, entry }: { cond: CondGroup; entry: readonly string
   }
   const [samples, setSamples] = useState<Record<string, string>>({})
   const unsupported = hasUnsupported(cond)
-  const root = prune(cond)
+  const root = prune(cond, isFilled)
   const leaves = root ? leavesOf(root) : []
   const fields = sampleFields(leaves, namer, kindOf)
   const asNum = new Map(fields.map((f) => [f.field, f.asNumber]))
