@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 
@@ -119,12 +120,16 @@ public class JourneyDependencyCheck {
                     && usable(event.get().status(), carried.contains(carryKey(null, name, null)));
             return usable
                     ? Optional.empty()
-                    : Optional.of("事件「" + name + "」尚未啟用或已停用，請管理員到欄位管理啟用。");
+                    : Optional.of("事件「" + eventLabel(name) + "」尚未啟用或已停用，請管理員到欄位管理啟用。");
         }
         boolean restricted = false;
+        String displayName = null;
         for (String event : use.events()) {
             boolean kept = carried.contains(carryKey(use.scope(), event, use.key()));
             Optional<FieldDefinition> field = fields.findByKey(use.scope(), event, use.key());
+            if (displayName == null) {
+                displayName = field.map(FieldDefinition::displayName).orElse(null);
+            }
             if (field.isEmpty() || !usable(field.get().status(), kept)) {
                 continue;
             }
@@ -138,9 +143,26 @@ public class JourneyDependencyCheck {
             }
             return Optional.empty();
         }
+        String subject = subject(use, displayName == null ? use.key() : displayName);
         return Optional.of(restricted
-                ? "欄位「" + use.key() + "」是高度敏感欄位，需由管理員設定。"
-                : "欄位「" + use.key() + "」尚未啟用或已停用，請管理員到欄位管理啟用。");
+                ? subject + "是高度敏感欄位，需由管理員設定。"
+                : subject + "尚未啟用或已停用，請管理員到欄位管理啟用。");
+    }
+
+    /** 訊息裡的主詞：客戶屬性是「欄位」，事件屬性帶上所屬事件。畫面原樣顯示，所以用顯示名稱。 */
+    private String subject(Use use, String label) {
+        if (use.scope() != FieldScope.EVENT || use.events().isEmpty()) {
+            return "欄位「" + label + "」";
+        }
+        String events = use.events().stream()
+                .map(name -> "「" + eventLabel(name) + "」")
+                .collect(Collectors.joining("、"));
+        return "事件" + events + "的屬性「" + label + "」";
+    }
+
+    /** 事件的顯示名稱；沒有才用代碼。 */
+    private String eventLabel(String name) {
+        return fields.findEvent(name).map(EventDefinition::displayName).orElse(name);
     }
 
     /** ACTIVE 可以新選；停用的只有線上版本已在用時可沿用。 */

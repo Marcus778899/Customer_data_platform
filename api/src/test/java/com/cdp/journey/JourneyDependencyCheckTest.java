@@ -97,6 +97,35 @@ class JourneyDependencyCheckTest {
     }
 
     @Test
+    void messagesUseDisplayNamesAndFallBackToCodes() {
+        EventDefinition order = mock(EventDefinition.class);
+        when(order.status()).thenReturn(DefinitionStatus.ACTIVE);
+        when(order.displayName()).thenReturn("完成訂單");
+        when(fields.findEvent("order")).thenReturn(Optional.of(order));
+        FieldDefinition coupon = mock(FieldDefinition.class);
+        when(coupon.status()).thenReturn(DefinitionStatus.DISABLED);
+        when(coupon.displayName()).thenReturn("優惠券");
+        when(fields.findByKey(FieldScope.EVENT, "order", "coupon")).thenReturn(Optional.of(coupon));
+        Map<String, Object> draft = Map.of(
+                "nodes",
+                List.of(
+                        node("src_1", "EventSourceNode", Map.of("event_name", "order")),
+                        node("src_2", "EventSourceNode", Map.of("event_name", "unknown_event")),
+                        node("cond_1", "ConditionNode", Map.of("condition", attribute("trigger.properties.coupon"))),
+                        node("cond_2", "ConditionNode", Map.of("condition", attribute("tier")))));
+
+        List<String> messages =
+                check.check(draft, "j1", null, false).stream().map(Issue::message).toList();
+
+        assertThat(messages).hasSize(3);
+        assertThat(messages.get(0)).contains("unknown_event");
+        assertThat(messages.get(1))
+                .startsWith("事件「完成訂單」、「unknown_event」的屬性「優惠券」")
+                .doesNotContain("coupon");
+        assertThat(messages.get(2)).startsWith("欄位「tier」");
+    }
+
+    @Test
     void missingAudienceAndAudienceSourceAreReported() {
         when(audiences.pin(any())).thenReturn(Map.of());
         Map<String, Object> draft =
