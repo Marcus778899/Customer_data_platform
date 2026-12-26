@@ -176,7 +176,8 @@ table.au-list tbody tr:hover { background: var(--color-bg); }
   .cs-p > .ctl:not(.wrap) > select:first-child:not(:only-child) { min-width: 76px; }
   .cs-p > .ctl:not(.wrap) > select + select { min-width: 76px; }
   .cs-p select:not([size]):not(:only-child) { padding-left: var(--space-2); padding-right: 26px; background-position: right 6px center; }
-  .cs .ctl:not(.wrap) > input.d + select { flex: 0 0 74px; }
+  .cs-p select:not([size]), .cs input.t { padding-left: var(--space-2); }
+  .cs .ctl:not(.wrap) > input.d + select { flex: 0 0 70px; }
   .cs .ctl:not(.wrap) > input.d { min-width: 48px; padding-left: var(--space-1); padding-right: var(--space-2); }
   .cs-p > .ctl.wrap > select { min-width: max-content; }
   .grp .cs-p { grid-template-columns: 56px minmax(0, 1fr); }
@@ -220,13 +221,15 @@ table.fm-list td .fm-code { display: block; color: var(--color-text-muted); }
 .opt + .opt { border-top: 0; }
 .opts legend + .opt { border-radius: var(--radius-sm) var(--radius-sm) 0 0; } .opt:last-child { border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
 .opt input { width: 20px; height: 20px; min-height: 0; margin: 2px 0 0; accent-color: var(--color-primary); }
-.opt b { font-weight: 600; } .opt small { grid-column: 2; font-size: var(--text-sm); color: var(--color-text-muted); line-height: 1.5; }
+.opt b { font-weight: 600; } .opt small { grid-column: 2; font-size: var(--text-sm); color: var(--color-text-muted); line-height: 1.5; text-wrap: pretty; }
 .opt:hover { background: var(--color-bg); }
 .opt:has(input:checked) { background: var(--color-info-bg); }
 .opt:has(input:focus-visible) { box-shadow: var(--focus-ring); position: relative; } .opt input:focus-visible { box-shadow: none; }
 .dlg .field, .dlg .row2 .field { flex: 0 0 auto; } .dlg .field input, .dlg .field select { width: 100%; }
 .dlg .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); align-items: start; }
 .dlg table select, .dlg table input { width: 100%; min-height: 44px; }
+.dlg table select { min-width: 9em; } /* 欄位再窄也看得到「固定選項」「高度敏感」 */
+.dlg caption.muted { text-wrap: pretty; }
 @media (min-width: 641px) { .dlg table td { vertical-align: middle; } }
 /* 三顆以上的對話框按鈕在窄螢幕直排，主要動作（最後一顆）放最上面 */
 @media (max-width: 640px) { .dlg-actions:has(> :nth-child(3)) { flex-direction: column-reverse; align-items: stretch; } }

@@ -3,6 +3,7 @@
 - 延伸 `journey-platform.md`（UI-03）：登入、客戶搜尋、列表基底等未改動畫面仍以它為準；本稿取代它「畫布編輯、審核、圖形軌跡（分支）、旅程頁」的畫法。設計系統見 `design-system/customer-journey-platform/MASTER.md`（已補「v0.3.0 擴充元件」）
 - 修訂（v0.3.0 驗收回饋 #276）：畫布拖拉與連線、統一節點卡（取代 70% 縮放下限與節點尺寸）、比較選單、旅程頁標頭、手動儲存、刪除旅程，以 `canvas-interaction.md` 為準
 - 修訂（audience-ui，v0.5.0）：事件、欄位一律從選單選，下文「事件篩選」已直接改寫；設計稿 `ef-*`、`zf-num-*` 裡的手動輸入欄位、「值當成」切換不要照做；進入條件多「進入某個受眾」、條件節點支援受眾；縮放列與小地圖移到畫布下方。以 `audience.md` 為準
+- 修訂（audience-surge-ui，v0.5.0）：A/B 分流 5 組以上的節點卡、大量客戶等待放行時的旅程列表、旅程頁、送審與停止對話框、旅程頁「退回」改紅色外框，以 `audience-surge.md` 為準。審核頁標頭以 `audience/index.html` 的 `fx-review` 為準，標頭以下照 `rv-review`、`rv-review-states`，不變（`rv-review-states` 文字已更新成上線中的說法）
 - 契約：`journeys.md` §3（草稿、送審、審核、停止）、§4（節點與條件）、§5（`node-stats`）、journey-engine §4.1（`profile_name`、`profile_identifier`）；`auth.md` §2。決策：D-050、D-056、D-060、D-061、D-079、D-080、D-082
 ## 畫面
 | 畫面（設計稿 id） | 重點 |
