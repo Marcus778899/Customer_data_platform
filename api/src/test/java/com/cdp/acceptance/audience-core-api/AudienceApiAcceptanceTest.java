@@ -150,7 +150,10 @@ class AudienceApiAcceptanceTest extends AudienceBase {
     void sessionUsersAreRecordedAndViewerIsReadOnly() throws Exception {
         String editor = AuthHttp.loginNewUser(port, "EDITOR");
         String viewer = AuthHttp.loginNewUser(port, "VIEWER");
-        String editorId = ok(as(editor, "GET", "/api/v1/auth/me", null), 200).path("user_id").asString();
+        // /auth/me 每次輪替 CSRF 權杖（auth.md §1.1），要收下新 cookie 才能繼續寫入
+        Resp me = as(editor, "GET", "/api/v1/auth/me", null);
+        String editorId = ok(me, 200).path("user_id").asString();
+        editor = AuthHttp.merge(editor, me);
 
         JsonNode a = ok(as(editor, "POST", "/api/v1/audiences", audienceBody("編輯者的", SIMPLE)), 201);
         String id = a.path("segment_id").asString();
