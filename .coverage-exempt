@@ -20,6 +20,7 @@ api/src/main/java/com/cdp/audience/AudienceLimits.java
 
 # 純介面（沒有 default／static 方法）：JaCoCo 量的是 bytecode，抽象方法沒有行，報告裡 0 行。
 # 之後替介面加 default／static 方法時，要把它從這裡移除
+api/src/main/java/com/cdp/audience/AudienceWatchStore.java
 api/src/main/java/com/cdp/common/IdGenerator.java
 api/src/main/java/com/cdp/common/fault/FaultInjector.java
 api/src/main/java/com/cdp/delivery/DeliveryTaskStore.java
