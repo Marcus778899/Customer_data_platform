@@ -17,7 +17,7 @@
 | | `event_name` | string \| null | `EVENT` 必有，`PROFILE` 為 `null` |
 | | `key` | string | `^[a-z][a-z0-9_]*$`、≤ 100 字；同一 `scope`＋`event_name` 內唯一，建立後不可改 |
 | | `ref` | string | 條件裡的寫法：`PROFILE` = `key`；`EVENT` = `properties.<key>`（條件節點引用觸發事件時寫 `trigger.properties.<key>`，`journeys.md` §4） |
-| | `display_name` | string \| null | 1–50 字；`PENDING` 可為 `null` |
+| | `display_name` | string \| null | 1–50 字；`PENDING` 可為 `null`。例外：升級時以代碼當名稱的（§5）可能超過 50 字，照樣回傳，改名時才受 50 字限制 |
 | | `data_type` | `DataType` | `PENDING` 為系統推測值（§2） |
 | | `sensitivity` | `Sensitivity` | `PENDING` 一律 `PII` |
 | | `allowed_values` | string[] | 只有 `ENUM` 有值（1–100 個、不重複、各 1–200 字）；其他 `[]` |
@@ -61,7 +61,7 @@
 
 - 停用項目的名稱：所有角色都可查 `status=ACTIVE,DISABLED`，前端用它把既有受眾、旅程裡的停用欄位與事件寫成顯示名稱並標「已停用」（不可新選）；非 `ADMIN` 的結果不含 `display_name` 為 `null` 的停用項目（從沒啟用過，不會被用到）
 - 變成 `ACTIVE` 時，合併請求後 `display_name` 必須有值；原狀態是 `PENDING`，或 `display_name` 原為 `null`（從待確認直接停用過）時，欄位的 `data_type`、`sensitivity` 必須在請求裡明寫（管理員確認過，不是沿用推測值）。不符 → `400`。`PENDING` 可直接改 `DISABLED`（不使用）；不能改回 `PENDING`
-- `display_name` 在同一 `scope`＋`event_name`（事件為全部事件）的 `ACTIVE` 之間不可重複（去前後空白後比較）
+- `display_name` 在同一 `scope`＋`event_name`（事件為全部事件）的 `ACTIVE` 之間不可重複；存檔時去前後空白，字數與重複都以去掉後的名稱判斷，回應也是去掉後的
 - `/values`：`ENUM` 回 `allowed_values`；`ACTIVE` 且 `PUBLIC`／`INTERNAL` 的 `STRING`／`ARRAY` 回最近 1000 筆資料裡的相異值，≤ 50 個、字母序，一律以字串回：`STRING` 只取字串值；`ARRAY` 取字串與 number 元素，number 寫成數字字串（`5`、`2.5`），可原樣當條件的 `value` 送出（比對規則 `audience.md` §3）；其他（含 `PII`、`RESTRICTED`）一律 `[]`
 
 ### 自動登記
@@ -87,7 +87,7 @@
 ## §4 停用、改型別與上限
 
 - 停用（`DISABLED`）隨時可以：已存的受眾與已上線的旅程照常計算；之後新引用到它 → 驗證錯誤；同一個受眾的上一版、同一旅程的線上版本已經在用的可以沿用（移除後就不能再加回）。停用事件不改它的屬性的 `status`，但事件與屬性都是 `ACTIVE` 時屬性才能新選；事件重新啟用後，屬性恢復原本各自的狀態
-- `data_type` 在有任何受眾最新版本引用此欄位時不可改 → `409` `FIELD_IN_USE`（`detail` 寫受眾名稱，最多 5 個）
+- `data_type` 在有任何受眾最新版本引用此欄位時不可改 → `409` `FIELD_IN_USE`（`detail` 是可直接顯示的一整句中文，內含受眾名稱、最多 5 個，前端原樣顯示、不自行組句）
 - 提高 `sensitivity` 立即影響樣本；不影響已存受眾
 - `PENDING` 上限 2,000 筆（事件＋欄位合計），超過不再登記、記 `log.warn`；管理員手動新增不受限
 

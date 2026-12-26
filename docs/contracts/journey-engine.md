@@ -176,7 +176,7 @@
 | `code` | string | 下表其一 |
 | `detail` | string | 人可讀說明；5xx 不含內部訊息 |
 | `request_id` | string | 同回應標頭 `X-Request-Id`，供回報 |
-| `errors` | `{ field, message }[]` | 僅 `400`；`journeys.md` §3、§3.2 的驗證錯誤每筆另帶 `rule`、`node_id`；`field` 為 JSON 路徑（`identity.profile_id`、`events[3].occurred_at`、`cursor`） |
+| `errors` | `{ field, message }[]` | 僅 `400`，與 `409` `AUDIENCE_CYCLE`（v0.5.0，`audience.md` §6）；`journeys.md` §3、§3.2 的驗證錯誤每筆另帶 `rule`、`node_id`；`field` 為 JSON 路徑（`identity.profile_id`、`events[3].occurred_at`、`cursor`） |
 
 | HTTP | `code` | 何時 | 前端處理 |
 |---|---|---|---|
@@ -195,7 +195,7 @@
 | `403` | `ADMIN_KEY_JOURNEY_CREATE_DISABLED` | 第二版：`CDP_ADMIN_KEY_JOURNEY_CREATE` = `false` 時以管理金鑰呼叫 §3.1（`journeys.md` §3.3 第 3 列，D-061） | 改經草稿送審 |
 | `404` | `REVIEW_NOT_FOUND` | 第二版：`journeys.md` §3.2 | 這筆資料不存在 |
 | `404` | `AUDIENCE_NOT_FOUND`／`FIELD_NOT_FOUND`／`EVENT_DEFINITION_NOT_FOUND`／`ENTRY_HOLD_NOT_FOUND` | v0.5.0：`audience.md`、`fields.md`、`journeys.md` §4.3 | 這筆資料不存在 |
-| `409` | `AUDIENCE_CONFLICT`／`AUDIENCE_CYCLE`／`AUDIENCE_NAME_TAKEN`／`AUDIENCE_IN_USE` | v0.5.0：`audience.md` §2 | `AUDIENCE_CONFLICT`：重新載入；其他顯示 `detail` |
+| `409` | `AUDIENCE_CONFLICT`／`AUDIENCE_CYCLE`／`AUDIENCE_NAME_TAKEN`／`AUDIENCE_IN_USE` | v0.5.0：`audience.md` §2 | `AUDIENCE_CONFLICT`：重新載入；`AUDIENCE_CYCLE`：依 `errors` 標示欄位；其他顯示 `detail` |
 | `409` | `DEFINITION_EXISTS`／`DISPLAY_NAME_TAKEN`／`FIELD_IN_USE` | v0.5.0：`fields.md` §2 | 顯示 `detail` |
 | `409` | `ENTRY_HOLD_CHANGED`／`ENTRY_HOLD_CLOSED` | v0.5.0：`journeys.md` §4.3 | 重新載入後再決定 |
 | `503` | `AUDIENCE_QUERY_TIMEOUT` | v0.5.0：受眾計算逾時（`audience.md` §2、`journeys.md` §4.2） | 提示稍後再試或簡化條件 |

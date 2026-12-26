@@ -205,7 +205,7 @@ CONSTRAINT ck_enrollment_variables_size
 
 正本：`02` §8（`EnrollmentTrace`）
 
-**append-only，唯一例外是「補完」一次。** 存在的理由是回答「為什麼這個客戶沒收到訊息」。等待節點進入時寫一列（`exited_at`、`out_port` 為 null），喚醒離開時以同一 `seq` 補上 `exited_at`、`out_port`、`decision_reason`、`evaluated`；`exited_at` 已有值的列不得再改。
+**append-only，唯一例外是「補完」一次。** 存在的理由是回答「為什麼這個客戶沒收到訊息」。等待節點進入時寫一列（`exited_at`、`out_port` 為 null），喚醒離開時以同一 `seq` 補上 `exited_at`、`out_port`、`decision_reason`、`evaluated`；非喚醒的結束（旅程停止、達成目標、全域退出）補完該列時只補 `exited_at`、`out_port`、`decision_reason`，保留原本的 `evaluated`，不清空。`exited_at` 已有值的列不得再改。
 
 | 欄位                | 型別          | 必填  | 說明                   |
 | ----------------- | ----------- | --- | -------------------- |
@@ -608,7 +608,7 @@ DDL 正本為各支 migration；這裡只記語意。全部時間取注入的 `C
 | `audience_watch_member` | PK `(journey_id, node_id, profile_id)`；`is_member` BOOLEAN、`suppress_until`（抖動抑制到期時間）、`entry_no` INT、`pending_at`（待建立旅程進度，null = 無）、`held` BOOLEAN 預設 false（在等待名單；與 `pending_at` 不同時成立）、`attempts` INT、`next_attempt_at`；`ix_audience_watch_member_pending (pending_at) WHERE pending_at IS NOT NULL` |
 | `audience_entry_hold`（D-108） | `hold_id` PK、`journey_id`、`node_id`、`node_name`、`segment_id`、`segment_version`、`status`、`threshold`、`waiting_count`、`held_at`、`updated_at`、`resolved_by`、`resolved_at`、`note`；partial unique `(journey_id, node_id) WHERE status = 'OPEN'`；`ix_audience_entry_hold_list (held_at DESC, hold_id DESC)`；結束後的列保留、不改 |
 | 重算（每個 watch 一個交易，`FOR UPDATE SKIP LOCKED`） | 一次算出目前成員後與表比對：離開 → `is_member = false`；進入 → `is_member = true`，`suppress_until` 為 null 或 ≤ now 時另設 `pending_at = now`、`suppress_until = now + debounce`、`entry_no + 1`。這批人數大於門檻、或已有 `OPEN` 暫停 → 改設 `held = true`（不設 `pending_at`、`suppress_until`、不加 `entry_no`），建立或更新暫停；離開者同時清 `held` |
-| 放行、略過（一個交易，先鎖 watch 列再鎖暫停列，與重算、停止、核准同順序） | 放行：`held` 的人改成上列的進入（`pending_at` 等）；略過：`held = false`、`suppress_until = now + debounce`。停止、重新起算、移除節點：清 `held`，`OPEN` 轉 `CANCELLED` |
+| 放行、略過（一個交易，先鎖 watch 列再鎖暫停列，與重算、停止、核准同順序） | 放行：`held` 的人改成上列的進入（`pending_at` 等）；略過：`held = false`、`suppress_until = now + debounce`。停止、重新起算、移除節點：清 `held`，`OPEN` 轉 `CANCELLED`（寫 `resolved_at`、`note`，`resolved_by` 為 null；內容見 journeys.md §4.3） |
 | 建立（每人一個交易） | 取 `pending_at` 到期列 → `JourneyRuntime.start` → 清 `pending_at`；`event_id` 由 `(journey_id, node_id, profile_id, entry_no)` 的 SHA-256 前 16 位元組編成 ULID（同 `landing.md` §4 的編碼），靠 `uq_enrollment_trigger` 防重複 |
 | 基準 | 核准交易內 `INSERT … SELECT` 目前成員：`is_member = true`、`pending_at` null、`suppress_until = now + debounce` |
 | 清理 | 旅程停止或節點移除 → `active = false`、清 `pending_at`；`active = false` 的成員列由迴圈分批刪除 |

@@ -8,6 +8,7 @@
 > - 敏感等級的效果以 `fields.md` §3 為準（`PUBLIC` 與 `INTERNAL` 系統行為相同）；`CAN_FILTER_PII` 等獨立權限改以角色表示
 > - 只有 `DYNAMIC` 受眾；`STATIC` 由匯出名單快照承擔（D-104）。旅程固定受眾版本；受眾引用受眾看最新版本
 > - 加 `ANNIVERSARY_WITHIN_NEXT`（生日類每年重複的日期；`WITHIN_NEXT` 比的是完整日期，圈不到出生年的生日）
+> - 巢狀不是無限：群組層數、葉節點、引用層數的上限與算法見 `audience.md` §1、§5；資料型別不符時受眾與旅程的差異見 `audience.md` §3
 > - 旅程內不用 `behavior` 葉節點與 `SinceEnrollment`，改引用受眾；人數為精確計數、不抽樣；範本庫（§10）延後（D-099）
 
 同一份條件樹在三處複用：`AudienceSourceNode`（旅程入口）、`ConditionNode` / `FilterNode`（旅程途中）、`EventSourceNode.profile_filter`（觸發時再篩）。
