@@ -30,6 +30,7 @@ import { FieldSelect } from './FieldSelect'
 import { isNoValueOp, pickField, pickOperator, setValue, type LeafView } from './leaf'
 import { useLocked } from './lock'
 import { fits } from './retarget'
+import { removeAndFocus } from './rowFocus'
 import { OperatorSelect } from './OperatorSelect'
 import { ValueControl } from './ValueControl'
 
@@ -120,7 +121,7 @@ function LeafRow({ leaf, ctx }: { leaf: FLeaf; ctx: Ctx }) {
           describedBy={valueErrs.length ? veId : undefined}
           onChange={(v) => set(setValue(view, v))}
         />
-        <button type="button" className="x2 btn ghost-dark sm" aria-label="移除這個條件" disabled={locked} onClick={() => ctx.remove(leaf.id)}>
+        <button type="button" className="x2 btn ghost-dark sm" aria-label="移除這個條件" disabled={locked} onClick={(e) => removeAndFocus(e.currentTarget, () => ctx.remove(leaf.id))}>
           <Icon d={X_PATH} />
         </button>
       </div>
@@ -157,7 +158,7 @@ function UnsupRow({ node, ctx }: { node: FUnsup; ctx: Ctx }) {
       <div className="uhead">
         <strong>不支援的條件（{rawKind(node.raw)}）</strong>
         <span className="tagx">畫面無法編輯</span>
-        <button type="button" className="x2 btn ghost-dark sm" aria-label="移除這個條件" disabled={ctx.locked} onClick={() => ctx.remove(node.id)}>
+        <button type="button" className="x2 btn ghost-dark sm" aria-label="移除這個條件" disabled={ctx.locked} onClick={(e) => removeAndFocus(e.currentTarget, () => ctx.remove(node.id))}>
           <Icon d={X_PATH} />
         </button>
       </div>
@@ -186,7 +187,7 @@ function GroupView({ group, depth, ctx, root, onAdd }: { group: FGroup; depth: n
           </button>
         ))}
         {!root && (
-          <button type="button" className="btn ghost-dark sm" disabled={ctx.locked} onClick={() => ctx.remove(group.id)}>
+          <button type="button" className="btn ghost-dark sm" disabled={ctx.locked} onClick={(e) => removeAndFocus(e.currentTarget, () => ctx.remove(group.id))}>
             移除群組
           </button>
         )}

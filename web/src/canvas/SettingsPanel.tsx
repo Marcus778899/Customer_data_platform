@@ -6,6 +6,7 @@ import { EventSelect } from './EventSelect'
 import { FieldsState, FieldStatusNote, NoFieldsNote } from './FieldNotes'
 import { FieldSelect } from './FieldSelect'
 import { entryEventNames, withSettings, type Def } from './model'
+import { removeAndFocus } from './rowFocus'
 import { useRowIds } from './useRowIds'
 import { useLocked } from './lock'
 import { TextField } from './NodePanel'
@@ -171,10 +172,12 @@ export function SettingsPanel({ def, onChange, onClose, onCollapse }: { def: Def
                 onChange={(leaf) => setConds(conds.map((x, j) => (j === i ? leaf : x)))}
               />
             )}
-            <button type="button" className="btn ghost-dark sm" disabled={locked} onClick={() => {
-              rows.remove(i)
-              setConds(conds.filter((_, j) => j !== i))
-            }}>
+            <button type="button" className="btn ghost-dark sm" disabled={locked} onClick={(e) =>
+              removeAndFocus(e.currentTarget, () => {
+                rows.remove(i)
+                setConds(conds.filter((_, j) => j !== i))
+              })
+            }>
               移除這個退出條件
             </button>
           </li>

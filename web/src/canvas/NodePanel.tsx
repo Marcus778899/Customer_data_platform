@@ -10,6 +10,7 @@ import { TryIt } from './TryIt'
 import { conditionSentence, isAttrLeaf } from './tryEval'
 import { useLocked } from './lock'
 import { retargetTrigger } from './retarget'
+import { removeAndFocus } from './rowFocus'
 import { useRowIds } from './useRowIds'
 import { PanelActions } from './ValueControls'
 import {
@@ -182,7 +183,7 @@ function GroupEditor({
           </button>
         ))}
         {onRemove && (
-          <button type="button" className="btn ghost-dark sm" disabled={locked} onClick={onRemove}>
+          <button type="button" className="btn ghost-dark sm" disabled={locked} onClick={(e) => removeAndFocus(e.currentTarget, onRemove)}>
             移除群組
           </button>
         )}
@@ -201,7 +202,7 @@ function GroupEditor({
                 </select>
               </div>
               <p className="hint">這個條件畫面無法編輯，原樣保留；要改請先移除。</p>
-              <button type="button" className="btn ghost-dark sm" aria-label="移除這個條件" disabled={locked} onClick={() => removeChild(i)}>
+              <button type="button" className="btn ghost-dark sm" aria-label="移除這個條件" disabled={locked} onClick={(e) => removeAndFocus(e.currentTarget, () => removeChild(i))}>
                 移除
               </button>
             </li>
@@ -213,7 +214,7 @@ function GroupEditor({
                 labels={{ field: '欄位', operator: '比較', value: '值' }}
                 onChange={(l) => setChild(i, l)}
                 action={
-                  <button type="button" className="btn ghost-dark sm" aria-label="移除這個條件" disabled={locked} onClick={() => removeChild(i)}>
+                  <button type="button" className="btn ghost-dark sm" aria-label="移除這個條件" disabled={locked} onClick={(e) => removeAndFocus(e.currentTarget, () => removeChild(i))}>
                     移除
                   </button>
                 }
