@@ -146,7 +146,8 @@
 | landing-row-error-flaky-fix | backend | done | 0 | PR #401 |
 | suppression-export-design | architect | blocked | 0 | 設計途中回應被安全分類器中止，待甲方決定是否重派 |
 | journey-audience-api | backend | done | 1 | PR #405 |
-| canvas-dictionary-ui | frontend | qa | 2 | PR #406；審查 1 項已修，qa B 與 CI 中 |
+| canvas-dictionary-ui | frontend | done | 2 | PR #406 |
+| audience-entry-engine | backend | in-progress | 0 | 測試已鎖定，backend 實作中 |
 
 ## 卡住／待甲方決定
 
@@ -242,7 +243,8 @@
 - 待開 advance-retry-fix（backend，#408；受眾查詢一直逾時會拖住所有旅程的等待節點）：audience-entry-engine 合併後、audience-integration 之前，v0.5.0 必做；做法與驗收條件見 .agent/reports/journey-audience-api.review.md
 - 下一張 architect 單（原定 suppression-export-design）：fields.md §4 的 FIELD_IN_USE 要連同上線旅程固定的受眾版本一起擋，否則改欄位型別會讓「排除」失效、原本排除的人進旅程（journey-audience-api review 建議 9）。#399 若擱置要另開單，發版前做完
 - 開 canvas-audience-ui 時：審核頁顯示受眾固定的版本號（journey-audience-api review 建議 8）；開 audience-perf-test 時加量單人判斷耗時（建議 10）
-- 2026-12-27 v0.5.0 進度：旅程接受眾後端（PR #405，V18）已合併。進行中：audience-entry-engine（V19，剛開單）、canvas-dictionary-ui（PR #406，審查 1 項已修，驗證中）。suppression-export-design（#399）停住待甲方決定。接著：advance-retry-fix；canvas-card-ui → canvas-audience-ui → entry-hold-ui；audience-integration；audience-perf-test；#390 fast（發版前做完）；uat 要接真後端實跑欄位管理並目視全站下拉箭頭
+- 下一張 designer 單（文案，canvas-dictionary-ui 複審建議 1、3、4）：換進入事件清掉其他節點條件時的提示、新事件沒有這個屬性的說明、試算沒填完的提示
+- 2026-12-27 v0.5.0 進度：旅程接受眾後端（PR #405，V18）、畫布下拉選單（PR #406）已合併。進行中：audience-entry-engine（V19，#410，backend 實作中）、canvas-card-ui（剛開單）。suppression-export-design（#399）停住待甲方決定。接著：advance-retry-fix；canvas-audience-ui → entry-hold-ui；audience-integration；audience-perf-test；#390 fast（發版前做完）；uat 要接真後端實跑欄位管理並目視全站下拉箭頭；#355 uat 確認後關閉
 
 ## 注意事項（踩過的坑）
 
