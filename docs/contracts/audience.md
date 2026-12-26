@@ -22,7 +22,13 @@
 | `Definition` | `tree` | `Node` | 必填；群組或單一葉節點 |
 | | `exclusions` | `{ "type": "segment", "segment_id" }[]` | 0–20 個；在任一個裡就排除 |
 
-`Node` 群組：`{ "op": "AND"|"OR"|"NOT", "children": Node[] }`；`NOT` 恰一個子節點，其他 1 個以上；深度 ≤ 5、葉節點 ≤ 50。不認得的鍵 → `400`。
+`Node` 群組：`{ "op": "AND"|"OR"|"NOT", "children": Node[] }`；`NOT` 恰一個子節點，其他 1 個以上；群組層數 ≤ 5、葉節點 ≤ 50（算法見下）。不認得的鍵 → `400`。
+
+| 上限 | 算法 | 例 |
+|---|---|---|
+| 群組層數 ≤ 5 | 從 `tree` 到最深的群組，一路經過幾個群組（含根群組與 `NOT`）；葉節點不算一層。`event_filter` 裡的群組接著外層往下數，不重新起算。與 `journeys.md` §4 同一種算法 | 單一葉節點 = 0；`AND[葉]` = 1；`AND[OR[NOT[葉]]]` = 3；`AND[behavior{event_filter: AND[葉]}]` = 2、`event_filter` 只是單一葉節點則 = 1；5 個群組層層相包、最內層放葉節點 = 5，可以；6 個 → `400` |
+| 葉節點 ≤ 50 | `tree` 的葉節點＋各 `event_filter` 內的葉節點；`behavior` 本身算 1，`segment` 算 1（不展開）。`exclusions` 不算 | `behavior` 帶 2 個篩選條件 = 3 |
+| 引用層數 ≤ 5、展開後葉節點 ≤ 200 | §5 | |
 
 ## §2 端點
 
@@ -63,7 +69,7 @@
 | `data_type` | `operator` | `value` |
 |---|---|---|
 | `STRING` | `EQ` `NEQ` `CONTAINS` `NOT_CONTAINS` `STARTS_WITH` `ENDS_WITH`；`IN` `NOT_IN` | string（1–200 字）；string[]（1–100 個） |
-| `NUMBER` | `EQ` `NEQ` `GT` `GTE` `LT` `LTE`；`BETWEEN` | number；`[小, 大]` 含兩端 |
+| `NUMBER` | `EQ` `NEQ` `GT` `GTE` `LT` `LTE`；`BETWEEN` | number；`[小, 大]` 含兩端（可相等，前大後小 → `400`；日期的 `[早, 晚]` 與 §4 的 `BETWEEN` 同） |
 | `BOOLEAN` | `EQ` | boolean |
 | `DATE` `DATETIME` | `BEFORE` `AFTER`（不含當下）；`BETWEEN`（含兩端） | 同型別字串；`[早, 晚]` |
 | | `WITHIN_LAST` `MORE_THAN_AGO` `WITHIN_NEXT` | 期間（§3.1） |
@@ -72,7 +78,23 @@
 | `ARRAY` | `CONTAINS_ANY` `CONTAINS_ALL`；`NOT_CONTAINS`；`IS_EMPTY` | string[]（1–100 個）；一個 string；不帶。元素是數字也送字串，見下 |
 | 全部 | `IS_NULL` `IS_NOT_NULL` | 不帶 `value` |
 
-- 缺值（沒有這個鍵或 `null`）與型別不符的資料：只有 `IS_NULL`／`IS_NOT_NULL`、`IS_EMPTY`（缺值或 `[]` 成立）會判斷，其他運算子**一律不成立**（含 `NEQ`、`NOT_IN`、`NOT_CONTAINS`）；`IS_NULL` 只看有沒有值，型別不符算有值。包在 `NOT` 群組裡則翻成成立。與 `journeys.md` §4 同一套語意，§4.1 的測試向量中同名運算子結果必須相同
+- 缺值（沒有這個鍵或 `null`）與型別不符（定義見下）的資料：只有 `IS_NULL`／`IS_NOT_NULL`、`IS_EMPTY`（缺值或 `[]` 成立）會判斷，其他運算子**一律不成立**（含 `NEQ`、`NOT_IN`、`NOT_CONTAINS`）；`IS_NULL` 只看有沒有值，型別不符算有值。包在 `NOT` 群組裡則翻成成立。`event_filter` 內的條件同樣適用
+- 型別不符 = 資料的 JSON 值不是欄位 `data_type` 該有的樣子（例：`NUMBER` 欄位的資料是 `"500"`）：
+
+| `data_type` | 相符的值 |
+|---|---|
+| `STRING` `ENUM` | 字串（`ENUM` 的值不在 `allowed_values` 仍算相符） |
+| `NUMBER`／`BOOLEAN`／`ARRAY` | number／boolean／陣列 |
+| `DATE`／`DATETIME` | 有效的 `YYYY-MM-DD` 字串／有效的 ISO-8601 帶時區字串 |
+
+- 與旅程的關係：受眾依字典型別判斷，旅程引擎不看字典、只看 JSON 值（`journeys.md` §4）。同名運算子在資料型別相符時結果必須相同；型別不符時受眾以上面的規則為準，旅程維持 `journeys.md` §4.1，會不同的只有：
+
+| 資料型別不符時 | 受眾 | 旅程 | 例 |
+|---|---|---|---|
+| `NEQ`、`NOT_IN` | 不成立 | 成立 | `NUMBER` 欄位、資料 `"500"`、`NEQ 500`（§4.1 向量 9） |
+| `CONTAINS`：`STRING` 欄位、資料是陣列 | 不成立 | 陣列含此值就成立 | 資料 `["a","b"]`、`CONTAINS "a"`（向量 15、26、27；受眾的 `ARRAY` 欄位用 `CONTAINS_ANY`） |
+
+- 旅程的 `segment` 條件與「進入受眾就觸發」走受眾的計算，一律依本節
 - `ARRAY` 的元素比對：`value` 一律是字串；元素是字串時要完全相同，元素是 number 時把 `value` 當數字比（`"5"` 符合 `5`、`5.0`；`value` 不是數字寫法就不符合），其他型別的元素不符合
 - 文字比對分大小寫、不去空白；`%`、`_` 是一般字元
 
@@ -91,12 +113,12 @@
 |---|---|---|---|
 | `ANY` | 至少一筆 | 不帶 | 不成立 |
 | `NEVER` | 一筆都沒有 | 不帶 | 成立 |
-| `COUNT` | 筆數比較 | `NUMBER` 的比較運算子；非負整數 | 以 0 比較 |
-| `AGGREGATE` | `aggregation` 的結果比較 | `NUMBER` 的比較運算子；number | `SUM`、`DISTINCT_COUNT` 以 0 比較；`AVG` `MAX` `MIN` 不成立 |
+| `COUNT` | 筆數比較 | `EQ` `NEQ` `GT` `GTE` `LT` `LTE`：一個非負整數；`BETWEEN`：`[小, 大]` 兩個非負整數，含兩端 | 以 0 比較 |
+| `AGGREGATE` | `aggregation` 的結果比較 | 同上，值為 number（可為負數、小數） | `SUM`、`DISTINCT_COUNT` 以 0 比較；`AVG` `MAX` `MIN` 不成立 |
 | `LAST_OCCURRED` `FIRST_OCCURRED` | 最近／第一次的時間 | `WITHIN_LAST` `MORE_THAN_AGO`；期間 | 不成立（「很久沒買」不含從未買過） |
 
 - `aggregation`：`{ "function": "SUM"|"AVG"|"MAX"|"MIN"|"DISTINCT_COUNT", "field": "properties.<鍵>" }`，只有 `AGGREGATE` 帶且必填；前四種只能用 `NUMBER` 欄位，資料不是 number 的那筆略過；`DISTINCT_COUNT` 任何型別，`null` 不計
-- `event_filter`：條件樹，葉節點只能是 `attribute`、`field` = `properties.<鍵>`（該事件的屬性），運算子同 §3；深度與葉節點數併入 §1 上限
+- `event_filter`：條件樹，葉節點只能是 `attribute`、`field` = `properties.<鍵>`（該事件的屬性），運算子同 §3；群組層數與葉節點數併入 §1 上限（算法見 §1）
 - `time_window`：省略或 `null` = 全部時間；`LAST_OCCURRED`／`FIRST_OCCURRED` 不可帶
 
 | `kind` | 欄位 | 區間 |
@@ -109,12 +131,28 @@
 
 - `is_member` 必填；`exclusions` 不帶 `is_member`
 - 受眾引用受眾一律看被引用者的**最新版本**；旅程使用受眾則固定送審當下的版本（含間接引用的，`journeys.md` §4.2）
-- 循環：儲存或試算會形成循環（含引用自己）→ `409` `AUDIENCE_CYCLE`，`detail` 依序寫出受眾名稱；同時儲存兩個互相引用的受眾也必須擋下一個
-- 引用不存在或已刪除的受眾 → `400`；展開後（重複引用重複計）葉節點 ≤ 200、引用層數 ≤ 5，超過 `400`
+- 循環：儲存或試算會形成循環（含引用自己）→ `409` `AUDIENCE_CYCLE`（帶 `errors`，§6），`detail` 依序寫出受眾名稱，頭尾相同（`甲 → 丙 → 乙 → 甲`；引用自己 `甲 → 甲`）；同時儲存兩個互相引用的受眾也必須擋下一個
+- 引用不存在或已刪除的受眾 → `400`；引用層數、展開後葉節點超過上限 → `400`（先查循環，再查上限）：
+
+| 上限 | 算法 | 例 |
+|---|---|---|
+| 引用層數 ≤ 5 | 沿引用（`segment` 葉節點與 `exclusions` 同樣算）往下走，最長那條路經過幾次引用；受眾自己不算一層 | 沒引用別人 = 0；A 引用 B = 1；A→B→C = 2；A→B→C→D→E→F = 5（共 6 個受眾），可以；再多一個 → `400` |
+| 展開後葉節點 ≤ 200 | §1 的算法，但每個 `segment` 葉節點與 `exclusions` 換成被引用受眾的全部葉節點（含它的排除，層層展開），本身不另計；同一受眾引用兩次算兩次 | 引用一個 50 葉的受眾 3 次 = 150 |
+
+- 改受眾時，直接或間接引用它的受眾（最新版本）也要仍在這兩個上限內，否則這次儲存 → `400`（`errors[].field` = `definition`，`message` 寫出超過的受眾名稱）；試算只查送來的條件本身。已存的受眾因此一定算得出來
 
 ## §6 驗證錯誤
 
 `400` `VALIDATION_FAILED`，`errors[].field` 路徑從 `definition` 起，例 `definition.tree.children[1].value`、`definition.tree.children[0].event_filter.children[0].field`、`definition.exclusions[0].segment_id`；`message` 為可直接顯示的中文一句，提到欄位時用 `display_name`。引用 `PENDING`、`DISABLED` 或不存在的欄位、事件都是驗證錯誤；例外：同一受眾上一版已在用、後來才停用的可沿用（`fields.md` §4，試算帶 `segment_id` 時同樣適用）；只改 `name`、`description` 而 `definition` 沒變時不重驗條件
+
+`409` `AUDIENCE_CYCLE`（試算、樣本、儲存相同）也帶 `errors`，格式與路徑同上：送來的條件裡，每個會繞回這個受眾的直接引用各一筆，`field` 指到該引用的 `segment_id`（`definition.tree.children[2].segment_id`、`definition.exclusions[0].segment_id`；`tree` 就是單一葉節點時 `definition.tree.segment_id`），`message` 為可直接顯示的一句，說明哪個受眾已經用到這個受眾。§2 其他 `409` 不帶 `errors`
+
+```json
+{ "type": "about:blank", "title": "Conflict", "status": 409, "code": "AUDIENCE_CYCLE",
+  "detail": "高價值沉睡客戶 → VIP 名單 → 高價值沉睡客戶", "request_id": "01JF0REQUEST00000000000001",
+  "errors": [ { "field": "definition.tree.children[2].segment_id",
+    "message": "「VIP 名單」已經用到「高價值沉睡客戶」，不能再反過來引用它，請改選別的受眾。" } ] }
+```
 
 ## §7 範例
 

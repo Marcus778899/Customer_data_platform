@@ -161,7 +161,7 @@ journey-engine §3.1 `POST /api/v1/journeys` 第二版仍可用（金鑰、demo-
 | `ExitNode` | `reason`（1–200 字） | — |
 | `GoalNode` | `goal_id` | — |
 
-- 條件樹子集（spec 06 §2～§4）：根可以是群組或單一葉節點；群組 `op` = `AND` `OR` `NOT`（`NOT` 恰一個子節點），深度 ≤ 5；葉節點支援 `type: "attribute"`，`field` 依下條；`ConditionNode.condition` 自 v0.5.0 另支援 `segment` 葉節點（§4.2）；`operator` = `EQ` `NEQ` `IN` `NOT_IN` `GT` `GTE` `LT` `LTE` `CONTAINS` `IS_NULL` `IS_NOT_NULL`；`behavior` 葉節點（請改建成受眾再引用）與其他位置的 `segment` 葉節點 → 驗證錯誤
+- 條件樹子集（spec 06 §2～§4）：根可以是群組或單一葉節點；群組 `op` = `AND` `OR` `NOT`（`NOT` 恰一個子節點），群組層數 ≤ 5（算法見 `audience.md` §1；`condition`、每個 `event_filter` 各自從自己的根起算）；葉節點支援 `type: "attribute"`，`field` 依下條；`ConditionNode.condition` 自 v0.5.0 另支援 `segment` 葉節點（§4.2）；`operator` = `EQ` `NEQ` `IN` `NOT_IN` `GT` `GTE` `LT` `LTE` `CONTAINS` `IS_NULL` `IS_NOT_NULL`；`behavior` 葉節點（請改建成受眾再引用）與其他位置的 `segment` 葉節點 → 驗證錯誤
 - 條件欄位的根（兩種寫法對應不同的判斷對象，不是同一件事的兩種寫法）：
   | 用在哪裡 | 判斷對象 | `field` 寫法 |
   |---|---|---|
@@ -179,7 +179,7 @@ journey-engine §3.1 `POST /api/v1/journeys` 第二版仍可用（金鑰、demo-
 
 ### §4.1 比較語意的測試向量（前後端共用）
 
-上方「比較語意」的範例，引擎（`ConditionEvaluator`）與前端條件試算（只在瀏覽器判斷、不呼叫 API）都要得到同一結果；單一葉節點，`actual` 為欄位實際的 JSON 值，「—」= 欄位不存在。試算的樣本輸入怎麼轉成 JSON 型別由前端決定（v0.5.0 起依欄位的 `data_type`，同上），本表只定轉換後的判斷。
+上方「比較語意」的範例，引擎（`ConditionEvaluator`）與前端條件試算（只在瀏覽器判斷、不呼叫 API）都要得到同一結果；單一葉節點，`actual` 為欄位實際的 JSON 值，「—」= 欄位不存在。試算的樣本輸入怎麼轉成 JSON 型別由前端決定（v0.5.0 起依欄位的 `data_type`，同上），本表只定轉換後的判斷。受眾的條件依欄位型別判斷，資料型別不符時與本表不同（例向量 9），差異全列在 `audience.md` §3，本表不因此改變。
 
 | # | `actual` | `operator` | `value` | 結果 | 說明 |
 |---|---|---|---|---|---|
