@@ -268,8 +268,8 @@ describe('客戶做過的事：每種算法', () => {
 })
 
 describe('期間', () => {
-  async function count() {
-    const { api, u } = await behavior('瀏覽商品')
+  async function count(event = '瀏覽商品') {
+    const { api, u } = await behavior(event)
     await pick(u, '算什麼', '做了幾次')
     await pick(u, '比較', '至少')
     await type(u, '次數', '5')
@@ -368,7 +368,7 @@ describe('期間', () => {
   })
 
   it('只算某些事件：加、改、全部／任一、不篩選了', async () => {
-    const { api, u } = await count()
+    const { api, u } = await count('完成訂單')
     await pick(u, '期間', '從以前到現在')
     await u.click(button(/只算某些事件/))
     await pick(u, '事件屬性', '商品類別')
