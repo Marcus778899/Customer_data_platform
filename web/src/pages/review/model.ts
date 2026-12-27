@@ -60,7 +60,7 @@ export function journeyActions(detail: JourneyDetail, user: CurrentUser): Action
         kind: 'primary',
         disabled: isMine(rv, user) ? OWN_APPROVE : undefined,
       })
-      out.push({ key: 'reject', label: '退回', kind: 'secondary' })
+      out.push({ key: 'reject', label: '退回', kind: 'danger' })
     }
     out.push({ key: 'withdraw', label: '撤回送審', kind: 'secondary', disabled: withdrawBlock(rv, user) })
     out.push({ key: 'edit', label: '編輯', kind: 'secondary', disabled: LOCKED })

@@ -20,6 +20,7 @@ import {
   connect,
   freePortCount,
   freePorts,
+  cardHeights,
   nudgeFree,
   placeNew,
   removeNode,
@@ -334,7 +335,8 @@ function Editor({ id }: { id: string }) {
     edit(
       (d, l) => {
         const ids = d.nodes.map((n) => n.id)
-        const pos = at ? nudgeFree(l, ids, at) : placeNew(l, selected && nodeById(d, selected) ? selected : null, ids)
+        const heights = cardHeights(d)
+        const pos = at ? nudgeFree(l, ids, at, heights) : placeNew(l, selected && nodeById(d, selected) ? selected : null, ids, heights)
         const nodes = [...d.nodes, created].map((n) => (link && n.id === link.id ? setOutput(n, link.port, created.id) : n))
         return [{ ...d, nodes }, { nodes: { ...l.nodes, [created.id]: pos } }]
       },
@@ -350,7 +352,7 @@ function Editor({ id }: { id: string }) {
     edit((d, l) => {
       const start = d.nodes.find((n) => n.id === d.entry_node) ?? d.nodes[0]
       const nodes = [...d.nodes.map((n) => (start && n.id === start.id ? setOutput(n, 'next', created.id) : n)), created]
-      return [{ ...d, nodes }, { nodes: { ...l.nodes, [created.id]: placeNew(l, start?.id ?? null, d.nodes.map((n) => n.id)) } }]
+      return [{ ...d, nodes }, { nodes: { ...l.nodes, [created.id]: placeNew(l, start?.id ?? null, d.nodes.map((n) => n.id), cardHeights(d)) } }]
     })
     setSelected(created.id)
     setSettingsOpen(false)

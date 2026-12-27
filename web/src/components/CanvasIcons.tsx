@@ -1,4 +1,4 @@
-// 編輯畫布的 inline SVG 圖示（Lucide 線條風格，不裝套件；寫法同 pages/trace/Icons.tsx）：節點庫類別圖示、拖曳把手、移除連線。
+// 編輯畫布的 inline SVG 圖示（Lucide 線條風格，不裝套件；寫法同 pages/trace/Icons.tsx）：節點庫類別圖示、拖曳把手、移除連線、縮放列。
 import type { ReactNode } from 'react'
 
 const PATHS: Record<string, ReactNode> = {
@@ -58,6 +58,28 @@ const PATHS: Record<string, ReactNode> = {
     <>
       <path d="M5 21V4" />
       <path d="M5 4h13l-3 4 3 4H5" />
+    </>
+  ),
+  minus: <path d="M5 12h14" />,
+  plus: (
+    <>
+      <path d="M5 12h14" />
+      <path d="M12 5v14" />
+    </>
+  ),
+  maximize: (
+    <>
+      <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+      <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+      <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+      <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+    </>
+  ),
+  'move-horizontal': (
+    <>
+      <path d="m18 8 4 4-4 4" />
+      <path d="M2 12h20" />
+      <path d="m6 8-4 4 4 4" />
     </>
   ),
   grip: (

@@ -8,6 +8,20 @@ export const CARD_H = 120
 /** 卡片高：另有一行人數或狀態（旅程頁有統計、軌跡頁） */
 export const CARD_H_STAT = 144
 
+/** A/B 分流幾組以上把組名寫進卡片、一組一列（docs/ui/audience-surge.md .cnode.many） */
+export const MANY_FROM = 5
+/** 一列的高度 */
+export const VAR_ROW_H = 28
+/** 多組卡片上另有人數或狀態列時多出的高度 */
+export const STATUS_H = CARD_H_STAT - CARD_H
+export const isMany = (outputs: number) => outputs >= MANY_FROM
+
+/** 卡片高：5 組以上 72＋28×組數（有人數或狀態列再加一列）；其他照舊 */
+export function cardHeight(outputs: number, status = false): number {
+  const extra = status ? STATUS_H : 0
+  return isMany(outputs) ? 72 + VAR_ROW_H * outputs + extra : CARD_H + extra
+}
+
 /** 自動縮放的下限、上限；手機找不到不切字的值時可放大到 PHONE_MAX */
 export const ZOOM_MIN_AUTO = 0.75
 export const ZOOM_MAX_AUTO = 1
@@ -44,7 +58,8 @@ export const HANDLE_R = 8
 /** 編輯畫布連線繞到欄外的距離 */
 export const ROUTE_OUT = 24
 
-/** 右緣第 index 個出口（共 count 個）的 y（相對卡片上緣）：單一出口在中點，多個出口等距分布；CSS 位置與連線端點共用 */
+/** 右緣第 index 個出口（共 count 個）的 y（相對卡片上緣）：單一出口在中點，多個出口等距分布，5 個以上對齊各組那一列；CSS 位置與連線端點共用 */
 export function outletY(index: number, count: number): number {
+  if (isMany(count)) return 76 + VAR_ROW_H * index
   return count <= 1 ? CARD_H / 2 : (CARD_H * (index + 1)) / (count + 1)
 }

@@ -3,6 +3,7 @@
  * node-card-unify：三處節點卡同一組尺寸（docs/ui/canvas-interaction.md §2）。
  * 編輯畫布、旅程頁、軌跡圖的卡片都是寬 200；高 120（沒有人數／狀態列）或 144（有；同一張圖內不混用，
  * 旅程頁有統計與軌跡頁整張 144）。排版與連線接點用同一組常數：每條線的起點在卡右緣中點、終點在卡左緣中點，欄與欄之間不重疊。
+ * A/B 分流 5 組以上的高度另依 audience-surge.md（canvas-card-ui/）；這裡的圖沒有 A/B 分流。重疊用各卡實際高度判斷。
  * 假設見 helpers.tsx。進入點、mock 同 trace-branch-ui／journey-canvas-ui fixtures。
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -45,7 +46,7 @@ describe('編輯畫布', () => {
     const bs = readBoxes()
     for (let i = 0; i < bs.length; i++) {
       for (let j = i + 1; j < bs.length; j++) {
-        const overlap = Math.abs(bs[i].x - bs[j].x) < CARD_W && Math.abs(bs[i].y - bs[j].y) < 120
+        const overlap = Math.abs(bs[i].x - bs[j].x) < CARD_W && bs[i].y < bs[j].y + bs[j].h && bs[j].y < bs[i].y + bs[i].h
         expect(overlap, `「${bs[i].name}」與「${bs[j].name}」重疊`).toBe(false)
       }
     }
@@ -95,7 +96,7 @@ describe('旅程頁唯讀圖', () => {
     const bs = readBoxes()
     for (let i = 0; i < bs.length; i++) {
       for (let j = i + 1; j < bs.length; j++) {
-        const overlap = Math.abs(bs[i].x - bs[j].x) < 200 && Math.abs(bs[i].y - bs[j].y) < 144
+        const overlap = Math.abs(bs[i].x - bs[j].x) < 200 && bs[i].y < bs[j].y + bs[j].h && bs[j].y < bs[i].y + bs[i].h
         expect(overlap, `「${bs[i].name}」與「${bs[j].name}」重疊`).toBe(false)
       }
     }

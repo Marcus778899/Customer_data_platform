@@ -12,9 +12,11 @@ import {
   type NodeProps,
 } from '@xyflow/react'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Icon as ZoomIcon } from '../components/CanvasIcons'
 import { Icon } from '../pages/trace/Icons'
 import { CARD_W, pickZoom } from './card'
 import { type FlowNodeData, type GraphModel } from './model'
+import { VariantRows } from './VariantRows'
 
 const STATE_TEXT = { visited: '已經過', current: '目前位置', cancelled: '已取消', stopped: '已中止', failed: '發生問題', unvisited: '未經過', plain: '' } as const
 /** 狀態字前置圖示（與軌跡頁時間軸同一套） */
@@ -35,12 +37,15 @@ function visitText(d: FlowNodeData): string | null {
 
 const StepNodeView = memo(function StepNodeView({ data }: NodeProps<StepNode>) {
   const visit = visitText(data)
+  const rows = data.rows
+  const categoryText = rows ? `${data.categoryLabel}・${rows.length} 組` : data.categoryLabel
   const label = [
     data.name,
     `${data.categoryLabel}節點`,
     data.typeText ?? data.type,
     STATE_TEXT[data.state],
     visit,
+    ...(rows ?? []).map((r) => `${r.label} ${r.weight}%`),
     data.stat ? `人數 ${fmtCount(data.stat.entered)}，目前 ${fmtCount(data.stat.current)}` : null,
   ]
     .filter(Boolean)
@@ -48,14 +53,14 @@ const StepNodeView = memo(function StepNodeView({ data }: NodeProps<StepNode>) {
   return (
     <button
       type="button"
-      className={`node cat-${data.category} ${data.state === 'plain' ? '' : data.state}${data.selected ? ' selected' : ''}`}
+      className={`node${rows ? ' many' : ''} cat-${data.category} ${data.state === 'plain' ? '' : data.state}${data.selected ? ' selected' : ''}`}
       aria-pressed={data.selected}
       aria-label={label}
       onClick={data.onToggle}
     >
       <Handle type="target" position={Position.Left} isConnectable={false} />
       <span className="n-head">
-        <span className="n-cat">{data.categoryLabel}</span>
+        <span className="n-cat">{categoryText}</span>
         {data.state !== 'plain' && data.state !== 'unvisited' && (
           <span className="n-state">
             <Icon name={STATE_ICON[data.state]} size={16} strokeWidth={data.state === 'visited' || data.state === 'current' ? 3 : 2.5} />
@@ -65,14 +70,22 @@ const StepNodeView = memo(function StepNodeView({ data }: NodeProps<StepNode>) {
         {data.state === 'unvisited' && <span className="sr">未經過</span>}
       </span>
       <span className="n-name" title={data.name}>{data.name}</span>
+      {rows && <VariantRows rows={rows} />}
       {data.stat ? (
         <span className="n-stat">
           <b>{fmtCount(data.stat.entered)}</b> 人數 <b>{fmtCount(data.stat.current)}</b> 目前
         </span>
+      ) : rows ? (
+        // 多組卡片沒有類型行（出口 y 要對齊各列）；只有軌跡的次數說明另寫一行
+        visit && <span className="n-type">{visit}</span>
       ) : (
         <span className="n-type">{visit ?? (data.typeText === data.name ? '' : (data.typeText ?? data.type))}</span>
       )}
-      <Handle type="source" position={Position.Right} isConnectable={false} />
+      {rows ? (
+        rows.map((r) => <Handle key={r.port} id={r.port} type="source" position={Position.Right} style={{ top: r.y }} isConnectable={false} />)
+      ) : (
+        <Handle type="source" position={Position.Right} isConnectable={false} />
+      )}
     </button>
   )
 })
@@ -82,19 +95,42 @@ interface FlowEdgeData extends Record<string, unknown> {
   skipped: boolean
   back: boolean
   cardH: number
+  /**
+   * 連線起訖（流程座標），由卡片位置算出。不用 React Flow 給的 sourceX／Y：它量接點時不知道外層的 CSS 縮放，
+   * 縮放不是 100% 時線頭會偏掉（高卡片下面幾列差到幾十 px）
+   */
+  from: { x: number; y: number }
+  to: { x: number; y: number }
+  /** 回頭線要繞過的最低卡片下緣（流程座標）；路上沒有高卡片是 null */
+  under: number | null
+  /** 從多組卡片的某一列出發 */
+  row: boolean
+}
+
+/**
+ * 回頭線貝茲控制點的 y。曲線最低點＝(起點 y＋終點 y)/8＋控制點 y×3/4：
+ * 起訖或中間有高卡片時，壓低到最低點在它們的下緣之下
+ */
+export function backEdgeY(sourceY: number, targetY: number, cardH: number, under: number | null): number {
+  const base = Math.max(sourceY, targetY) + cardH / 2 + 20
+  if (under === null) return base
+  return Math.max(base, ((under + 8 - (sourceY + targetY) / 8) * 4) / 3)
 }
 
 function FlowEdgeView(props: EdgeProps<Edge<FlowEdgeData>>) {
-  const { id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data } = props
+  const { id, sourcePosition, targetPosition, data } = props
+  const [sourceX, sourceY, targetX, targetY] = [data!.from.x, data!.from.y, data!.to.x, data!.to.y]
   let path: string
   let label: { x: number; y: number } | null = null
-  if (data?.back) {
+  if (data!.back) {
     // 回邊：從節點下方繞回，點狀線
-    const y = Math.max(sourceY, targetY) + data.cardH / 2 + 20
-    label = { x: (sourceX + targetX) / 2, y: (sourceY + targetY) / 4 + (y * 3) / 4 + 14 }
+    const y = backEdgeY(sourceY, targetY, data!.cardH, data!.under)
+    // 有高卡片時標籤貼著曲線最低點
+    label = { x: (sourceX + targetX) / 2, y: (sourceY + targetY) / (data!.under !== null ? 8 : 4) + (y * 3) / 4 + 14 }
     path = `M${sourceX} ${sourceY} C ${sourceX + 40} ${y}, ${targetX - 40} ${y}, ${targetX} ${targetY}`
   } else {
-    ;[path] = getSmoothStepPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, borderRadius: 8 })
+    // 欄距只有 32px：列出口的線用預設外伸 20px 會打圈疊在一起
+    ;[path] = getSmoothStepPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, borderRadius: 8, offset: data!.row ? 8 : 20 })
   }
   const cls = ['e', data?.taken && 'taken', data?.skipped && !data.taken && 'skipped', data?.back && 'back']
     .filter(Boolean)
@@ -215,31 +251,57 @@ export function FlowGraph({
         position: { x: n.x, y: n.y },
         data: { ...n.data, selected: n.id === selectedId, onToggle: () => onSelect?.(n.id === selectedId ? null : n.id) },
         width: CARD_W,
-        height: cardH,
+        height: n.h,
         draggable: false,
         selectable: false,
         focusable: false,
         // 先給接點位置，連線不必等瀏覽器量測就能畫出來
         handles: [
-          { type: 'target', position: Position.Left, x: 0, y: cardH / 2, width: 1, height: 1 },
-          { type: 'source', position: Position.Right, x: CARD_W, y: cardH / 2, width: 1, height: 1 },
+          { type: 'target', position: Position.Left, x: 0, y: n.h / 2, width: 1, height: 1 },
+          ...(n.data.rows ?? [{ port: null, y: n.h / 2 }]).map((r) => ({
+            id: r.port,
+            type: 'source' as const,
+            position: Position.Right,
+            x: CARD_W,
+            y: r.y,
+            width: 1,
+            height: 1,
+          })),
         ],
       })),
-    [model, selectedId, onSelect, cardH],
+    [model, selectedId, onSelect],
   )
-  const edges = useMemo<Edge<FlowEdgeData>[]>(
-    () =>
-      model.edges.map((e) => ({
+  const edges = useMemo<Edge<FlowEdgeData>[]>(() => {
+    const byId = new Map(model.nodes.map((n) => [n.id, n]))
+    return model.edges.map((e) => {
+      const source = byId.get(e.source)!
+      const target = byId.get(e.target)!
+      const row = source.data.rows?.find((r) => r.port === e.port)
+      // 回頭線起訖之間（水平範圍重疊）的卡片
+      const span = model.nodes.filter((n) => n.x + CARD_W > target.x && n.x < source.x + CARD_W)
+      const tall = e.back && span.some((n) => n.h > cardH)
+      return {
         id: e.id,
         source: e.source,
+        sourceHandle: row ? e.port : undefined,
         target: e.target,
         type: 'flow',
         selectable: false,
         focusable: false,
-        data: { taken: e.taken, skipped: e.skipped, back: e.back, cardH },
-      })),
-    [model, cardH],
-  )
+        data: {
+          taken: e.taken,
+          skipped: e.skipped,
+          back: e.back,
+          cardH,
+          // 左右各讓 1px，箭頭尖端才不會整個壓到卡片底下
+          from: { x: source.x + CARD_W + 1, y: source.y + (row?.y ?? source.h / 2) },
+          to: { x: target.x - 1, y: target.y + target.h / 2 },
+          row: !!row,
+          under: tall ? Math.max(...span.map((n) => n.y + n.h)) : null,
+        },
+      }
+    })
+  }, [model, cardH])
   const wrap = useRef<HTMLDivElement>(null)
   const { width: cw, left } = useScrollBox(wrap)
   useDragScroll(wrap)
@@ -315,14 +377,14 @@ export function FlowGraph({
       <div className="zrow">
         <div className="zbar" role="group" aria-label="縮放">
           <button type="button" className="btn secondary sm" aria-label="縮小" onClick={() => setZoom(scale - ZOOM_STEP)}>
-            −
+            <ZoomIcon name="minus" size={16} />
           </button>
           <span className={`pct${low ? ' low' : ''}`}>{Math.round(scale * 100)}%</span>
           <button type="button" className="btn secondary sm" aria-label="放大" onClick={() => setZoom(scale + ZOOM_STEP)}>
-            +
+            <ZoomIcon name="plus" size={16} />
           </button>
           <button type="button" className="btn secondary sm" aria-label="看全圖" title="看全圖：整張圖縮進畫面" onClick={fitAll}>
-            看全圖
+            <ZoomIcon name="maximize" size={16} />
           </button>
         </div>
         <p className="zhint-ro muted" role="status" aria-live="off">
