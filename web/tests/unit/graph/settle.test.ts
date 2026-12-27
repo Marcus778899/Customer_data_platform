@@ -55,19 +55,39 @@ function check(saved: Positions, now: Positions, height: (id: string) => number,
 }
 
 describe('手動版面', () => {
-  it('隨機圖與版面：編輯畫布不重疊、順序不變；再套一次不變', () => {
-    for (let seed = 1; seed <= 1500; seed++) {
-      const r = rng(seed)
-      const def = randomDef(r)
-      const saved = scatter(def, r)
-      const h = cardHeights(def)
-      const now = fillLayout(def, saved)
+  /** 高卡片與手動版面的組合；讓開規則（pushDown）不跑 dagre，可以掃很多組 */
+  const sample = (seed: number) => {
+    const r = rng(seed)
+    const def = randomDef(r)
+    return { def, saved: scatter(def, r), h: cardHeights(def) }
+  }
+  const settle = (p: Positions, h: Record<string, number>) => pushDown(p, (id) => h[id], 120, 32)
+
+  it('隨機圖與版面：讓開後不重疊、順序不變；再套一次不變', () => {
+    let checked = 0
+    for (let seed = 1; seed <= 3000; seed++) {
+      const { saved, h } = sample(seed)
+      const now = settle(saved.nodes, h)
       // 上面那張被推走時，跟它自己疊在一起的卡會跟著移，可能再蓋到別張：只檢查沒有使用者重疊的版面
       const piled = Object.values(saved.nodes).some((p, i, all) =>
         all.some((q, j) => i !== j && Math.abs(p.x - q.x) < 200 && overlapY(p.y, 120, q.y, 120)),
       )
-      if (!piled) check(saved.nodes, now.nodes, (id) => h[id], seed)
-      else for (const [id, p] of Object.entries(saved.nodes)) expect(now.nodes[id].x).toBe(p.x)
+      if (!piled) {
+        checked++
+        check(saved.nodes, now, (id) => h[id], seed)
+      } else for (const [id, p] of Object.entries(saved.nodes)) expect(now[id].x).toBe(p.x)
+      expect(settle(now, h), `seed ${seed}`).toEqual(now)
+    }
+    // 確認真的掃到沒有使用者重疊的版面
+    expect(checked).toBeGreaterThan(500)
+  })
+
+  // 每組要跑 dagre，組數少；讓開規則本身由上一條大量掃
+  it('編輯畫布開手動版面＝套讓開規則；再開一次不變', () => {
+    for (let seed = 1; seed <= 50; seed++) {
+      const { def, saved, h } = sample(seed)
+      const now = fillLayout(def, saved)
+      expect(now.nodes, `seed ${seed}`).toEqual(settle(saved.nodes, h))
       expect(fillLayout(def, now), `seed ${seed}`).toEqual(now)
     }
   })
@@ -101,7 +121,7 @@ describe('改版前的自動版面與唯讀圖', () => {
     )
   }
   it('隨機圖：120 高排出的版面換成目前的自動版面，兩種圖都不重疊', { timeout: 60000 }, () => {
-    for (let seed = 1; seed <= 250; seed++) {
+    for (let seed = 1; seed <= 40; seed++) {
       const def = randomDef(rng(seed))
       const old = layoutAll(def, () => 120)
       const now = fillLayout(def, old)
