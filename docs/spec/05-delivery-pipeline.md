@@ -14,7 +14,7 @@
 ```
 ① 接收發送意圖  (consumer 自 RabbitMQ 收到 idempotencyKey，讀 outbox 列)
         ↓
-② 解析          (模板 / 通道 / 收件人 / 訊息類型)
+② 解析          (模板 / 通道 / 收件人；訊息類型由節點帶來)
         ↓
 ③ 守門          (Consent → 頻率上限 → 靜音時段 → 預算)   ← G9 決定套用範圍
         ↓
@@ -58,7 +58,7 @@ enum MessageType {
 
 | 守門 | `TRANSACTIONAL` | `MARKETING` |
 |---|---|---|
-| Consent（退訂） | ❌ 不套用 | ✅ 套用 |
+| Consent（封鎖名單） | ❌ 不套用 | ✅ 套用 |
 | 頻率上限 | ❌ 不套用 | ✅ 套用 |
 | 靜音時段 | ❌ 不套用 | ✅ 套用 |
 | 預算上限 | ❌ 不套用 | ✅ 套用 |
@@ -80,19 +80,26 @@ enum MessageType {
 
 | 規則 | 說明 |
 |---|---|
-| 綁在模板上 | **不在節點上**。節點只指定 `template_id` |
-| 預設為 `MARKETING` | 新建模板一律行銷型 |
-| 改為交易型需審核 | 且審核者必須與建立者不同人 |
-| 變更留稽核 | 誰、何時、把哪個模板改成交易型 |
-| 定期稽核報表 | 列出所有交易型模板供合規檢視 |
+| 放在發送節點上（D-103） | 目前沒有模板；範本庫上線後再評估要不要改綁模板 |
+| 預設為 `MARKETING` | 省略 = 行銷；此規則上線前的旅程一律當行銷 |
+| 改為交易型需審核 | 隨旅程每次發佈審核，送審者不可核准自己的（D-060）；審核畫面列出每個交易型節點，標出新標的與內容換過的（`docs/contracts/journeys.md` §4.4） |
+| 變更留稽核 | 審核紀錄留下當次的交易型節點、誰送審、誰核准、何時 |
 
-> 若讓行銷人員能在節點上直接選「交易型」，平台就成了合法的濫發工具。位置的選擇就是防線本身。
+> 行銷人員在節點上選「交易型」不會直接生效，要另一位管理員看過才上線；管理金鑰建立的版本不經審核，但留同樣的紀錄（D-061）。
 
 ---
 
 ## 3. 三道守門
 
 ### ① Consent（同意狀態）
+
+**落地（v0.5.0，D-102）**：只有封鎖名單，全管道、不分類別；規則與「怎樣算被封鎖」見 `docs/contracts/suppression.md` §1，檢查時點見 `docs/contracts/journeys.md` §4.4。
+
+1. `TRANSACTIONAL` → **直接通過**
+2. 客戶在封鎖名單 → 擋，`SkipReason = SUPPRESSED`
+3. 其他（含不知道有沒有同意）→ 通過
+
+給消費者的退訂頁、分管道與分類別的同意之後再談（D-103）；屆時的草案如下，`SkipReason = CONSENT` 留給它：
 
 ```java
 record ConsentState(
@@ -105,14 +112,14 @@ record ConsentState(
 ) {}
 ```
 
-判定順序：
+草案的判定順序：
 
 1. `MessageType = TRANSACTIONAL` → **直接通過**
 2. 通道層退訂（整個通道都不要） → 擋
 3. 類別層退訂（只是不要促銷） → 擋
 4. `UNKNOWN` → **依租戶設定**（預設：Email 通過、LINE 通過、SMS 擋）
 
-擋下時 `SkipReason = CONSENT`。
+擋下時 `SkipReason = CONSENT`。其中第 4 點跟 D-102「狀態未知的人照發」不同，要做時另行決定。
 
 ### ② 頻率上限（跨旅程）
 
@@ -368,7 +375,7 @@ record MessageTemplate(
     String templateId,
     String groupId,               // 訊息內容群組：同一則訊息的各通道版本
     String channelType,
-    MessageType messageType,      // G9
+    MessageType messageType,      // G9；v0.5.0 放在發送節點，範本庫上線後再評估（D-103）
     ContentFormat format,
     String content,               // Handlebars 模板
     Map<String,VariableSpec> variables,
@@ -421,9 +428,9 @@ record VariableSpec(String source, String path, String defaultValue, boolean req
 
 ## 10. 驗收條件
 
-- [ ] 已退訂客戶**仍收得到**交易型訊息，**收不到**行銷型訊息（G9）
-- [ ] 節點定義中無法指定 `message_type`（型別上不存在該欄位）
-- [ ] 把模板從行銷型改為交易型，需經與建立者不同的人審核，且留稽核紀錄
+- [ ] 封鎖名單上的客戶**仍收得到**交易型訊息，**收不到**行銷型訊息（G9）；已排入、還沒送出的行銷訊息也不送
+- [ ] 發送節點省略 `message_type` = `MARKETING`；規則上線前的旅程一律行銷
+- [ ] 把發送節點標成交易型，需經送審者以外的管理員核准，審核畫面有提示，審核紀錄查得到
 - [ ] 同一客戶同時命中兩條旅程且觸及頻率上限時，`priority` 高者送出、低者 `SkipReason = PRIORITY_LOST`（G6）
 - [ ] 優先級相同時，`enrolledAt` 較早者勝，且重跑結果一致
 - [ ] Redis 不可用時，行銷型訊息被擋下（fail-closed），交易型不受影響

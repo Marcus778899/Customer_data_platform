@@ -1,6 +1,6 @@
 # 契約：旅程管理、版本與畫布（v1）
 
-<!-- 前後端唯一的真相。設計取捨見 docs/design/DESIGN-03.md（v0.2.0）、DESIGN-05.md（v0.3.0）、journey-delete.md（§3.6）、audience.md（§4.2，v0.5.0）；定義格式正本見 spec 03；業務規則見 docs/domain/rules.md。§2 屬第一版（v0.2.0），§3～§5 屬第二版（v0.3.0，D-055） -->
+<!-- 前後端唯一的真相。設計取捨見 docs/design/DESIGN-03.md（v0.2.0）、DESIGN-05.md（v0.3.0）、journey-delete.md（§3.6）、audience.md（§4.2，v0.5.0）、suppression.md（§4.4，v0.5.0）；定義格式正本見 spec 03；業務規則見 docs/domain/rules.md。§2 屬第一版（v0.2.0），§3～§5 屬第二版（v0.3.0，D-055） -->
 
 - 通用規則：`journey-engine.md` §1、§5；憑證與角色：`auth.md` §1、§2
 - 旅程（journey）有一個生命週期狀態；版本（version）發佈後不可變（spec 03 §1）。Enrollment 綁定建立當下的最新版本，之後發佈新版不影響（spec 02 §2）
@@ -47,6 +47,7 @@
 | | `decided_by` `decided_at` | `UserRef` \| null、time \| null | `PENDING` 為 `null`；旅程停止造成的 `WITHDRAWN` 為停止者 |
 | | `reason` | string \| null | 退回原因（`REJECTED` 必有）、核准備註（選填）、撤回原因（選填；停止造成者為「旅程已停止」）；使用者輸入者皆 ≤ 200 字 |
 | | `version` | int \| null | `APPROVED` 建立的版本號 |
+| | `transactional_nodes` | `TransactionalNode[]` | v0.5.0（§4.4）：送審當下標成交易通知的發送節點，之後不變；沒有為 `[]`；v0.5.0 前的紀錄一律 `[]` |
 
 ## §2 唯讀（第一版）
 
@@ -90,7 +91,7 @@
 - 存檔時機（手動、自動、送審前先存）由前端決定，契約不變：每次 `PUT` 帶目前的 `revision`，別人已存過 → `409` `DRAFT_CONFLICT`（重新載入；可先 `GET` 草稿取 `updated_by`）；送審的 `revision` 用剛才 `PUT` 回傳的值；旅程已被刪除（§3.6）→ `404` `JOURNEY_NOT_FOUND`
 - `Draft`：`journey_id`、`revision` int、`definition`（`name` `description` `settings` `entry_node` `nodes`，同 `JourneyVersion` 去掉 `version` `published_at`）、`layout`、`updated_at`、`updated_by`（`UserRef`；草稿寫入只收 session，見 `auth.md` §2）、`latest_review`（`Review` \| null：這份草稿最新一筆審核紀錄，「這份草稿的審核」定義見下；`status` = `PENDING` 時草稿鎖定）
 - 這份草稿的審核：草稿建立（`POST /journeys/drafts`，或 `PUT` 在沒有草稿時建立）之後送審的 `Review`；§3.3 第 3 列的金鑰紀錄不算。草稿被 `DELETE` 或核准清除後，之前的審核不再屬於任何草稿：再建立的新草稿 `latest_review` 為 `null`、§1 `review_status`／`latest_review` 為 `null`，直到它自己送審
-- `ValidationReport`：`valid` bool、`errors` `Issue[]`、`warnings` `Issue[]`；規則 = spec 03 §6 中本版支援者（§4）＋ journey-engine §3.1 規則（「無迴圈」改為 spec 03 §6 規則 7）
+- `ValidationReport`：`valid` bool、`errors` `Issue[]`、`warnings` `Issue[]`、`transactional_nodes` `TransactionalNode[]`（v0.5.0，§4.4：現在送審會列給管理員看的節點，送審對話框用；草稿有其他錯誤時照樣回）；規則 = spec 03 §6 中本版支援者（§4）＋ journey-engine §3.1 規則（「無迴圈」改為 spec 03 §6 規則 7）
 - `Issue`：`field` string（JSON 路徑，例 `definition.nodes[3].outputs.yes`）、`message` string（繁體中文一句，可直接顯示）、`rule` int \| null（spec 03 §6 規則編號；該表沒有編號的檢查，例 §4 的 `config` 必填，為 `null`）、`node_id` string \| null（錯誤所在節點；`settings`、`name` 等不屬於單一節點者為 `null`；規則 7 每個違規的迴圈一筆，取迴圈中在 `nodes` 陣列最前的節點，`message` 列出迴圈全部節點 id）
 - 送審、核准的 `400` `VALIDATION_FAILED`：`errors` 每筆同 `Issue`（journey-engine §5 的 `{ field, message }` 再加 `rule`、`node_id`）
 - 名稱與描述只能經草稿送審、核准後修改（`name` 屬於版本）
@@ -171,7 +172,7 @@ journey-engine §3.1 `POST /api/v1/journeys` 第二版仍可用（金鑰、demo-
 - 比較語意（v0.5.0 起前端依 `fields.md` 的 `data_type`、`journey_operators` 決定可選的比較與輸入方式；引擎仍只看實際 JSON 值，字典型別不符不擋送審；送出時 `value` 的 JSON 型別依 `data_type`，不依運算子：`NUMBER` 送 number（含 `EQ`、`NEQ`）、`BOOLEAN` 送 boolean、其他送 string；`IN`／`NOT_IN` 為該型別的陣列）：`GT` `GTE` `LT` `LTE` 只在實際值與 `value` 都是 number 時比較；`EQ` `NEQ` `IN` `NOT_IN` 以 JSON 值相等比較（`500` 與 `"500"` 不相等）；`CONTAINS` = 實際值為字串且包含 `value`，或為陣列且含 `value`（v0.5.0 起 `value` 為字串、陣列元素為 number 時依數值比較，同 `audience.md` §3「`ARRAY` 的元素比對」；`value` 為 number 時仍只符合 number 元素）；欄位不存在或為 `null` 時 `IS_NULL` 成立、`IS_NOT_NULL` 不成立，其他運算子一律不成立（含 `NEQ`、`NOT_IN`）；型別不合 = 不成立，不報錯
 - 條件的驗證錯誤：`Issue.field` 指到出錯的那一層，路徑 = `definition.nodes[<陣列索引>].config.<event_filter｜condition>` 接每層 `.children[<n>]`，葉節點再接 `.field`／`.operator`／`.value`／`.type`，群組接 `.op`／`.children`（例 `definition.nodes[0].config.event_filter.children[1].value`）；節點以陣列索引定位，`node_id` 另外帶出
 - `settings` 支援：`reentry`（spec 03 §3，五種 `mode`；省略 = `UNLIMITED`）；`goal`（`condition` 只支援 `{ "type": "event", "event" }`）；`global_exit`（條件為 `event`〔`since` 只支援 `ENROLLMENT`〕或上列 `attribute` 葉節點）；其他鍵存而不用
-- 訊息節點的管道與範本：本版**沒有**清單、預覽 API（沒有範本／管道資料表，spec 03 §6 規則 10、11 不執行）。`SendMessageNode.config.template_id`、`channel_id` 由使用者手動輸入：去前後空白後 1–100 字、符合 `^[A-Za-z0-9_.:-]+$`，不合 = `validate` 錯誤；發送一律經 Mock 通道（journey-engine §4.1 `channel_type` = `MOCK`）。清單 API 等真實通道（v0.6.0 LINE，D-059）再定
+- 訊息節點的管道與範本：本版**沒有**清單、預覽 API（沒有範本／管道資料表，spec 03 §6 規則 10、11 不執行）。`SendMessageNode.config.template_id`、`channel_id` 由使用者手動輸入：去前後空白後 1–100 字、符合 `^[A-Za-z0-9_.:-]+$`，不合 = `validate` 錯誤；發送一律經 Mock 通道（journey-engine §4.1 `channel_type` = `MOCK`）。清單 API 等真實通道（v0.6.0 LINE，D-059）再定。訊息類型 `message_type` 見 §4.4
 - 欄位與事件來源（v0.5.0，D-101）：事件名稱與條件欄位一律從 `fields.md` 的 `ACTIVE` 項目下拉選，前端不提供手動輸入；規則見 §4.2「字典檢查」
 - 條件欄位建議清單（v0.5.0 起前端不再使用，端點保留到下一版移除）`GET /api/v1/journeys/field-keys?event_name=<名稱>`（選填；角色同 §2）→ `200` `{ "profile_attributes": string[], "event_properties": string[], "as_of" }`：`profile_attributes` = 任取 1000 位客戶的 `attributes` 鍵聯集；`event_properties` = 帶 `event_name` 時該事件最近 1000 筆 `properties` 的鍵聯集（`ix_event_name_time`），未帶為 `[]`；皆字母序。只是建議、不保證完整
 - 迴圈：允許，但每個強連通分量須含 `WaitDelayNode` 或 `WaitForEventNode`（spec 03 §6 規則 7）
@@ -288,6 +289,37 @@ journey-engine §3.1 `POST /api/v1/journeys` 第二版仍可用（金鑰、demo-
 - 管理員從哪裡知道：`open_count` 供導覽或旅程列表顯示待處理數（前端在載入頁面時查，沒有推播或寄信）；旅程列表與旅程頁看 `has_entry_hold`（§1），旅程頁再以 `journey_id` 查明細。開始暫停時後端另記 `log.warn`（只含 ID 與人數）
 - 送審前人數（§4.2）的回應另帶 `cancelled_holds`：`{ "node_id", "waiting_count" }[]`，發佈這份草稿會取消的暫停與人數（沒有為 `[]`），讓送審與核准的人知道這些人不會進旅程
 
+### §4.4 訊息類型與封鎖（v0.5.0，D-102、D-103；「被封鎖」見 `suppression.md` §1）
+
+`SendMessageNode.config.message_type`：`MARKETING`（行銷訊息）｜`TRANSACTIONAL`（交易通知：訂單、出貨、驗證碼）；省略或 `null` = `MARKETING`，其他值 → 驗證錯誤（`Issue.field` 接 `.config.message_type`；金鑰建立版本同樣檢查）。§4.4 上線前建立的版本與草稿一律是 `MARKETING`。
+
+| 客戶在封鎖名單 | `MARKETING` | `TRANSACTIONAL` |
+|---|---|---|
+| 是 | 不發，沒有例外 | 照發 |
+| 否（含不知道有沒有同意） | 照發 | 照發 |
+
+**檢查兩次**
+
+| 時間點 | 被封鎖時 | 旅程接著怎麼走 |
+|---|---|---|
+| 走到發送節點 | 不排入發送；軌跡 `out_port` = `skipped`、`decision_reason` 說明客戶在封鎖名單，`evaluated` 含 `message_type`、`skip_reason`（明文，屬 journey-engine §4.4 引擎鍵）；發送紀錄留一筆 `SKIPPED`、`skip_reason` = `SUPPRESSED` | 走 `outputs.skipped`；沒接線就走 `outputs.sent` 的下一步，`out_port` 仍記 `skipped` |
+| 真正送出前（已排入、還沒交給通道） | 不送；發送紀錄 `SKIPPED`、`SUPPRESSED` | 不回頭：旅程早已走 `sent`，軌跡不改，有沒有送出以發送紀錄為準 |
+
+- 封鎖的寫入（`suppression.md` §3～§5，或讓識別碼歸到客戶的寫入）成功回應之後才開始「送出前」檢查的訊息，一定不送；檢查之後才封鎖的那一則可能送出、收不回，記 `SENT`。送出失敗後重試會重新檢查
+- 走到節點時被擋、之後解除封鎖：不補送。走到節點時沒被封鎖、送出前被封鎖又解除：以送出前那次檢查為準
+- 封鎖只影響發送：照常進旅程、照常判斷受眾；停止（§3.5）與中途結束的取消對兩種類型都有效，且先於封鎖判斷（`CANCELLED`，不是 `SKIPPED`）
+- 查封鎖時資料庫出錯 → 不送，照既有重試；不會當成沒被封鎖
+
+**給審核者的提示**：`TransactionalNode` = `{ "node_id", "node_name"（string | null）, "template_id", "channel_id", "change" }`，依 `nodes` 順序列出送審內容裡全部的 `TRANSACTIONAL` 節點。`change` 跟 `base_version`（送審當下的最新版本）的同一節點 `id` 比：
+
+| `change` | 何時 |
+|---|---|
+| `NEW` | 還沒有版本、那一版沒有這個發送節點，或那時是行銷 |
+| `CHANGED` | 那時就是交易通知，但 `template_id` 或 `channel_id` 不同 |
+| `UNCHANGED` | 都一樣 |
+
+送審（`Review`）與送審前（`ValidationReport`）都帶；核准的 API 不變，只提示、不另外擋。金鑰建立版本的紀錄（§3.3 第 3 列）也帶，跟前一版比。
+
 ## §5 節點統計（第二版） `GET /api/v1/journeys/{journey_id}/versions/{version}/node-stats`
 
 - 角色同 §2；無 query 參數；錯誤：`404` `JOURNEY_NOT_FOUND`（旅程或版本不存在；`DRAFT` 旅程沒有版本）、`400`（`version` 不是正整數）
@@ -304,6 +336,7 @@ journey-engine §3.1 `POST /api/v1/journeys` 第二版仍可用（金鑰、demo-
 
 - 終點節點（`EndNode` `ExitNode` `GoalNode`）的 `entered` = 在此結束的 Enrollment 數；中途結束者（停止的 `ABORTED`、`goal`／`global_exit` 造成的 `GOAL_MET`／`EXITED`）計入最後所在節點的 `entered`，不計入任何 `current`
 - 只有計數，不含客戶資料、不遮罩
+- 發送節點的 `out_ports.sent` = 走到時沒被擋、已排入發送的次數，不等於送達；送出前才被封鎖擋下的仍算在 `sent`（§4.4）
 
 ## §6 範例
 
@@ -327,7 +360,7 @@ journey-engine §3.1 `POST /api/v1/journeys` 第二版仍可用（金鑰、demo-
   "revision": 5, "base_version": 2, "note": null,
   "submitted_by": { "user_id": "01JD0USER0000000000000001", "display_name": "營運小組" }, "submitted_at": "2026-11-02T03:00:00Z",
   "decided_by": { "user_id": "01JD0USER0000000000000002", "display_name": "行銷主管" }, "decided_at": "2026-11-02T05:30:00Z",
-  "reason": "等待時間請改為 2 天", "version": null }
+  "reason": "等待時間請改為 2 天", "version": null, "transactional_nodes": [] }
 ```
 
 `GET /api/v1/journeys/01JCXYZJOURNEY0000000001/draft` → `200`
@@ -342,13 +375,16 @@ journey-engine §3.1 `POST /api/v1/journeys` 第二版仍可用（金鑰、demo-
 
 `DELETE /api/v1/journeys/01JCXYZJOURNEY0000000001`（`status` = `ACTIVE`）→ `409` `JOURNEY_PUBLISHED`
 
+核准頁讀到的 `Review`（節錄）：`"base_version": 2, "transactional_nodes": [ { "node_id": "send_ship", "node_name": "出貨通知", "template_id": "tpl_ship", "channel_id": "mock_default", "change": "NEW" } ]`
+
 `POST /api/v1/journeys/01JCXYZJOURNEY0000000001/draft/validate` → `200`
 
 ```json
 { "valid": false,
   "errors": [ { "field": "definition.nodes[3].outputs.no", "message": "「是 VIP？」的「否」出口還沒有連線。", "rule": 4, "node_id": "cond_vip" },
               { "field": "definition.nodes[5]", "message": "迴圈 send_c、merge_d 中沒有等待節點，會無限循環。", "rule": 7, "node_id": "send_c" } ],
-  "warnings": [ { "field": "definition.settings.goal", "message": "旅程沒有設定目標，也沒有目標節點。", "rule": 13, "node_id": null } ] }
+  "warnings": [ { "field": "definition.settings.goal", "message": "旅程沒有設定目標，也沒有目標節點。", "rule": 13, "node_id": null } ],
+  "transactional_nodes": [] }
 ```
 
 `GET /api/v1/journeys/01JCXYZJOURNEY0000000001/versions/2/node-stats` → `200`

@@ -15,7 +15,7 @@
 |---|---|---|---|
 | `batch_id` | text | 是 | 送件方一次執行的代號（例 `dbt-2026-12-01T02`）；DB 擋：1–200 字 |
 | `identifiers` | jsonb | 是 | 陣列，1–20 個 `{"type","value"}`；`type` 為 `EMAIL` `PHONE` `MEMBER_ID` `LINE_USER_ID` `DEVICE_ID`；`value` 依 `profiles.md` §1.1 正規化；吸收擋：不是陣列、0 個或超過 20 個、型別或格式不合 |
-| `attributes` | jsonb | 否 | 物件；語意同 `profiles.md` §2 淺層合併（給的鍵覆寫、值 `null` 刪鍵、未給保留）；鍵 `^[a-z][a-z0-9_]*$`；合併後 ≤ 32 KB |
+| `attributes` | jsonb | 否 | 物件；語意同 `profiles.md` §2 淺層合併（給的鍵覆寫、值 `null` 刪鍵、未給保留）；管理員把某個鍵指定為退訂欄位後，值變成退訂值就封鎖該客戶（v0.5.0，`suppression.md` §5；送件格式不變）；鍵 `^[a-z][a-z0-9_]*$`；合併後 ≤ 32 KB |
 | `source_payload` | jsonb | 否 | 原始資料（轉接器用，核心不讀）；隨列一起清除 |
 
 ### `landing.event_import`（事件列）

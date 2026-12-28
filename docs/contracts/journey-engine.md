@@ -47,8 +47,8 @@
 | `EnrollmentStatus` | `PENDING` `ACTIVE` `WAITING` `SUSPENDED` `COMPLETED` `GOAL_MET` `EXITED` `FAILED` `ABORTED`（語意見 spec 02 §3；v0.1.0 實際會出現 `ACTIVE` `WAITING` `COMPLETED` `FAILED`） |
 | `DeliveryStatus` | `PENDING`（已排入、尚未送） `SENT` `SKIPPED` `FAILED` `CANCELLED` |
 | `CancelReason` | `JOURNEY_STOPPED`（旅程停止，`journeys.md` §3.5） `ENROLLMENT_ENDED`（`goal`／`global_exit` 使旅程進度中途結束，spec 02 §3）；v0.3.0 起 |
-| `SkipReason` | `CONSENT` `FREQUENCY_CAP` `QUIET_HOURS` `PRIORITY_LOST` `BUDGET_EXCEEDED` `KILL_SWITCH`（v0.1.0 無守門，不會出現） |
-| `MessageType` | `TRANSACTIONAL` `MARKETING`；v0.1.0 無模板表，一律 `null` |
+| `SkipReason` | `CONSENT` `FREQUENCY_CAP` `QUIET_HOURS` `PRIORITY_LOST` `BUDGET_EXCEEDED` `KILL_SWITCH`（以上目前沒有守門，不會出現）；`SUPPRESSED`（客戶在封鎖名單、訊息是行銷；v0.5.0 起，`journeys.md` §4.4） |
+| `MessageType` | `TRANSACTIONAL`（交易通知） `MARKETING`（行銷訊息）；v0.5.0 起由發送節點指定（`journeys.md` §4.4） |
 | 節點 `type` | v0.1.0 只接受 `StartNode` `EventSourceNode` `WaitDelayNode` `SendMessageNode` `EndNode`；第二版增加的型別見 `journeys.md` §4 |
 
 ## §3 寫入 API（只收 Bearer，角色見 §1.1；另可回 `401`／`403`；v0.2.0 起角色見 `auth.md` §2）
@@ -56,7 +56,7 @@
 ### §3.1 建立旅程版本 `POST /api/v1/journeys`
 
 - Request：spec 03 §2 頂層結構去掉 `version`、`status`：`journey_id`（省略 = 新旅程，後端產生）、`name`（必填）、`description`、`settings`（物件，v0.1.0 不評估）、`entry_node`、`nodes[]`（`id` `type` `name` `config` `outputs`，見 spec 03 §4）
-- 規則：`entry_node` 指向唯一的 `StartNode`；`StartNode.outputs.next` 指向 `EventSourceNode`（v0.5.0 起也可為 `AudienceSourceNode`，`journeys.md` §4.2；可為陣列）；每個 `outputs` 目標都存在；無迴圈；每條路徑終於 `EndNode`；`EventSourceNode.config.event_name` 必填、`event_filter`（v0.3.0 起）、`profile_filter`（v0.5.0 起）可省略，規則見 `journeys.md` §4、§4.2；`WaitDelayNode.config.duration` 為正的 Duration；`SendMessageNode.config` 需 `template_id`、`channel_id`，`outputs` 需 `sent`（`skipped` 可省略）；`node.name` 可省略
+- 規則：`entry_node` 指向唯一的 `StartNode`；`StartNode.outputs.next` 指向 `EventSourceNode`（v0.5.0 起也可為 `AudienceSourceNode`，`journeys.md` §4.2；可為陣列）；每個 `outputs` 目標都存在；無迴圈；每條路徑終於 `EndNode`；`EventSourceNode.config.event_name` 必填、`event_filter`（v0.3.0 起）、`profile_filter`（v0.5.0 起）可省略，規則見 `journeys.md` §4、§4.2；`WaitDelayNode.config.duration` 為正的 Duration；`SendMessageNode.config` 需 `template_id`、`channel_id`，`message_type` 選填（v0.5.0，`journeys.md` §4.4），`outputs` 需 `sent`（`skipped` 可省略）；`node.name` 可省略
 - 成功 `201`：`{ "journey_id", "version", "status": "ACTIVE", "published_at" }`；同 `journey_id` 再送 = 新版本，進行中的 Enrollment 不受影響
 - 錯誤：`400` `VALIDATION_FAILED`（含 `journey_id` 不是 ULID）；`404` `JOURNEY_NOT_FOUND`（帶了 `journey_id` 但該旅程不存在；要建新旅程請省略 `journey_id`）；v0.2.0 第二版起另有 `409` `JOURNEY_ABORTED`（旅程已停止）與 `403` `ADMIN_KEY_JOURNEY_CREATE_DISABLED`（D-061，`journeys.md` §3.3 第 3 列），旅程列的同步見 `journeys.md` §3.1
 
@@ -119,11 +119,11 @@
 | | `node_name` | string \| null | §4.2 |
 | | `template_id` `channel_id` | string | 旅程定義裡的值；v0.1.0 無模板／通道名稱 |
 | | `channel_type` | string | v0.1.0 一律 `MOCK` |
-| | `message_type` | `MessageType` \| null | v0.1.0 為 `null` |
+| | `message_type` | `MessageType` \| null | v0.5.0 起的發送紀錄（含取消、略過）一定有值；之前的紀錄為 `null`，不回填 |
 | | `status` | `DeliveryStatus` | |
 | | `skip_reason` | `SkipReason` \| null | `SKIPPED` 時必有 |
 | | `cancel_reason` | `CancelReason` \| null | v0.3.0 起：`CANCELLED` 時表示取消原因；其他狀態為 `null`；v0.3.0 前已取消的舊紀錄可為 `null`（原因未記錄） |
-| | `attempted_at` | time | `CANCELLED`：取消的時間（未送出的訊息在取消當下即留一筆，見 `journeys.md` §3.5、spec 05 §5） |
+| | `attempted_at` | time | `SKIPPED`：判斷不發的時間。`CANCELLED`：取消的時間（未送出的訊息在取消當下即留一筆，見 `journeys.md` §3.5、spec 05 §5） |
 | | `delivery_id` | string \| null | 服務商訊息 id，`SENT` 時有值 |
 
 ### §4.2 名稱來源（Q2）
@@ -143,7 +143,7 @@
 | 範圍 | 明文的鍵 |
 |---|---|
 | `variables`、`trigger_snapshot.properties`、`trigger_snapshot.profile_snapshot` | 明文清單列出的鍵；未列 = 遮罩（D-021 白名單） |
-| `trace[].evaluated` | 上列鍵＋引擎鍵 `event_id` `event_name` `duration` `wake_at` `template_id` `channel_id` `idempotency_key`；v0.5.0 起另有 `segment_id` `segment_version` `segment_memberships`（整棵子樹） |
+| `trace[].evaluated` | 上列鍵＋引擎鍵 `event_id` `event_name` `duration` `wake_at` `template_id` `channel_id` `idempotency_key`；v0.5.0 起另有 `segment_id` `segment_version` `segment_memberships`（整棵子樹）、`message_type` `skip_reason` |
 | 其他欄位（`trigger_snapshot` 的 `event_id` `event_name` `occurred_at` `source_type`、`profile_id`、各 ID 與時間） | 全部明文 |
 
 - `CDP_TRACE_PLAIN_KEYS` 有設定時的解析：以逗號切開、去前後空白，捨棄空字串與 `-`；值為 `-`（或空字串）= 沒有明文鍵、全部遮罩；變數不存在 = 內建預設
@@ -158,7 +158,7 @@
 | 要畫的東西 | 推導 |
 |---|---|
 | 走過的節點 | `trace[].node_id` 的集合；同一節點多次 = 多筆（循環），依 `seq` 列出每次的 `entered_at`／`exited_at`／`out_port`／`decision_reason` |
-| 走過的連線 | 對每個 `out_port` 不為 `null` 的 `trace[i]`：`nodes[trace[i].node_id].outputs[out_port]`；與 `trace[i+1].node_id` 不一致時不畫（定義與軌跡對不上，不推測）。`StartNode` 不寫軌跡：`entry_node` → `trace[0].node_id` 視為已走過 |
+| 走過的連線 | 對每個 `out_port` 不為 `null` 的 `trace[i]`：`nodes[trace[i].node_id].outputs[out_port]`；發送節點的 `out_port` = `skipped` 而沒有接線時改用 `outputs.sent`（v0.5.0，`journeys.md` §4.4）；與 `trace[i+1].node_id` 不一致時不畫（定義與軌跡對不上，不推測）。`StartNode` 不寫軌跡：`entry_node` → `trace[0].node_id` 視為已走過 |
 | 第幾次經過（visit） | 後端不提供，前端自行計算：`trace[i]` 的 visit = 1 ＋ `seq` 比它小且 `node_id` 相同的筆數（`trace` 是完整軌跡，算得出來）。這不是冪等鍵的 `visitSeq`（後者 = `seq`） |
 | 目前位置 | `status` 非終態：`exited_at` 為 `null` 的那筆（= `current_node_id`）；終態：最後一筆，以 `status` 表示結束方式 |
 | 旅程停止（v0.5.0，#354） | 進行中的旅程進度轉 `ABORTED` 時，補完原本未離開的那一列（`exited_at` = 停止時間、`out_port` = `null`、`decision_reason` = 停止原因），不另加一列；沒有未離開的列才新增一列。v0.5.0 前停止的舊資料是兩列（一列未離開、一列停止），不回填：`ABORTED` 時同節點的兩列視為同一步 |
@@ -198,6 +198,8 @@
 | `409` | `AUDIENCE_CONFLICT`／`AUDIENCE_CYCLE`／`AUDIENCE_NAME_TAKEN`／`AUDIENCE_IN_USE` | v0.5.0：`audience.md` §2 | `AUDIENCE_CONFLICT`：重新載入；`AUDIENCE_CYCLE`：依 `errors` 標示欄位；其他顯示 `detail` |
 | `409` | `DEFINITION_EXISTS`／`DISPLAY_NAME_TAKEN`／`FIELD_IN_USE` | v0.5.0：`fields.md` §2 | 顯示 `detail` |
 | `409` | `ENTRY_HOLD_CHANGED`／`ENTRY_HOLD_CLOSED` | v0.5.0：`journeys.md` §4.3 | 重新載入後再決定 |
+| `404` | `SUPPRESSION_NOT_FOUND`／`SUPPRESSION_IMPORT_NOT_FOUND`／`SUPPRESSION_RULE_NOT_FOUND` | v0.5.0：`suppression.md` | 這筆資料不存在 |
+| `409` | `SUPPRESSION_LIFTED`／`SUPPRESSION_RULE_EXISTS`／`SUPPRESSION_RULE_REMOVED`／`SUPPRESSION_RULE_ACTIVE` | v0.5.0：`suppression.md` §3、§5、§6 | 重新載入後再決定 |
 | `503` | `AUDIENCE_QUERY_TIMEOUT` | v0.5.0：受眾計算逾時（`audience.md` §2、`journeys.md` §4.2） | 提示稍後再試或簡化條件 |
 | `429` | `LOGIN_RATE_LIMITED` | v0.2.0：登入失敗達上限（`auth.md` §3）；回應帶 `Retry-After` | 顯示稍後再試，不自動重試；`Retry-After` 可直接讀（同源，不受 CORS 暴露標頭限制；dev proxy 與部署的反向代理須原樣轉送） |
 | `405` | `METHOD_NOT_ALLOWED` | 路由存在、方法不符；回應帶 `Allow` 標頭 | — |
@@ -206,7 +208,7 @@
 | `415` | `UNSUPPORTED_MEDIA_TYPE` | `Content-Type` 不是 `application/json`；回應帶 `Accept` 標頭 | — |
 | 其他 `4xx` | `VALIDATION_FAILED` | 未列的框架 4xx，沿用原 status（`400` 以外不帶 `errors`） | — |
 | `500` | `INTERNAL_ERROR` | 未預期錯誤 | 可重試 |
-| `503` | `SERVICE_UNAVAILABLE` | 資料庫連不上 | 可重試 |
+| `503` | `SERVICE_UNAVAILABLE` | 資料庫連不上；v0.5.0：退訂欄位的計算逾時（`suppression.md` §5） | 可重試 |
 
 - 過渡：`405`／`406` 的專用 code 與 `405` `Allow`、`415` `Accept` 標頭在 FIX-02 實作；之前 `405`／`406` 回 `VALIDATION_FAILED`、兩種標頭皆無（status 已正確）。前端與 §6 範例不依賴這兩個 code
 

@@ -273,7 +273,7 @@ record DeliveryRecord(
 ) {}
 ```
 
-`SkipReason`：`CONSENT` / `FREQUENCY_CAP` / `QUIET_HOURS` / `PRIORITY_LOST` / `BUDGET_EXCEEDED` / `KILL_SWITCH`
+`SkipReason`：`CONSENT` / `FREQUENCY_CAP` / `QUIET_HOURS` / `PRIORITY_LOST` / `BUDGET_EXCEEDED` / `KILL_SWITCH` / `SUPPRESSED`（v0.5.0 起，目前唯一會出現的，`05` §3 ①）
 
 ### 用途
 
