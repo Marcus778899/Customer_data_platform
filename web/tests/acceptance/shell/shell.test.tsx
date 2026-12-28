@@ -30,11 +30,11 @@ async function shell(role: Role = 'EDITOR', name = '陳小美', path = '/') {
 const link = (name: RegExp | string) => screen.getAllByRole('link', { name })[0]
 
 describe('外框：導覽與帳號區', () => {
-  it('導覽「主要導覽」有 旅程、客戶、受眾 三項，順序固定；沒有工作區切換', async () => {
+  it('導覽「主要導覽」有 旅程、客戶、受眾、封鎖名單 四項，順序固定；沒有工作區切換', async () => {
     await shell()
     const nav = screen.getAllByRole('navigation', { name: /主要導覽/ })[0]
     const items = within(nav).getAllByRole('link').map((a) => a.textContent?.trim())
-    expect(items).toEqual(['旅程', '客戶', '受眾'])
+    expect(items).toEqual(['旅程', '客戶', '受眾', '封鎖名單'])
     expect(text()).not.toMatch(/工作區|租戶|workspace/i)
     // 只檢查導覽／外框內；頁面內容（例如查詢頁的狀態下拉）不在此限
     for (const n of screen.getAllByRole('navigation', { name: /主要導覽/ })) expect(within(n).queryByRole('combobox')).toBeNull()
@@ -46,7 +46,7 @@ describe('外框：導覽與帳號區', () => {
     for (const n of screen.getAllByRole('navigation', { name: /主要導覽/ })) {
       // 待處理數是連結裡的數字，比項目名稱前先拿掉
       const items = within(n).getAllByRole('link').map((a) => a.textContent?.replace(/[\d,]/g, '').trim())
-      expect(items).toEqual(['旅程', '等待放行', '客戶', '受眾', '欄位管理'])
+      expect(items).toEqual(['旅程', '等待放行', '客戶', '受眾', '封鎖名單', '欄位管理'])
     }
   })
 
@@ -109,7 +109,7 @@ describe('外框：窄螢幕與無障礙', () => {
     const navs = screen.getAllByRole('navigation', { name: /主要導覽/ })
     expect(navs.length).toBeGreaterThanOrEqual(2)
     for (const n of navs) {
-      expect(within(n).getAllByRole('link').map((a) => a.textContent?.trim())).toEqual(['旅程', '客戶', '受眾'])
+      expect(within(n).getAllByRole('link').map((a) => a.textContent?.trim())).toEqual(['旅程', '客戶', '受眾', '封鎖名單'])
     }
     expect(screen.getAllByRole('link', { name: '修改密碼' }).length).toBeGreaterThanOrEqual(2)
   })

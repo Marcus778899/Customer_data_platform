@@ -197,6 +197,8 @@ export function mockApi(opts: { role?: Role; fields?: Field[]; events?: EventDef
       return json(e)
     }
     if (path === '/api/v1/settings') return json({ time_zone: 'Asia/Taipei' })
+    // suppression.md §5（suppression-list-ui）：欄位管理會查退訂欄位
+    if (path === '/api/v1/suppression-rules' && method === 'GET') return json({ items: [] })
     if (method === 'GET') return json({ items: [], next_cursor: null })
     return problem(404, 'NOT_FOUND')
   }
