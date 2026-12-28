@@ -14,9 +14,9 @@ import { useFetch } from '../../useFetch'
 import { ActionDialogs, type OpenDialog } from './ActionDialogs'
 import { audienceEntries, segmentsOf } from './audienceRefs'
 import { audienceRepinned, audienceSummarize } from './audienceSummary'
-import { DraftCounts } from './DraftCounts'
 import { HeaderActions } from './HeaderActions'
 import { CHANGE_LABEL, diffNodes, headerReason, reviewPageActions, type ActionKey } from './model'
+import { PublishCounts } from './PublishCounts'
 import { useAudienceInfo } from './useAudienceInfo'
 import { WhoEnters } from './WhoEnters'
 
@@ -222,7 +222,7 @@ export function ReviewPage({ id }: { id: string }) {
           </p>
         )}
       </header>
-      {entries.length === 0 ? (
+      {entries.length === 0 && !detail.has_entry_hold ? (
         <>
           {noteCard}
           {roleNotice}
@@ -233,11 +233,19 @@ export function ReviewPage({ id }: { id: string }) {
           {roleNotice}
           <div className="au-ed">
             <div className="rv-main">
-              <WhoEnters journeyId={id} nodes={draft.definition.nodes} names={names} info={info} dict={dict} />
+              {entries.length > 0 && (
+                <WhoEnters journeyId={id} nodes={draft.definition.nodes} names={names} info={info} dict={dict} />
+              )}
               {diff}
             </div>
-            <div className="au-side">
-              <DraftCounts journeyId={id} entries={entries} nameOf={(segmentId) => info.get(segmentId)?.name} action="核准" />
+            <div className="au-side rv-side">
+              <PublishCounts
+                journeyId={id}
+                entries={entries}
+                nameOf={(segmentId) => info.get(segmentId)?.name}
+                action="核准"
+                fresh={detail}
+              />
               {noteCard}
             </div>
           </div>

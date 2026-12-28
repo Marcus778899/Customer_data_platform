@@ -9,6 +9,7 @@ import { Badge, ErrorBox, MoreControls, Skeleton, Time } from '../components/ui'
 import { JOURNEY_STATUS } from '../format'
 import { usePagedList } from '../hooks'
 import { navigate, type Loc } from '../router'
+import { ListBanner } from './entry-holds/ListBanner'
 import { waitText } from './review/model'
 
 /** 篩選鈕：value 是 `status=…` 或 `review_status=…`（空字串 = 全部） */
@@ -109,6 +110,7 @@ export function JourneyListPage({ loc }: { loc: Loc }) {
           <AppLink to="/enrollments">最近的旅程進度</AppLink>
         </div>
       </div>
+      {user.role === 'ADMIN' && <ListBanner />}
       <div className="toolbar">
         <div className="field" style={{ flex: '1 1 280px' }}>
           <label htmlFor="jq">搜尋旅程名稱</label>
@@ -192,6 +194,11 @@ export function JourneyListPage({ loc }: { loc: Loc }) {
                         <AppLink className="tap" to={`/journeys/${encodeURIComponent(j.journey_id)}`}>
                           {j.name}
                         </AppLink>
+                        {j.has_entry_hold && (
+                          <div className="hold-tag">
+                            <Badge tone="warning">有客戶等待放行</Badge>
+                          </div>
+                        )}
                       </td>
                       <td data-label="狀態">
                         <Badge tone={st.tone}>{st.label}</Badge>
