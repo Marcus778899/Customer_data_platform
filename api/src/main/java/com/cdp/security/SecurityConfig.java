@@ -136,6 +136,19 @@ public class SecurityConfig {
                                 V1 + "/fields", V1 + "/fields/**",
                                 V1 + "/event-definitions", V1 + "/event-definitions/**")
                         .access(admin)
+                        // 封鎖名單（auth.md §2）：查詢 VIEWER、加入 EDITOR；解除與退訂欄位落到下面的預設（ADMIN）
+                        .requestMatchers(HttpMethod.GET,
+                                V1 + "/suppressions", V1 + "/suppressions/*",
+                                V1 + "/suppression-imports", V1 + "/suppression-rules")
+                        .access(viewer)
+                        .requestMatchers(HttpMethod.POST,
+                                V1 + "/suppressions", V1 + "/suppression-imports",
+                                V1 + "/suppression-imports/preview")
+                        .access(editor)
+                        .requestMatchers(
+                                V1 + "/suppressions/*/lift", V1 + "/suppression-imports/*/lift",
+                                V1 + "/suppression-rules", V1 + "/suppression-rules/**")
+                        .access(admin)
                         .requestMatchers(V1 + "/entry-holds", V1 + "/entry-holds/**").access(admin)
                         .requestMatchers(V1 + "/users", V1 + "/users/**").access(admin)
                         // 帳號稽核紀錄（auth.md §4.1）：ADMIN（含管理金鑰），只讀

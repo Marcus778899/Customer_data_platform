@@ -152,11 +152,16 @@
 | audience-entry-engine | backend | done | 0 | PR #412 |
 | canvas-card-ui | frontend | done | 2 | PR #413 |
 | entry-baseline-design | architect | done | 0 | PR #416 |
-| canvas-audience-ui | frontend | blocked | 0 | 驗收測試已寫好（fc6ae71），lock 被派工單追加段的兩行說明擋下，等甲方刪除（同 D-088） |
+| canvas-audience-ui | frontend | in-progress | 1 | PR #432；審查 4 項的測試已鎖定（930d51a），frontend 修正中 |
 | advance-retry-fix | backend | done | 0 | PR #420 |
-| suppression-design | architect | review | 1 | PR #419；第 2 輪 qa PASS；等甲方決定 D-109、D-110 後送核可 |
-| field-type-lock-api | backend | review | 1 | PR #422；第 2 輪 qa PASS、CI 全過 |
+| suppression-design | architect | done | 1 | PR #419 |
+| field-type-lock-api | backend | done | 1 | PR #422 |
 | landing-upgrade-guide | backend | done | 0 | PR #425 |
+| suppression-ui | designer | done | 1 | PR #427 |
+| suppression-contract-clarify | architect | done | 0 | PR #429（甲方在 GitHub 直接合併） |
+| suppression-core-api | backend | done | 0 | PR #431 |
+| suppression-send-api | backend | qa | 0 | PR #438；backend 完成（db4d4d5），qa B 與 CI 中 |
+| export-design | architect | qa | 0 | PR #437；qa 驗證中；D-111、D-112 待甲方決定 |
 
 ## 卡住／待甲方決定
 
@@ -267,6 +272,17 @@
 - 開名單匯出設計單時順手改 docs/design/audience.md：第 6、53 行的 suppression-export-design 與「V20 起」已過時；advance-retry-fix 那列改成永久性 SQLSTATE 類別才轉 FAILED、其他一律重試（清單見 DbErrors），並補「寫入失敗一律退避重試、不放棄」。開 suppression-core-api 時寫明帶的那筆已解除時先回 SUPPRESSION_LIFTED；開 suppression-ui 時寫明按人解除不會剩別筆，畫面要補 SUPPRESSION_CHANGED 重讀再確認
 - 開 suppression-core-api 時寫進背景與驗收（field-type-lock-api review「接點」）：指定退訂欄位的交易先用 FieldStore.lockById 鎖欄位列再檢查、寫規則，鎖留到提交；退訂規則的檢查放在 FieldService.requireTypeChangeable 第一行，有就只回退訂那一句；驗收加上指定退訂欄位與改型別同時發生不會兩邊都通過。開 audience-perf-test 時量舊版本進度查詢，慢再加 terminated_at is null（建議 1）
 - 部署 v0.5.0 時：V15 升級帳號與超大列的處理以 tools/landing/README.md「升級（V15）前確認」為準（PR #425，#390 可關閉）；Flyway 帳號不是資料庫擁有者時，先由擁有者收回 PUBLIC 的 TEMPORARY 再重啟，不要改用超級使用者
+- suppression-ui 回報：下一張 designer 單把新元件補進 MASTER.md。開 suppression-list-ui 時寫明：導覽多「封鎖名單」、shell.test.tsx 導覽斷言要同步改；invalid_rows.row 是 values 的位置，要換算成檔案列號。開 canvas-message-type-ui 時寫明：現有面板把沒接「被略過時」寫成旅程結束，跟 journeys.md §4.4 矛盾要改；送審對話框打開時先存檔、再 validate 取 transactional_nodes，讀不到不擋送審。注意：agent 的截圖不可存在主目錄（會擋其他單合併），派有瀏覽器的 agent 時寫明
+- 下張 architect 單順手：docs/domain/rules.md「封鎖名單」補 D-109 整批解除、D-110 解除後重送；契約範例的客戶 ID 換成合法 ULID（suppression-contract-clarify qa 建議 1、4）
+- 開 suppression-list-ui 時帶上視覺評審剩的 3 點（.agent/reports/suppression-ui.visual.md 第 2 輪）：375 退訂句斷詞、641～1100 上傳結果區太寬、解除失敗的兩格要顯示原因欄。工具摩擦（2026-12-28）：PR 在 GitHub 上直接合併後，ae pr merge 報「commit 不一致」、不會補記已合併，只能用 ae task close 結案，issue 留言會寫成「完成，不合併」（#429 實際已合併），請流程維護者檢查
+- 開 suppression-list-ui、canvas-message-type-ui 時：背景、負責檔案、驗收測試照 .agent/tasks/suppression-ui.md 檔尾追加的「開單時要帶的接點」（architect 審查第 1 輪；suppression-ui.review.md 之後會被下一輪覆寫）；suppression-list-ui 的驗收測試要含 web/tests/acceptance/shell/ 與 web/tests/acceptance/field-registry-ui/。視覺評審剩的 3 點改由 suppression-ui 這輪處理，前端單不用帶
+- 開 suppression-list-ui 時帶上視覺評審第 3 輪的 3 點：整批解除說明拆成兩點（不再自動封鎖／重新指定時符合的人會全部再封鎖）；641～1100 上傳頁「格式不對」卡片左右內距對齊結果卡；三格 409 的「請看過再決定。」不斷行。另要查同一欄位是否又被重新指定，換用對應說明
+- v0.5.0 部署注意（V20）：升級會掃 journey_definition 與 journey 全表清掉 message_type 鍵。開 audience-perf-test 時加量：10 萬客戶下指定退訂欄位的耗時（期間 PUT /profiles 與收件區寫入會等，超過 CDP_AUDIENCE_QUERY_TIMEOUT 回 503）、封鎖名單清單與兩個總數。下張 architect 單評估：上傳的 email 正規化後超過 320 字元當格式不對，要不要寫進 suppression.md §4
+- 開 suppression-list-ui 時：三種重讀結果、超過 100 筆、整批解除用哪一句，做法照 .agent/reports/suppression-ui.review.md（第 2 次審查，APPROVE 56fc73b）「前端單採用的做法」；下一張 designer 單追認：退訂欄位那一批的說明拆成兩點、「這次沒有解除」的開頭
+- 開 suppression-send-api 與名單匯出設計單時：接點照 .agent/tasks/suppression-core-api.md 檔尾追加（architect 審查）。重點：suppression-send-api 必須跟 V20 同一版發佈，已跑過 V20 的開發環境上線前先查一次草稿有沒有 message_type 鍵；匯出設計要定清楚快照建好後才被封鎖的人看不看得到（會改變 D-102、D-104 的意思就問甲方）。audience-perf-test 加量：封鎖名單兩個總數、已解除清單、matched=false 篩選、指定退訂欄位時客戶寫入等多久
+- 下一張 designer 單定文案（canvas-audience-ui qa 建議 1～4，見 .agent/tasks/canvas-audience-ui.md 檔尾追加）：切成受眾入口後，引用事件屬性的條件列誤寫「請管理員啟用欄位」；進度步驟「他在「X」裡，走「否」」讀起來像因果；審核頁「誰會進入」漏列事件入口（多入口、API 建立時）；核准對話框讀草稿失敗時人數區沒有說明。追認試算的「另有 N 項條件還沒填完，沒有算進去。」
+- 開 entry-hold-ui、canvas-message-type-ui 時：接點照 .agent/tasks/canvas-audience-ui.md 檔尾追加的 architect 審查。entry-hold-ui 的負責檔案要加 web/src/pages/JourneyEditorPage.tsx，並補核准對話框讀草稿失敗的狀態（不再等 designer 定文案）；canvas-message-type-ui 要用到 useDraftEditor.ts，transactional_nodes 型別由 suppression-list-ui 設成選填
+- 下一張 designer 單（canvas-audience-ui 審查）：間接引用的受眾換版在審核頁差異怎麼寫；審核頁受眾明細載入中與查詢失敗都寫「指定的受眾」；追認「誰會進入」事件入口的句子。受眾入口下事件屬性條件的文案定案後，後端 JourneyDependencyCheck 的訊息要一起改
 
 ## 注意事項（踩過的坑）
 

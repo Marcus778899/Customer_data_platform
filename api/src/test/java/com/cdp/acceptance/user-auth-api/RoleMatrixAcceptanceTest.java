@@ -80,7 +80,22 @@ class RoleMatrixAcceptanceTest {
             // /users：ADMIN session 與管理金鑰
             new Api("GET", "/api/v1/users", null, List.of("ADMIN_KEY", "ADMIN")),
             new Api("POST", "/api/v1/users", "{}", List.of("ADMIN_KEY", "ADMIN")),
-            new Api("PATCH", "/api/v1/users/" + ID, "{}", List.of("ADMIN_KEY", "ADMIN")));
+            new Api("PATCH", "/api/v1/users/" + ID, "{}", List.of("ADMIN_KEY", "ADMIN")),
+            // v0.5.0 封鎖名單（suppression.md）：GET 檢視者以上、加入編輯者以上、解除與退訂欄位只有 ADMIN（含管理金鑰）
+            new Api("GET", "/api/v1/profiles/" + ID + "/suppression", null, READERS),
+            new Api("GET", "/api/v1/suppressions", null, READERS),
+            new Api("GET", "/api/v1/suppressions/" + ID, null, READERS),
+            new Api("GET", "/api/v1/suppression-imports", null, READERS),
+            new Api("GET", "/api/v1/suppression-rules", null, READERS),
+            new Api("POST", "/api/v1/suppressions", "{}", WRITERS_AND_ADMIN_KEY),
+            new Api("POST", "/api/v1/suppression-imports/preview", "{}", WRITERS_AND_ADMIN_KEY),
+            new Api("POST", "/api/v1/suppression-imports", "{}", WRITERS_AND_ADMIN_KEY),
+            new Api("POST", "/api/v1/suppressions/" + ID + "/lift", "{}", List.of("ADMIN_KEY", "ADMIN")),
+            new Api("POST", "/api/v1/suppression-imports/" + ID + "/lift", "{}", List.of("ADMIN_KEY", "ADMIN")),
+            new Api("POST", "/api/v1/suppression-rules/preview", "{}", List.of("ADMIN_KEY", "ADMIN")),
+            new Api("POST", "/api/v1/suppression-rules", "{}", List.of("ADMIN_KEY", "ADMIN")),
+            new Api("POST", "/api/v1/suppression-rules/" + ID + "/remove", null, List.of("ADMIN_KEY", "ADMIN")),
+            new Api("POST", "/api/v1/suppression-rules/" + ID + "/lift", "{}", List.of("ADMIN_KEY", "ADMIN")));
 
     private String cookie(String role) throws Exception {
         synchronized (COOKIES) {
