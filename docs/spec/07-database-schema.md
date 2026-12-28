@@ -461,7 +461,7 @@ DDL 正本為 `api/src/main/resources/db/migration/` 的 V3、V4；實作：FIX-
 
 ## 12. v0.2.0 起新增（V5～V22；設計見 `docs/design/DESIGN-03.md`、`DESIGN-05.md`、`landing.md`、`user-audit.md`、`audience.md`、`suppression.md`、`export.md`）
 
-DDL 正本為各支 migration；這裡只記語意。全部時間取注入的 `Clock`。
+DDL 正本為各支 migration；這裡只記語意。全部時間取注入的 `Clock`；例外是 V22 的 view，外部帳號直接查，只能用資料庫的 `now()`。
 
 | 表 | 欄位（型別依 §2） | 鍵、索引、約束 |
 |---|---|---|
@@ -640,22 +640,22 @@ DDL 正本為各支 migration；這裡只記語意。全部時間取注入的 `C
 | 項目 | 規則 |
 |---|---|
 | `audience_export`（紀錄，不刪列、不含名單內容） | PK `export_id`；`segment_id`、`segment_version`、`segment_name`、`audience_versions` JSONB（含間接引用的固定版本，同 V18）、`columns` JSONB（`ExportColumn[]`）、`status`（`PREPARING`／`READY`／`FAILED`；`EXPIRED` 不存，由 `READY` 且 `expires_at <= now` 推得）、`failure`、`attempts` INT 預設 0、`members`／`suppressed`／`no_identifier`／`exported`／`consent_unknown` INT、`identifier_counts` JSONB、`created_by` NOT NULL、`created_at`、`snapshot_at`、`csv_expires_at`、`expires_at`、`purged_at` |
-| `audience_export` CHECK | `READY` 時計數與 `snapshot_at`、兩個期限必有，其他狀態必無；`members = suppressed + no_identifier + exported`；`(status = 'FAILED') = (failure IS NOT NULL)`；`snapshot_at < csv_expires_at <= expires_at`；`purged_at` 只有 `READY` 可有。可能得 NULL 的比較包 `coalesce(…, false)` |
+| `audience_export` CHECK | `READY` 時計數與 `snapshot_at`、兩個期限必有，其他狀態必無；`members = suppressed + no_identifier + exported`；`(status = 'FAILED') = (failure IS NOT NULL)`；`snapshot_at < csv_expires_at < expires_at`（至少差 1 天由啟動檢查保證，契約 §5）；`purged_at` 只有 `READY` 可有。可能得 NULL 的比較包 `coalesce(…, false)` |
 | `audience_export` 索引 | `(created_at DESC, export_id DESC)`；`(segment_id, created_at DESC, export_id DESC)`；unique `(segment_id, created_by) WHERE status = 'PREPARING'`（契約 `EXPORT_IN_PROGRESS`）；`(expires_at) WHERE status = 'READY' AND purged_at IS NULL`（清理） |
 | `audience_export_member`（快照，到期刪） | PK `(export_id, row_no)`；`profile_id`、`identifiers` JSONB（鍵 = `IdentifierType`）、`attributes` JSONB（鍵 = 屬性鍵；值為 `null` 或沒有的鍵不存）；`export_id` 外鍵。`profile_id` 只供核心判斷「之後被封鎖」，不對外輸出 |
 | `audience_export_event`（只 `INSERT`） | PK `event_id`；`seq` identity、`export_id` 外鍵、`at`、`actor_id` NOT NULL、`action`（`DOWNLOADED`／`SHARED`／`UNSHARED`）、`reader`（只有後兩種有值）；`(export_id, at DESC, seq DESC)` |
-| 製作 | 先以獨立交易 `attempts + 1`（已達 3 → `FAILED`／`PROCESSING_FAILED`），再於一個交易 `FOR UPDATE SKIP LOCKED` 取得該列、`SET LOCAL statement_timeout`，用一句 SQL：成員（`memberSql`，`pins` = `audience_versions`）→ `NOT EXISTS` 封鎖（`SuppressionSql.suppressedProfileIds()`）→ `DISTINCT ON (profile_id, id_type) … ORDER BY created_at DESC, id_value` 挑識別碼 → 寫快照 → 回傳計數；同交易轉 `READY`。逾時、超過 1,000,000 列、永久性錯誤（`DbErrors`）轉 `FAILED`，其他留 `PREPARING` 下一輪再試 |
-| 清理 | 每輪取到期的快照，`audience_export_member` 每個交易最多刪 5,000 列（`SKIP LOCKED`，多實例可並行），刪到 0 列時寫 `purged_at` |
+| 製作 | 先以獨立交易取一列 `PREPARING`（`FOR UPDATE SKIP LOCKED`）：`attempts` 已達 3（上次做到一半服務停掉）→ `FAILED`／`PROCESSING_FAILED`，否則 `attempts + 1`；再於一個交易 `FOR UPDATE SKIP LOCKED` 取得該列、`SET LOCAL statement_timeout`，用一句 SQL：成員（`memberSql`，`pins` = `audience_versions`）→ `NOT EXISTS` 封鎖（`SuppressionSql.suppressedProfileIds()`）→ `DISTINCT ON (profile_id, id_type) … ORDER BY created_at DESC, id_value` 挑識別碼 → 寫快照 → 回傳計數；同交易轉 `READY`。出錯時整個交易回滾，另開交易依契約 §3「製作時發生」表處理：逾時（SQLSTATE `57014`，先於 `DbErrors` 判斷）、`exported` 超過 1,000,000、永久性或非資料庫錯誤立刻 `FAILED`；暫時性錯誤留 `PREPARING` 下一輪再做，`attempts` 已是 3 就 `FAILED` |
+| 清理 | 每輪取到期（`expires_at <= now`）的快照，`audience_export_member` 每個交易最多刪 5,000 列（`SKIP LOCKED`，多實例可並行），刪到 0 列時寫 `purged_at` |
 | 相容與 down | expand，只加表；`DROP TABLE audience_export_event, audience_export_member, audience_export;`（失去全部匯出紀錄，執行前先備份 `audience_export`、`audience_export_event`；先退 V22） |
 
 ### V22：出件區（`docs/contracts/export.md` §6；設計 `docs/design/export.md`）
 
 | 項目 | 規則 |
 |---|---|
-| `audience_export_reader` | PK `(export_id, reader_oid)`；`reader`（帳號名稱，供顯示）、`reader_oid` OID、`shared_by`、`shared_at`；收回與快照清完時刪列（歷程在 `audience_export_event`） |
+| `audience_export_reader` | PK `(export_id, reader)`；`reader`（帳號名稱）、`reader_oid` OID（放的當下那個帳號；同名重建後重新放就更新這一列）、`shared_by`、`shared_at`；收回與快照清完時刪列（歷程在 `audience_export_event`） |
 | 角色與 schema | 群組角色 `cdp_outbound_reader`（`NOLOGIN`，不存在才建，需 `CREATEROLE`）；schema `outbound`：`REVOKE ALL … FROM PUBLIC`、`GRANT USAGE` 給群組；只授權兩個 view 的 `SELECT`，底表不授權 |
-| view | `outbound.list`、`outbound.list_member`：`security_barrier`、擁有者權限讀底表。條件都是 `status = 'READY' AND expires_at > now()`，且 `reader_oid` = `session_user` 的 OID（查 `pg_catalog.pg_roles`）；`list_member` 另加 `NOT EXISTS` 封鎖（內容同 `SuppressionSql.suppressedProfileIds()`；view 裡是第二份，改「被封鎖」的定義時兩邊一起改，驗收要有同一組資料兩邊結果相同的測試）。view 內的表一律寫 schema 名 |
-| 讀取帳號清單 | 群組的直接成員、不帶 `ADMIN`、不是超級使用者（同 `tools/landing/sender-revoke.sql` 的判斷：PostgreSQL 16 起建立群組的帳號會自動帶 `ADMIN` 加入，不可算進來）；`rolcanlogin` = false 為 `REVOKED` |
+| view | `outbound.list`、`outbound.list_member`：`security_barrier`、擁有者權限讀底表。條件都是 `status = 'READY' AND expires_at > now()`，且 `reader` = `session_user`、`reader_oid` = `session_user` 的 OID（查 `pg_catalog.pg_roles`）兩者都要相符；`list_member` 另加 `NOT EXISTS` 封鎖（內容同 `SuppressionSql.suppressedProfileIds()`；view 裡是第二份，改「被封鎖」的定義時兩邊一起改，驗收要有同一組資料兩邊結果相同的測試）。view 內的表一律寫 schema 名 |
+| 讀取帳號清單 | 群組的直接成員、不帶 `ADMIN`、不是超級使用者（同 `tools/landing/sender-revoke.sql` 的判斷：PostgreSQL 16 起建立群組的帳號會自動帶 `ADMIN` 加入，不可算進來）；`rolcanlogin` = false 為 `REVOKED`。`audience_export_reader` 的列在這份清單裡找不到名稱與 OID 都相符的 → `MISSING` |
 | 相容與 down | expand。先撤銷並 `DROP` 每個讀取帳號，再 `DROP SCHEMA outbound CASCADE; DROP TABLE audience_export_reader; DROP ROLE cdp_outbound_reader;` |
 
 ### relay（`effect_outbox`，不需 migration）

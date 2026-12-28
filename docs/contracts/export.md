@@ -9,7 +9,7 @@
 
 ## §1 名單怎麼算
 
-一次匯出 = 建立當下把受眾算一次、存成名單快照；CSV 與出件區都讀這一份，不會隨受眾變動。
+一次匯出 = 建立後由背景把受眾算一次（那一刻是 `snapshot_at`）、存成名單快照；CSV 與出件區都讀這一份，不會隨受眾變動。
 
 | 步驟 | 規則 |
 |---|---|
@@ -34,18 +34,18 @@
 | `ExportStatus` | — | enum | `PREPARING`（製作中）`READY` `FAILED`（終態）`EXPIRED`（終態；到了 `expires_at` 就是，不等實際刪除） |
 | `ExportColumn` | `kind` | enum | `IDENTIFIER`、`ATTRIBUTE` |
 | | `key` | string | `IdentifierType`，或屬性鍵 |
-| | `header` | string | CSV 欄名（§4），建立時固定 |
+| | `header` | string | 欄名（§4），建立時固定；這裡與出件區都是原文，防公式的 `'` 只在 CSV 加 |
 | | `field_id` `data_type` `sensitivity` | string \| null | 只有 `ATTRIBUTE` 有值，建立當下的 |
 | `Export` | `export_id` | string（ULID） | |
 | | `segment_id` `segment_name` `segment_version` | string、string、int | 建立當下的；受眾之後改名、刪除都不變 |
 | | `status` | `ExportStatus` | |
-| | `failure` | enum \| null | `FAILED` 必有：`QUERY_TIMEOUT`（計算太久）`TOO_MANY_ROWS`（超過 1,000,000 人）`PROCESSING_FAILED` |
+| | `failure` | enum \| null | `FAILED` 必有：`QUERY_TIMEOUT`（計算太久）`TOO_MANY_ROWS`（`exported` 超過 1,000,000）`PROCESSING_FAILED`；各在什麼情況見 §3 |
 | | `columns` | `ExportColumn[]` | 先識別碼（固定順序）、後屬性（依請求順序） |
 | | `counts` | `ExportCounts` \| null | 快照當下；`PREPARING`、`FAILED` 為 `null`，`EXPIRED` 保留 |
 | | `created_by` `created_at` | `UserRef`、time | |
 | | `snapshot_at` `csv_expires_at` `expires_at` | time \| null | 名單的時間、CSV 可下載到何時、快照保留到何時（§5）；`PREPARING`、`FAILED` 為 `null` |
-| | `csv_available` | bool | 現在能不能下載 |
-| | `readers` | `{ "name", "status", "shared_by", "shared_at" }[]` | 現在讀得到這份名單的出件區帳號，依 `name`；`status` 同 `OutboundReader`，另有 `MISSING`（帳號已從資料庫刪除）；`EXPIRED` 為 `[]` |
+| | `csv_available` | bool | 現在能不能下載：`READY` 且還沒到 `csv_expires_at` |
+| | `readers` | `{ "name", "status", "shared_by", "shared_at" }[]` | 這份名單放給哪些出件區帳號，依 `name`，**同一個 `name` 最多一筆**；`status` 同 `OutboundReader`，另有 `MISSING`：當時放的那個帳號已經不在（刪除、刪掉後同名重建、改名、移出出件區），現在沒有人能憑這一筆讀到名單；`EXPIRED` 為 `[]` |
 | | `purged_at` | time \| null | 快照內容實際刪除的時間 |
 | `ExportEvent` | `event_id` `at` `actor` | string、time、`UserRef` | |
 | | `action` `reader` | enum、string \| null | `DOWNLOADED`（`reader` = `null`）、`SHARED`、`UNSHARED` |
@@ -58,20 +58,29 @@
 | Method | Path | Request | 成功 | 錯誤 |
 |---|---|---|---|---|
 | POST | `/api/v1/exports/preview` | `segment_id`、`identifiers`（`IdentifierType[]`，0–5 個） | `200` `{ "segment_version", "counts": ExportCounts, "as_of" }`；最新版本，不寫入。`identifiers` 為 `[]` 時 `exported` = 0 | `400`、`404` `AUDIENCE_NOT_FOUND`、`503` `AUDIENCE_QUERY_TIMEOUT` |
-| POST | `/api/v1/exports` | `segment_id`、`segment_version`（預覽拿到的）、`identifiers`（1–5 個）、`attributes`（`field_id[]`，0–50 個，必填、可為 `[]`） | `201` `Export`（`PREPARING`），背景製作 | `400`、`404` `AUDIENCE_NOT_FOUND`、`409` `AUDIENCE_CONFLICT`（版本不是最新）／`EXPORT_IN_PROGRESS`（同一人對同一受眾還有一份在製作） |
+| POST | `/api/v1/exports` | `segment_id`、`segment_version`（預覽拿到的）、`identifiers`（1–5 個）、`attributes`（`field_id[]`，0–50 個，必填、可為 `[]`） | `201` `Export`（`PREPARING`），背景製作 | 依序檢查：`400` → `404` `AUDIENCE_NOT_FOUND` → `409` `AUDIENCE_CONFLICT`（版本不是最新）→ `409` `EXPORT_IN_PROGRESS`（同一人對同一受眾還有一份在製作） |
 | GET | `/api/v1/exports` | 皆選填：`segment_id`、`status`（逗號分隔）、`cursor`、`limit`（1–100，預設 20） | `200` `Page<Export>`，依 `created_at` 新到舊 | `400` |
 | GET | `/api/v1/exports/{export_id}` | — | `200` `{ "export": Export, "suppressed_since": int \| null }`：快照裡現在被封鎖的人數；不是 `READY` 為 `null`。現在會輸出的列數 = `exported` − `suppressed_since` | `404` `EXPORT_NOT_FOUND` |
 | GET | `/api/v1/exports/{export_id}/events` | `cursor`、`limit`（同上） | `200` `Page<ExportEvent>`，依 `at` 新到舊 | `400`、`404` |
-| GET | `/api/v1/exports/{export_id}/csv` | — | `200` CSV（§4） | `404`、`409` `EXPORT_NOT_READY`（`PREPARING`、`FAILED`）／`EXPORT_CSV_EXPIRED`（過了 `csv_expires_at`） |
+| GET | `/api/v1/exports/{export_id}/csv` | — | `200` CSV（§4） | `404`、`409` `EXPORT_NOT_READY`（`PREPARING`、`FAILED`）／`EXPORT_CSV_EXPIRED`（到了 `csv_expires_at`，含 `EXPIRED`）。`HEAD` 不支援 → `405`，不記下載 |
 | GET | `/api/v1/outbound-readers` | — | `200` `{ "items": OutboundReader[] }`，依 `name`；沒有帳號 = `[]` | — |
-| PUT | `/api/v1/exports/{export_id}/readers/{name}` | — | `200` `Export`；已經放過 → 不變、不另記一筆 | `404` `EXPORT_NOT_FOUND`／`OUTBOUND_READER_NOT_FOUND`、`409` `EXPORT_NOT_READY`／`EXPORT_EXPIRED`／`OUTBOUND_READER_REVOKED` |
-| DELETE | `/api/v1/exports/{export_id}/readers/{name}` | — | `200` `Export`；本來就沒有 → 不變、不另記一筆。任何狀態都可收回 | `404` `EXPORT_NOT_FOUND` |
+| PUT | `/api/v1/exports/{export_id}/readers/{name}` | — | `200` `Export`；已經放給這個帳號 → 不變、不另記一筆。同名那筆是 `MISSING` → 換成現在這個帳號（`shared_by`、`shared_at` 更新），記一筆 `SHARED` | 依序檢查：`404` `EXPORT_NOT_FOUND` → `409` `EXPORT_NOT_READY`／`EXPORT_EXPIRED` → `404` `OUTBOUND_READER_NOT_FOUND` → `409` `OUTBOUND_READER_REVOKED`（放過之後才撤銷的也是） |
+| DELETE | `/api/v1/exports/{export_id}/readers/{name}` | — | `200` `Export`；移除這個 `name` 的那一筆（`MISSING`、`REVOKED` 也可以），記一筆 `UNSHARED`。`readers` 裡沒有這個 `name`（含 `EXPIRED`）→ 不變、不另記一筆 | `404` `EXPORT_NOT_FOUND` |
 
 - `attributes` 只收 `ACTIVE`、`scope` = `PROFILE` 的欄位；`identifiers`、`attributes` 不可重複。不符 → `400`，`errors[].field` 如 `attributes[2]`
 - **高度敏感（`RESTRICTED`）欄位不能匯出**（**待決定 1**）→ `400`，`message`「「身分證字號」是高度敏感欄位，不能匯出」。受眾條件用到高度敏感欄位不影響匯出。名單做好後才改成高度敏感的欄位，已做好的名單不變
 - 屬性預設不勾、個資欄位的提醒由前端做；API 只看送來的清單
-- 製作：`PREPARING` 在數秒內開始；逾時（`CDP_EXPORT_TIMEOUT`）與超過人數上限直接 `FAILED`，其他錯誤或服務重啟最多試 3 次。`FAILED` 不留任何名單內容；要重來就再建一份
-- 製作期間受眾被改、被刪、欄位被停用，都照建立當下的設定做完
+- 製作：前面沒有別份在做時，數秒內開始；最多做 3 次。`FAILED` 不留任何名單內容；要重來就再建一份
+
+| 製作時發生 | 結果 |
+|---|---|
+| 超過 `CDP_EXPORT_TIMEOUT` | 立刻 `FAILED`／`QUERY_TIMEOUT` |
+| 要放進名單的人（`exported`）超過 1,000,000（剛好 1,000,000 可以） | 立刻 `FAILED`／`TOO_MANY_ROWS` |
+| 重試也不會好的錯誤：永久性的資料庫錯誤（清單同 `J/audience/DbErrors`）、非資料庫錯誤 | 立刻 `FAILED`／`PROCESSING_FAILED` |
+| 暫時性的資料庫錯誤（`DbErrors.isTransient`，逾時除外） | 留在 `PREPARING`，下一輪再做；第 3 次也失敗就當場 `FAILED`／`PROCESSING_FAILED` |
+| 做到一半服務停掉 | 算一次；重啟後再做，已經用完 3 次就 `FAILED`／`PROCESSING_FAILED` |
+
+- 製作要幾秒到幾分鐘，這段期間的變動：受眾的條件、引用的受眾、`columns`（含欄名與敏感等級）照**建立當下**；客戶資料、識別碼、封鎖、退訂欄位的指定、條件裡用到的欄位型別照**製作當下**（`snapshot_at`）。欄位型別剛好在這段期間被改，成員就跟當下的 `/exports/preview`、受眾人數同一套算法，不擋改型別（`fields.md` §4 的 `FIELD_IN_USE` 不看匯出）
 - `SHARED`、`UNSHARED` 與變更同一交易
 
 ## §4 CSV
@@ -79,13 +88,14 @@
 | 項目 | 規則 |
 |---|---|
 | 標頭 | `Content-Type: text/csv; charset=utf-8`、`Cache-Control: no-store`、`Content-Disposition: attachment`，檔名 `<受眾名稱>-<snapshot_at 日期，平台時區，YYYYMMDD>.csv`（`filename*` UTF-8；受眾名稱裡的控制字元與 `\ / : * ? " < > \|` 換成 `_`；另給 ASCII 的 `filename="export-<export_id>.csv"`） |
-| 編碼與格式 | UTF-8 帶 BOM；逗號分隔、換行 CRLF（RFC 4180）；第一列是欄名；有值的格一律用 `"` 包住（空字串是 `""`），內文的 `"` 寫兩次；沒有值的格兩個逗號之間什麼都不寫 |
+| 編碼與格式 | UTF-8 帶 BOM；逗號分隔、換行 CRLF（RFC 4180）；第一列是欄名，**每一列後面都有 CRLF，包括最後一列**；一個人都沒有時（照樣是 `READY`）只有欄名那一列。有值的格一律用 `"` 包住（空字串是 `""`），內文的 `"` 寫兩次；沒有值的格兩個逗號之間什麼都不寫 |
 | 識別碼欄名 | `EMAIL`「Email」、`PHONE`「手機」、`MEMBER_ID`「會員編號」、`LINE_USER_ID`「LINE 使用者 ID」、`DEVICE_ID`「裝置 ID」 |
 | 屬性欄名 | 欄位的 `display_name`；跟前面的欄名相同（不分大小寫）時加上代碼：`手機（mobile）` |
 | 值 | 原值，不遮罩；識別碼是正規化後的（手機 `+886912345678`）；字串照原文、數字與布林照 JSON 寫法、陣列與物件寫成 JSON；`null` 與沒有這個鍵 = 沒有值 |
+| 列的順序 | 依快照的 `row_no`：同一份名單每次下載順序相同，但誰排在前面沒有意義、不保證 |
 | 沒有客戶 ID | CSV 與出件區都不輸出平台的客戶 ID |
 
-**防止試算表把內容當公式**（欄名也適用）：先略過開頭的空白與控制字元，第一個字是 `=` `+` `-` `@` 或全形 `＝` `＋` `－` `＠`，或整格以 Tab、CR、LF 開頭 → 最前面加一個 `'`。整格符合 `^[+-]?[0-9]+(\.[0-9]+)?$` 的（手機、負數）不加。
+**防止試算表把內容當公式**（欄名也適用）：先略過開頭的空白與看不見的字元（Unicode 類別 `Cc` `Cf` `Zs` `Zl` `Zp`：含 Tab、全形空白 U+3000、不換行空白 U+00A0、零寬字元），第一個字是 `=` `+` `-` `@` 或全形 `＝` `＋` `－` `＠`，或整格以 Tab、CR、LF 開頭 → 最前面加一個 `'`。整格符合 `^[+-]?[0-9]+(\.[0-9]+)?$` 的（手機、負數）不加。
 
 | 原值 | CSV 裡 | 原值 | CSV 裡 |
 |---|---|---|---|
@@ -96,18 +106,25 @@
 | `+1+cmd\|' /C calc'!A0` | `"'+1+cmd\|' /C calc'!A0"` | `["a","b"]`（陣列） | `"[""a"",""b""]"` |
 
 - 每次下載先寫好一筆 `DOWNLOADED`（誰、何時）才送出第一個位元組；寫不進去就不給檔案。中途失敗也算一次
-- 邊讀邊送，不在伺服器存檔。開始下載後才過期的照樣給完
+- 邊讀邊送，不在伺服器存檔。開始下載後才到 `csv_expires_at` 的照樣給完，但最晚到 `expires_at`（至少再 1 天，§5）：到那時還沒下載完就中斷連線
 - 開始送出後出錯：直接中斷連線，瀏覽器顯示下載失敗；不會用一份看起來完整、其實缺列的檔案結束，也不會把錯誤內容接在檔案後面
 
 ## §5 保留與刪除（D-104）
 
 | 內容 | 何時不能再讀 | 何時刪除 |
 |---|---|---|
-| CSV | `csv_expires_at` = `snapshot_at` + `CDP_EXPORT_CSV_RETENTION`（預設 7 天） | 平台不存 CSV 檔，過期後不再產生 |
-| 快照（識別碼、屬性值、客戶 ID） | `expires_at` = `snapshot_at` + `CDP_EXPORT_RETENTION`（預設 180 天）；API 與出件區都以時間判斷，不等刪除 | 過期後由背景分批刪除，刪完寫 `purged_at`；失敗就下一輪再試，過期滿 1 天還沒刪完記一筆 `log.error`（只有 `export_id`） |
+| CSV | `csv_expires_at` = `snapshot_at` + `CDP_EXPORT_CSV_RETENTION`（預設 7 天） | 平台不存 CSV 檔，到期後不再產生 |
+| 快照（識別碼、屬性值、客戶 ID） | `expires_at` = `snapshot_at` + `CDP_EXPORT_RETENTION`（預設 180 天）；API 與出件區都以時間判斷，不等刪除 | 到期後由背景分批刪除，刪完寫 `purged_at`；失敗就下一輪再試，到期滿 1 天還沒刪完記一筆 `log.error`（只有 `export_id`） |
 | `Export`、`ExportEvent` | 一直可查 | 不刪 |
 
-- 兩個期限在快照做好時寫進紀錄；之後改設定只影響新的匯出。設定不是正的期間、或 CSV 期限比快照長 → 後端拒絕啟動
+- 期限那一刻就算到期（`now >= csv_expires_at` 不能下載，`now >= expires_at` 是 `EXPIRED`）
+- 兩個期限在快照做好時寫進紀錄；之後改設定只影響新的匯出
+
+| 設定 | 沒設或空白 | 可用範圍（不符或不是期間格式 → 後端拒絕啟動，訊息寫出變數名稱） |
+|---|---|---|
+| `CDP_EXPORT_CSV_RETENTION` | `P7D` | 1 秒～7 天：只能調短（D-104） |
+| `CDP_EXPORT_RETENTION` | `P180D` | 最長 180 天：只能調短（D-104）；至少比 `CDP_EXPORT_CSV_RETENTION` 長 1 天 |
+| `CDP_EXPORT_TIMEOUT` | `PT5M` | 1 秒～1 小時 |
 
 ## §6 出件區（資料庫帳號讀的 view）
 
@@ -118,7 +135,7 @@
 | view | 欄位 | 說明 |
 |---|---|---|
 | `outbound.list` | `list_id` text、`name` text、`taken_at` `shared_at` `expires_at` timestamptz、`columns` jsonb | `list_id` = `export_id`，`name` = `segment_name`，`taken_at` = `snapshot_at`；`columns` = `ExportColumn[]`（只有 `kind` `key` `header` `data_type`） |
-| `outbound.list_member` | `list_id` text、`row_no` int、`identifiers` jsonb、`attributes` jsonb | 一人一列。`identifiers` 以 `IdentifierType` 為鍵，`attributes` 以屬性鍵為鍵、保留 JSON 型別；沒有值的鍵不出現。不加 `'`（§4 只管 CSV）。`row_no` 在同一份名單內唯一、可用來分批讀，順序沒有意義、可能跳號 |
+| `outbound.list_member` | `list_id` text、`row_no` int、`identifiers` jsonb、`attributes` jsonb | 一人一列，只有匯出時勾選的識別碼與屬性。`identifiers` 以 `IdentifierType` 為鍵，`attributes` 以屬性鍵為鍵、保留 JSON 型別；沒有值的鍵不出現。不加 `'`（§4 只管 CSV）。`row_no` 在同一份名單內唯一、可用來分批讀，順序沒有意義、可能跳號 |
 
 | 出件區帳號做 | 結果 |
 |---|---|
@@ -133,7 +150,7 @@
 | 換密碼 | `tools/outbound/reader-rotate.sql` | 舊密碼立即失效；不會重新啟用已撤銷的帳號 |
 
 - 撤銷與換密碼只接受出件區帳號（`cdp_outbound_reader` 的直接成員、不帶 `ADMIN`、不是超級使用者、不是執行者本身），其他一律失敗
-- 帳號刪掉後用同一個名稱重建，是另一個帳號：看不到以前放給舊帳號的名單，管理員要重新放
+- 帳號刪掉後用同一個名稱重建，是另一個帳號：看不到以前放給舊帳號的名單，那一筆在 `readers` 顯示 `MISSING`，管理員要重新放（§3 `PUT`）。帳號改名也一樣
 
 ## §7 範例
 
@@ -155,7 +172,7 @@
   "suppressed_since": 1 }
 ```
 
-`GET …/csv`（37 − 1 = 36 列資料，前兩列）
+`GET …/csv`（37 − 1 = 36 列資料，這裡只列其中兩列；順序不保證）
 
 ```text
 "Email","手機","會員等級"
