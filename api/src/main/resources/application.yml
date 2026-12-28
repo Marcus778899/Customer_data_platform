@@ -88,6 +88,11 @@ cdp:
     scan-interval: ${CDP_AUDIENCE_SCAN_INTERVAL:PT5M}
     scan-timeout: ${CDP_AUDIENCE_SCAN_TIMEOUT:PT60S}
     entry-hold-threshold: ${CDP_AUDIENCE_ENTRY_HOLD_THRESHOLD:1000}
+  export:
+    # 名單匯出（export.md §5）：兩個期限只能比 D-104 短；超出範圍拒絕啟動
+    csv-retention: ${CDP_EXPORT_CSV_RETENTION:P7D}
+    retention: ${CDP_EXPORT_RETENTION:P180D}
+    timeout: ${CDP_EXPORT_TIMEOUT:PT5M}
   delivery:
     requeue-delay: ${DELIVERY_REQUEUE_DELAY}
     shutdown-timeout: ${DELIVERY_SHUTDOWN_TIMEOUT}

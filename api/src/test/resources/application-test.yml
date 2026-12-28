@@ -18,7 +18,7 @@ spring:
   task:
     scheduling:
       pool:
-        size: 7
+        size: 8
 server:
   port: 0
   servlet:
@@ -62,6 +62,10 @@ cdp:
     scan-interval: PT0.2S
     scan-timeout: PT60S
     entry-hold-threshold: 1000
+  export:
+    csv-retention: P7D
+    retention: P180D
+    timeout: PT5M
   delivery:
     requeue-delay: PT0.2S
     shutdown-timeout: PT5S
