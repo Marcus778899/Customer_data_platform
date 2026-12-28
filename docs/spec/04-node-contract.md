@@ -154,7 +154,11 @@ sealed interface Effect {
     String idempotencyKey();   // 一律為 {enrollmentId}:{nodeId}:{visitSeq}:{effectIndex}
 
     record SendMessage(String idempotencyKey, String templateId, String channelId,
-                       Map<String,Object> variables) implements Effect {}
+                       Map<String,Object> variables, MessageType messageType) implements Effect {}
+
+    // v0.5.0：節點判斷不發（客戶在封鎖名單）。不進 outbox，由 StateStore.save 同一交易寫進發送紀錄
+    record RecordSkippedMessage(String idempotencyKey, String templateId, String channelId,
+                                MessageType messageType, SkipReason reason) implements Effect {}
 
     record UpdateProfile(String idempotencyKey, List<ProfileOperation> operations) implements Effect {}
 

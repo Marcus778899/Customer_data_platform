@@ -40,6 +40,9 @@
 | `GET /api/v1/audiences*`、`GET /api/v1/fields*`、`GET /api/v1/event-definitions`（v0.5.0；`PENDING` 只有 `ADMIN`，fields §2）、`GET /api/v1/settings`（audience §2） | | ✓ | ✓ | ✓ |
 | `POST`／`PUT`／`DELETE /api/v1/audiences*`（含 `/estimate`、`/sample` 的 `POST`；audience §2） | | | ✓ | ✓ |
 | `POST`／`PATCH /api/v1/fields*`、`/api/v1/event-definitions*`（fields §2）；`GET`／`POST /api/v1/entry-holds*`（journeys §4.3） | | | | ✓ |
+| `GET /api/v1/suppressions*`、`/suppression-imports`、`/suppression-rules`、`/profiles/{id}/suppression`（v0.5.0，suppression §3～§5） | | ✓ | ✓ | ✓ |
+| 加入封鎖：`POST /api/v1/suppressions`、`/suppression-imports`、`/suppression-imports/preview`（D-102） | | | ✓ | ✓ |
+| 解除封鎖與退訂欄位：`POST /api/v1/suppressions/{id}/lift`、`/suppression-imports/{id}/lift`、`/suppression-rules*`（全部 `POST`）（D-102） | | | | ✓ |
 | §4 `/api/v1/users*` | | | | ✓ |
 | §4.1 `GET /api/v1/user-audit`（v0.4.0） | | | | ✓ |
 | §3 `/api/v1/auth/*` | | session（不分角色） | | |
