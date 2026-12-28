@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -18,6 +19,9 @@ import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -27,6 +31,7 @@ import com.cdp.engine.runtime.EngineProperties;
 import com.cdp.journey.JourneyDefinitionStore;
 import com.cdp.journey.JourneyStore;
 
+@ExtendWith(OutputCaptureExtension.class)
 class AudienceEntryLoopTest {
 
     private static final Instant NOW = Instant.parse("2026-12-27T00:00:00Z");
@@ -36,7 +41,10 @@ class AudienceEntryLoopTest {
     private final AudienceMembership membership = mock(AudienceMembership.class);
     private final JourneyStore journeys = mock(JourneyStore.class);
     private final JourneyRuntime runtime = mock(JourneyRuntime.class);
-    private final AudienceEntryLoop loop = new AudienceEntryLoop(
+    private final AudienceEntryLoop loop = loopWithMaxDrain(Duration.ofSeconds(1));
+
+    private AudienceEntryLoop loopWithMaxDrain(Duration maxDrain) {
+        return new AudienceEntryLoop(
             watches,
             mock(AudienceStore.class),
             membership,
@@ -46,9 +54,10 @@ class AudienceEntryLoopTest {
             () -> "h1",
             new AudienceEntryProperties("PT1H", "PT8S", "3"),
             new EngineProperties(Duration.ofSeconds(1), 100),
-            new LoopProperties(Duration.ofSeconds(1)),
+            new LoopProperties(maxDrain),
             Clock.fixed(NOW, ZoneOffset.UTC),
             mock(PlatformTransactionManager.class));
+    }
 
     private void pending(int attempts, boolean active) {
         when(watches.duePending(NOW, 100)).thenReturn(List.of(MEMBER));
@@ -104,5 +113,35 @@ class AudienceEntryLoopTest {
         loop.tick();
 
         verify(watches, never()).cleanup(anyInt());
+    }
+
+    @Test
+    void tickLog_hasTheSqlState_butNotTheMessage(CapturedOutput output) {
+        when(watches.dueWatches(any(), anyInt()))
+                .thenThrow(new QueryTimeoutException("secret-value", new SQLException("secret-value", "57014")));
+
+        loop.tick();
+
+        assertThat(output.getAll())
+                .contains("audience entry loop failed error=QueryTimeoutException SQLSTATE 57014")
+                .doesNotContain("secret-value");
+    }
+
+    @Test
+    void overTheTimeLimit_scanAndCreation_eachStillHandleOne() {
+        AudienceEntryLoop tiny = loopWithMaxDrain(Duration.ofNanos(1));
+        when(watches.dueWatches(NOW, 100)).thenReturn(List.of(
+                new AudienceWatchStore.WatchKey("j1", "a"), new AudienceWatchStore.WatchKey("j1", "b")));
+        when(watches.lockDueWatch(any(), any(), any())).thenReturn(Optional.empty());
+        pending(0, false);
+        when(watches.duePending(NOW, 100))
+                .thenReturn(List.of(MEMBER, new AudienceWatchStore.MemberKey("j1", "a", "p2")));
+
+        assertThat(tiny.runOnce()).isEqualTo(1);
+
+        verify(watches).lockDueWatch("j1", "a", NOW);
+        verify(watches, never()).lockDueWatch("j1", "b", NOW);
+        verify(watches).clearPending(MEMBER);
+        verify(watches, times(1)).lockPending(any(), any());
     }
 }

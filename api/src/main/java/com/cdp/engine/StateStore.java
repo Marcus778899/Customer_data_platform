@@ -1,6 +1,7 @@
 package com.cdp.engine;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -17,6 +18,18 @@ public interface StateStore {
 
     /** 跨租戶取到期 WAITING 列（FOR UPDATE SKIP LOCKED）；now 一律來自注入的 Clock。 */
     List<EnrollmentState> lockDue(Instant now, int limit);
+
+    /** 某一次等待：同一個 Enrollment 換了等待就是另一個 wakeAt。 */
+    record WaitKey(String enrollmentId, Instant wakeAt) {}
+
+    /** 同 {@link #lockDue}，但略過仍停在 excluded 那次等待的列。 */
+    List<EnrollmentState> lockDueExcluding(Instant now, int limit, Collection<WaitKey> excluded);
+
+    /** 鎖住仍停在這次等待且已到期的列；已離開、或被別人鎖住回傳空。 */
+    Optional<EnrollmentState> lockDueWait(WaitKey wait, Instant now);
+
+    /** 是否仍停在這次等待（不鎖列）。 */
+    boolean isWaiting(WaitKey wait);
 
     List<EnrollmentState> findWaitingForEvent(String profileId, String eventName);
 
