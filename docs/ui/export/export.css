@@ -68,13 +68,15 @@ label.ex-row:has(:checked) { background: var(--color-info-bg); box-shadow: inset
 label.ex-row:has(:focus-visible) { box-shadow: inset var(--focus-ring); } .ex-row input:focus-visible { box-shadow: none; outline: none; }
 label.ex-row:has(:disabled) { cursor: not-allowed; background: var(--color-bg); color: var(--color-text-muted); }
 .ex-row input { width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--color-primary); }
-.ex-row b { line-height: 1.4; } .ex-row small { display: block; font-size: var(--text-sm); line-height: 1.5; color: var(--color-text-muted); text-wrap: pretty; }
+.ex-row b, .ex-row.no > span:not(.lv) { line-height: 1.4; } .ex-row small { display: block; font-size: var(--text-sm); line-height: 1.5; color: var(--color-text-muted); text-wrap: pretty; }
 .ex-row.bad { box-shadow: inset 4px 0 0 var(--color-danger-fg); }
 .ex-ids .ex-row { grid-template-columns: 20px minmax(0, 11em) minmax(0, 1fr) 7em; }
 .ex-ids .cov { height: 8px; border-radius: 2px; background: var(--color-neutral-bg); overflow: hidden; } .ex-ids .cov i { display: block; height: 100%; width: var(--w); background: var(--color-text); }
 .ex-ids label.ex-row:has(:checked) .cov { background: var(--color-surface); } .ex-ids label.ex-row:has(:checked) .cov i { background: var(--color-primary); }
 .ex-ids .cnt { text-align: right; font-variant-numeric: tabular-nums; } .ex-ids .cnt.zero { color: var(--color-text-muted); }
 .ex-row .many { grid-column: 2 / -1; } /* 說明自己一列：勾選框、敏感等級都對齊名稱那一行 */
+:is(.ex-attrs, .ex-acc) .ex-row > :is(input, .lucide, .lv) { align-self: start; } /* 名稱換兩行時對齊第一行；上距＝(名稱行高 − 自己的高) ÷ 2 */
+:is(.ex-attrs, .ex-acc) .ex-row > input { margin-top: calc((var(--text-md) * 1.4 - 20px) / 2); } .ex-attrs .ex-row > .lucide { margin-top: calc((var(--text-md) * 1.4 - 18px) / 2); }
 .ex-grp { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); margin: 0; padding: var(--space-2) var(--space-4); background: var(--color-neutral-bg); color: var(--color-neutral-fg); font-size: var(--text-sm); font-weight: 700; }
 .ex-grp .ex-pii, .ex-row .ex-pii { display: inline-block; color: var(--color-warning-fg); font-size: var(--text-xs); line-height: 1.5; } .ex-row .ex-pii { margin-left: var(--space-2); }
 .ex-row + .ex-grp { border-top: 1px solid var(--color-border); } .ex-grp span { font-weight: 400; }
@@ -147,6 +149,7 @@ table.ex-list small { display: block; font-size: var(--text-sm); line-height: 1.
   .ct .ex-wf, .ex-cols { padding-left: var(--space-4); padding-right: var(--space-4); } .ex-grp { padding-left: var(--space-3); padding-right: var(--space-3); }
   .ex-log .sup-log li { grid-template-columns: minmax(0, 1fr) auto; } .ex-log .sup-log p { grid-column: 1 / -1; grid-row: 2; } .ex-log .sup-log .by { color: var(--color-text-muted); }
   .ex-row { padding: var(--space-2) var(--space-3); } .ex-ids .ex-row { grid-template-columns: 20px minmax(0, 1fr) auto; } .ex-ids .cov { grid-column: 2 / -1; grid-row: 2; margin: var(--space-1) 0; } .ex-ids .many { grid-row: 3; }
+  .ex-later br { display: none; } .dlg .ex-acc { max-height: 344px; }
   .ex-find input { flex: 1 1 100%; min-height: var(--touch-target); }
   .ex-adv > summary { padding-block: var(--space-3); }
   table.ex-rd td:nth-child(2) { display: flex; flex-wrap: wrap; align-items: center; } table.ex-rd td:nth-child(2) small { flex-basis: 100%; }
