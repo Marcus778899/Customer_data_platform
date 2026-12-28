@@ -149,6 +149,8 @@
 | canvas-dictionary-ui | frontend | done | 2 | PR #406 |
 | audience-entry-engine | backend | done | 0 | PR #412 |
 | canvas-card-ui | frontend | done | 2 | PR #413 |
+| entry-baseline-design | architect | done | 0 | PR #416 |
+| canvas-audience-ui | frontend | in-progress | 0 |  |
 
 ## 卡住／待甲方決定
 
@@ -250,6 +252,9 @@
 - 2026-12-27 v0.5.0 進度：進入受眾就觸發後端（PR #412，V19）已合併。進行中：canvas-card-ui（PR #413 驗證中）、entry-baseline-design（architect，小型 docs 單）。suppression-export-design（#399）停住待甲方決定。接著：advance-retry-fix；canvas-audience-ui → entry-hold-ui；audience-integration；audience-perf-test；#390 fast（發版前做完）；uat 要接真後端實跑欄位管理並目視全站下拉箭頭；#355 uat 確認後關閉
 - 2026-12-27 entry-baseline-design 開單被擋：負責檔案（契約、spec、設計）被停住的 suppression-export-design（#399）占住；草稿在 .agent/reports/drafts/entry-baseline-design.md。等甲方決定 #399（A 拆兩張、B 原樣重派、C 擱置）後才能開，advance-retry-fix 與 entry-hold-ui 跟著等
 - 2026-12-28 甲方決定 #399 走 A：suppression-export-design 已作廢，改開兩張設計單，等 entry-baseline-design 合併後依序開（都改 docs/contracts、docs/spec，不能同時）：先封鎖名單＋發送節點訊息類型（D-102、D-103），再名單匯出＋出件區（D-104、D-105）；內容從 .agent/tasks/suppression-export-design.md 拆。再被安全分類器中止就停下來回報甲方，不重試。canvas-audience-ui 與 entry-baseline-design 平行開工
+- 2026-12-28 entry-baseline-design（PR #416）結果：後端修正拆成兩張可平行的單 advance-retry-fix、field-type-lock-api（欄位型別鎖），都排在 audience-integration 之前，內容見 docs/design/audience.md 派工表；field-type-lock-api 的驗收測試範圍要加 api/src/test/java/com/cdp/acceptance/journey-audience-api/PinnedVersionAcceptanceTest.java。entry-hold-ui 契約合併後可對 mock 開工，不必等 advance-retry-fix，仍要等 canvas-audience-ui。開 audience-perf-test 時加量：大量進度同時到期又都逾時的延後時間
+- entry-baseline-design qa 建議：開 field-type-lock-api 時背景寫明間接引用或多個固定受眾時 detail 要寫哪一個受眾、並留意 DictionarySetup.enableField 可能拿到 409（建議 3、5）；下一張 designer 單評估暫停延續時「不會進入」人數多算的文案、FIELD_IN_USE 較長 detail 的版面（建議 2、4）；見 .agent/reports/entry-baseline-design.qa.md
+- entry-baseline-design review：開 field-type-lock-api 時背景寫明 detail 寫條件裡直接用到該欄位的固定受眾與版本（同旅程多個依名稱取第一個）、查旅程加 deleted_at IS NULL；發版前 security 確認 EventReactor、EventDispatcher 的資料庫錯誤 log 與事件失敗紀錄會不會帶出條件的值（建議 6）；見 .agent/reports/entry-baseline-design.review.md
 
 ## 注意事項（踩過的坑）
 
