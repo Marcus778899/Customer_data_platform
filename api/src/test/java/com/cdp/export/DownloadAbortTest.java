@@ -43,6 +43,7 @@ import org.springframework.web.servlet.function.RouterFunctions;
 import org.springframework.web.servlet.function.ServerResponse;
 
 import com.cdp.common.web.ApiExceptionHandler;
+import com.cdp.common.web.DownloadAbortedException;
 import com.cdp.common.web.PlatformProperties;
 import com.cdp.security.AuthProperties;
 import com.cdp.security.SecurityConfig;

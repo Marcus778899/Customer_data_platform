@@ -112,6 +112,32 @@ public interface ExportStore {
 
     record EventRow(long seq, ExportViews.Event event) {}
 
+    // ---------- 出件區 ----------
+
+    /** 出件區帳號（群組的直接成員、不帶 ADMIN、非超級使用者）；oid 是這個帳號本身的識別。 */
+    record Account(String name, long oid, boolean canLogin) {}
+
+    /** 依 name。 */
+    List<Account> accounts();
+
+    Optional<Account> account(String name);
+
+    /** 各份匯出放給的帳號，依 name；沒有放的匯出不在結果裡。 */
+    Map<String, List<ExportViews.Reader>> readers(List<String> exportIds);
+
+    /** 鎖住匯出那一列（FOR UPDATE），跟到期清理互斥；要在交易內。 */
+    Optional<Record> lockExport(String exportId);
+
+    /** 放給這個帳號（同名那筆換成現在這個帳號）；同一個帳號已經放過回 false、不變。 */
+    boolean share(String exportId, Account account, String actorId, Instant at);
+
+    /** 回傳有沒有移除。 */
+    boolean unshare(String exportId, String reader);
+
+    /** action 為 SHARED 或 UNSHARED；跟變更同一個交易。 */
+    void insertReaderEvent(
+            String eventId, String exportId, String actorId, Instant at, String action, String reader);
+
     // ---------- 清理 ----------
 
     /** 到期且還沒寫 purged_at 的。 */
@@ -120,6 +146,6 @@ public interface ExportStore {
     /** 刪最多 limit 列（SKIP LOCKED），回傳刪掉的列數。 */
     int deleteMembers(String exportId, int limit);
 
-    /** 一列都不剩才寫 purged_at；回傳有沒有寫。 */
+    /** 一列都不剩才寫 purged_at，並在同一個交易移除出件區的指定（要在交易內）；回傳有沒有寫。 */
     boolean markPurged(String exportId, Instant at);
 }

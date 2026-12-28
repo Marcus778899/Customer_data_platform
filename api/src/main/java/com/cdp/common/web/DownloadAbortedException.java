@@ -1,4 +1,4 @@
-package com.cdp.export;
+package com.cdp.common.web;
 
 /**
  * 檔案已經開始送出後出錯：往外丟讓容器中斷連線。不帶 cause，容器印出的堆疊不會帶資料庫訊息裡的值。

@@ -11,9 +11,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -22,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.cdp.audience.DbErrors;
 import com.cdp.common.web.ApiException;
+import com.cdp.common.web.DownloadAbortedException;
 import com.cdp.common.web.ErrorCode;
 import com.cdp.common.web.PlatformProperties;
 import com.cdp.journey.Caller;
@@ -77,6 +80,18 @@ public class ExportController {
         return service.events(exportId, cursor, limit);
     }
 
+    @PutMapping("/{exportId}/readers/{name}")
+    public ExportViews.Export share(
+            @PathVariable String exportId, @PathVariable String name, Authentication auth) {
+        return service.share(exportId, name, Caller.of(auth));
+    }
+
+    @DeleteMapping("/{exportId}/readers/{name}")
+    public ExportViews.Export unshare(
+            @PathVariable String exportId, @PathVariable String name, Authentication auth) {
+        return service.unshare(exportId, name, Caller.of(auth));
+    }
+
     /**
      * 直接在請求執行緒寫回應（不用非同步：SecurityConfig 只放行 ERROR 轉送）。送出後出錯就往外丟，讓連線中斷，不可正常收尾。
      */
@@ -103,7 +118,8 @@ public class ExportController {
         } catch (IOException e) {
             // 寫不出去：多半是使用者自己取消下載，連線已經不能用
             log.info("export download interrupted export_id={} error={}", exportId, e.getClass().getSimpleName());
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
+            // Error（例：記憶體不足）也要走這裡：已送出就中斷連線，不接任何內容
             String reason = e instanceof DownloadAbortedException ? e.getMessage() : DbErrors.describe(e);
             log.error("export download failed export_id={} error={}", exportId, reason);
             if (response.isCommitted()) {

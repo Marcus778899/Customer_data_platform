@@ -412,13 +412,120 @@ public class JdbcExportStore implements ExportStore {
 
     @Override
     public boolean markPurged(String exportId, Instant at) {
-        return jdbc.sql(
+        boolean purged = jdbc.sql(
                         "update audience_export set purged_at = :at where export_id = :id and purged_at is null"
                                 + " and not exists (select 1 from audience_export_member m where m.export_id = :id)")
                 .param("id", exportId)
                 .param("at", ts(at))
                 .update()
                 == 1;
+        if (purged) {
+            jdbc.sql("delete from audience_export_reader where export_id = :id")
+                    .param("id", exportId)
+                    .update();
+        }
+        return purged;
+    }
+
+    // ---------- 出件區 ----------
+
+    /** spec 07「V22」讀取帳號清單：只認直接成員且不帶 ADMIN（建立群組的帳號帶 ADMIN）。 */
+    private static final String ACCOUNTS =
+            "select r.oid, r.rolname as name, r.rolcanlogin from pg_catalog.pg_roles r"
+                    + " join pg_catalog.pg_auth_members a on a.member = r.oid"
+                    + " join pg_catalog.pg_roles g on g.oid = a.roleid and g.rolname = 'cdp_outbound_reader'"
+                    + " where not r.rolsuper group by r.oid, r.rolname, r.rolcanlogin"
+                    + " having not bool_or(a.admin_option)";
+
+    @Override
+    public List<Account> accounts() {
+        return jdbc.sql(ACCOUNTS + " order by r.rolname").query(JdbcExportStore::account).list();
+    }
+
+    @Override
+    public Optional<Account> account(String name) {
+        return jdbc.sql("select * from (" + ACCOUNTS + ") o where o.name = :name")
+                .param("name", name)
+                .query(JdbcExportStore::account)
+                .optional();
+    }
+
+    private static Account account(ResultSet rs, int n) throws SQLException {
+        return new Account(rs.getString("name"), rs.getLong("oid"), rs.getBoolean("rolcanlogin"));
+    }
+
+    @Override
+    public Map<String, List<ExportViews.Reader>> readers(List<String> exportIds) {
+        Map<String, List<ExportViews.Reader>> out = new LinkedHashMap<>();
+        if (exportIds.isEmpty()) {
+            return out;
+        }
+        jdbc.sql("with o as (" + ACCOUNTS + ") select x.export_id, x.reader,"
+                        + " case when o.oid is null then 'MISSING' when o.rolcanlogin then 'ACTIVE'"
+                        + " else 'REVOKED' end as status, x.shared_by, u.display_name as shared_by_name,"
+                        + " x.shared_at from audience_export_reader x"
+                        + " left join o on o.name = x.reader and o.oid = x.reader_oid"
+                        + " left join app_user u on u.user_id = x.shared_by"
+                        + " where x.export_id in (:ids) order by x.reader collate \"C\"")
+                .param("ids", exportIds)
+                .query(rs -> {
+                    out.computeIfAbsent(rs.getString("export_id"), id -> new ArrayList<>())
+                            .add(new ExportViews.Reader(
+                                    rs.getString("reader"),
+                                    rs.getString("status"),
+                                    userRef(rs, "shared_by"),
+                                    instant(rs, "shared_at")));
+                });
+        return out;
+    }
+
+    @Override
+    public Optional<Record> lockExport(String exportId) {
+        return jdbc.sql(SELECT + " where e.export_id = :id for update of e")
+                .param("id", exportId)
+                .query(this::record)
+                .optional();
+    }
+
+    @Override
+    public boolean share(String exportId, Account account, String actorId, Instant at) {
+        return jdbc.sql(
+                        "insert into audience_export_reader as x (export_id, reader, reader_oid, shared_by,"
+                                + " shared_at) values (:id, :reader, cast(:oid as oid), :by, :at)"
+                                + " on conflict (export_id, reader) do update set reader_oid = excluded.reader_oid,"
+                                + " shared_by = excluded.shared_by, shared_at = excluded.shared_at"
+                                + " where x.reader_oid <> excluded.reader_oid")
+                .param("id", exportId)
+                .param("reader", account.name())
+                .param("oid", account.oid())
+                .param("by", actorId)
+                .param("at", ts(at))
+                .update()
+                == 1;
+    }
+
+    @Override
+    public boolean unshare(String exportId, String reader) {
+        return jdbc.sql("delete from audience_export_reader where export_id = :id and reader = :reader")
+                .param("id", exportId)
+                .param("reader", reader)
+                .update()
+                == 1;
+    }
+
+    @Override
+    public void insertReaderEvent(
+            String eventId, String exportId, String actorId, Instant at, String action, String reader) {
+        jdbc.sql(
+                        "insert into audience_export_event (event_id, export_id, at, actor_id, action, reader)"
+                                + " values (:event, :id, :at, :actor, :action, :reader)")
+                .param("event", eventId)
+                .param("id", exportId)
+                .param("at", ts(at))
+                .param("actor", actorId)
+                .param("action", action)
+                .param("reader", reader)
+                .update();
     }
 
     // ---------- 對應 ----------
