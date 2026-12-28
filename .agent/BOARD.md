@@ -165,8 +165,9 @@
 | suppression-core-api | backend | done | 0 | PR #431 |
 | suppression-send-api | backend | done | 0 | PR #438 |
 | export-design | architect | done | 0 | PR #437 |
-| entry-hold-ui | frontend | in-progress | 1 | PR #444；補的測試已鎖定（011a585），frontend 修正中 |
-| export-core-api | backend | in-progress | 0 | Issue #445；qa 寫驗收測試中 |
+| entry-hold-ui | frontend | done | 1 | PR #444 |
+| export-core-api | backend | in-progress | 0 | Issue #445；驗收測試已鎖定（5d2419e），backend 實作中；100 萬人上限測試會拉長 CI，第一次跑完要看耗時 |
+| export-ui | designer | review | 0 | PR #447；視覺評審第 1 輪退回（4 項要改、7 項順手改，方向不變），等 qa 與 architect 審查結果一起修 |
 
 ## 卡住／待甲方決定
 
@@ -295,6 +296,9 @@
 - 下一張 designer 單追認 entry-hold-ui（.agent/reports/entry-hold-ui.json 的 open_questions）：規格沒寫的文案、surge.css 之外多加的四條樣式、「請求代碼」與「請求編號」兩種寫法要統一。uat 目視：送審與核准對話框的取消人數（worker 沒在瀏覽器看過）、開頁後才開始的暫停在停止對話框不會出現
 - 下一張 designer 單（entry-hold-ui qa）：逾時後重讀仍在等待時的說法，評估改成「還沒看到放行結果」；設計稿「再放行一次」那格補上說明欄
 - 開 export-outbound-api 時：接點照 .agent/tasks/export-design.md 檔尾與 .agent/reports/export-design.review.md（第 4 次審查）；撤銷腳本需要核心帳號先被授權 pg_signal_backend（超級使用者執行一次，寫進 README 與腳本檔頭），撤銷驗收分有、沒有這個權限兩次跑；不可讓腳本把讀取帳號授權給自己。v0.5.0 部署注意：核心資料庫帳號不是超級使用者時，要先授權 pg_signal_backend，否則撤銷出件區帳號中斷不了連線。下張 architect 單順手：export.md §6 補「WITH HOLD 在提交前到期也是 0 列」、rules.md 第 7 條、DESIGN-04 第 109 行過時處
+- 開 suppression-list-ui、canvas-message-type-ui、export-list-ui 時：接點照 .agent/reports/entry-hold-ui.review.md（architect APPROVE d91935c）。建議 1、2、6（403 原因說錯、「變多了」說錯、重讀邏輯抽成純函式）併入 suppression-list-ui；建議 3、4、5（停止後導覽數字沒更新、送審對話框讀失敗時沒說明、放行成功提示換頁後又出現）併入下一張改旅程頁的前端單。導覽有變動的單，驗收測試都要列 web/tests/acceptance/shell/。下一張 designer 單另評估：結果不明後遇到 404 的說法、略過失敗變 0 人後又有人等時換成放行、送出加查結果最長約 60 秒不能關對話框
+- 開 export-list-ui 時：接點照 .agent/reports/export-ui.review.md（architect APPROVE 098b250；之後會被下一輪覆寫，追加後看 .agent/tasks/export-ui.md 檔尾）；驗收測試要列 web/tests/acceptance/ 的 shell、field-registry-ui、audience-builder-ui（模擬後有 4 個既有測試會失敗）。下張 architect 單順手：export.md 補「預覽逾時時可帶受眾頁讀到的版本號」、design/export.md 受影響測試那句過時。uat 要實測：下載失敗時留在原頁
+- 下一張改旅程頁的前端單順手（entry-hold-ui 第 2 輪 qa 建議 1～3）：放行成功的提示跟 A／B 旅程頁共用一格會互相蓋掉、經旅程列表離開再回來就沒有提示；/entry-holds 送出中離開再回來，清單要按重新整理才移掉那張卡。下一張 designer 單：0 人恢復入口結果不明時的「查結果」文案（沒有人在等，不可寫這批客戶）
 
 ## 注意事項（踩過的坑）
 
