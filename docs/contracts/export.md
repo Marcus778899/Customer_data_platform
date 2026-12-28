@@ -59,7 +59,7 @@
 | POST | `/api/v1/exports/preview` | `segment_id`、`identifiers`（`IdentifierType[]`，0–5 個） | `200` `{ "segment_version", "counts": ExportCounts, "as_of" }`；最新版本，不寫入。`identifiers` 為 `[]` 時 `exported` = 0 | `400`、`404` `AUDIENCE_NOT_FOUND`、`503` `AUDIENCE_QUERY_TIMEOUT` |
 | POST | `/api/v1/exports` | `segment_id`、`segment_version`（預覽拿到的）、`identifiers`（1–5 個）、`attributes`（`field_id[]`，0–50 個，必填、可為 `[]`） | `201` `Export`（`PREPARING`），背景製作 | 依序檢查：`400` → `404` `AUDIENCE_NOT_FOUND` → `409` `AUDIENCE_CONFLICT`（版本不是最新）→ `409` `EXPORT_IN_PROGRESS`（同一人對同一受眾還有一份在製作） |
 | GET | `/api/v1/exports` | 皆選填：`segment_id`、`status`（逗號分隔）、`cursor`、`limit`（1–100，預設 20） | `200` `Page<Export>`，依 `created_at` 新到舊 | `400` |
-| GET | `/api/v1/exports/{export_id}` | — | `200` `{ "export": Export, "suppressed_since": int \| null }`：快照裡現在被封鎖的人數；不是 `READY`、或在 `CDP_AUDIENCE_QUERY_TIMEOUT` 內算不完（含排隊）為 `null`，其他欄位照回。現在會輸出的列數 = `exported` − `suppressed_since` | `404` `EXPORT_NOT_FOUND` |
+| GET | `/api/v1/exports/{export_id}` | — | `200` `{ "export": Export, "suppressed_since": int \| null }`：快照裡現在被封鎖的人數；不是 `READY`、或排隊、查詢逾時（各自以 `CDP_AUDIENCE_QUERY_TIMEOUT` 為限）為 `null`，其他欄位照回。現在會輸出的列數 = `exported` − `suppressed_since` | `404` `EXPORT_NOT_FOUND` |
 | GET | `/api/v1/exports/{export_id}/events` | `cursor`、`limit`（同上） | `200` `Page<ExportEvent>`，依 `at` 新到舊 | `400`、`404` |
 | GET | `/api/v1/exports/{export_id}/csv` | — | `200` CSV（§4） | `404`、`409` `EXPORT_NOT_READY`（`PREPARING`、`FAILED`）／`EXPORT_CSV_EXPIRED`（到了 `csv_expires_at`，含 `EXPIRED`）。`HEAD` 不支援 → `405`，不記下載 |
 | GET | `/api/v1/outbound-readers` | — | `200` `{ "items": OutboundReader[] }`，依 `name`；沒有帳號 = `[]` | — |
@@ -130,7 +130,9 @@
 - 連線：核心同一個 PostgreSQL 資料庫，schema `outbound`；每個讀取方一個帳號，是群組角色 `cdp_outbound_reader` 的成員，名稱符合 `^[a-z][a-z0-9_]{2,62}$`。一律 `sslmode=verify-full`
 - 只看得到管理員在 §3 放給**這個帳號**的名單；以 `session_user` 判斷，`SET ROLE` 改不了
 - 到期、收回、撤銷帳號、之後被封鎖（§1），對**之後開始的每一個查詢**生效；到期以查詢開始當下的資料庫時鐘判斷，到期前就開著的交易也一樣讀不到
-- 例外，兩種都等同已讀走：已經開始的查詢與已開的 cursor 會照開始時的資料讀完；帳號自己開 `REPEATABLE READ` 以上的交易時，收回、撤銷、新的封鎖要到那個交易結束才看得到（到期不受影響）。撤銷會中斷連線，兩種都跟著結束
+- 唯一的例外：已經開始的查詢、已經取過資料的 cursor 會照開始時的資料讀完，等同已讀走；cursor 最長到連線結束（`WITH HOLD` 在交易提交後還能取）。撤銷會中斷連線，跟著結束；收回與到期不會中斷連線
+- 兩個 view 只接受 `READ COMMITTED` 交易（`READ UNCOMMITTED` 在 PostgreSQL 等同它，也接受），這是 PostgreSQL 的預設。固定快照的層級（`REPEATABLE READ`、`SERIALIZABLE`）看不到交易開始後的收回與封鎖，一律報錯：`SQLSTATE` `0A000`，訊息寫出目前層級、`HINT` 寫改法；有沒有名單都一樣報錯，不會回空的
+- 讀取工具有交易層級設定的要設成 `READ COMMITTED`；`postgres_fdw` 固定用 `REPEATABLE READ` 以上、改不掉，不能直接接，要用一般連線查詢後再匯入
 
 | view | 欄位 | 說明 |
 |---|---|---|
@@ -141,12 +143,13 @@
 |---|---|
 | 讀別的帳號的名單 | 0 列（不報錯，也看不出有沒有） |
 | 讀 `public`、`landing` 的任何表與 view | `permission denied`（PostgreSQL 系統目錄裡的資料表與帳號**名稱**看得到，內容看不到） |
+| 在 `REPEATABLE READ`、`SERIALIZABLE` 交易裡讀任一 view（含自己改 `default_transaction_isolation`） | 報錯 `0A000` |
 | 對兩個 view `INSERT`、`UPDATE`、`DELETE`；建表、建暫存表 | 失敗 |
 
 | 帳號動作（代管方維運，D-105；不提供 API 或畫面） | 做法 | 效果 |
 |---|---|---|
-| 建立 | `tools/outbound/reader-create.sql`，給帳號名稱 | 產生隨機密碼只顯示一次；`LOGIN`、連線上限 5；`statement_timeout` 與 `idle_in_transaction_session_timeout` 各 5 分鐘、預設唯讀交易（這三項帳號自己改得掉，只防誤用；權限界線是授權與 view 的條件）；一開始讀不到任何名單。名稱已存在（含送件帳號）、或資料庫仍對 `PUBLIC` 開放 `TEMPORARY` → 失敗、什麼都不建 |
-| 撤銷 | `tools/outbound/reader-revoke.sql` | 分兩步：先 `NOLOGIN` 並提交，從這一刻起不能再登入、還連著的之後查詢也讀到 0 列（例外見上）；再中斷它的全部連線並確認沒有剩下。第二步失敗 → 明確報錯、結束碼不是 0，第一步照樣有效；可以重跑 |
+| 建立 | `tools/outbound/reader-create.sql`，給帳號名稱 | 產生隨機密碼只顯示一次；`LOGIN`、連線上限 5；`statement_timeout` 與 `idle_in_transaction_session_timeout` 各 5 分鐘、預設唯讀交易、`default_transaction_isolation` 為 `read committed`（這四項帳號自己改得掉，只防誤用；權限界線是授權與 view 的條件）；一開始讀不到任何名單。名稱已存在（含送件帳號）、或資料庫仍對 `PUBLIC` 開放 `TEMPORARY` → 失敗、什麼都不建 |
+| 撤銷 | `tools/outbound/reader-revoke.sql` | 分兩步：先 `NOLOGIN` 並提交，從這一刻起不能再登入、還連著的之後查詢也讀到 0 列；再中斷它的全部連線並確認沒有剩下。第二步失敗 → 明確報錯、結束碼不是 0，第一步照樣有效；可以重跑 |
 | 換密碼 | `tools/outbound/reader-rotate.sql` | 舊密碼立即失效；不會重新啟用已撤銷的帳號 |
 
 - 撤銷與換密碼只接受出件區帳號（`cdp_outbound_reader` 的直接成員、不帶 `ADMIN`、不是超級使用者、不是執行者本身），其他一律失敗
