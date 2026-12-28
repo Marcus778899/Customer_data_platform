@@ -178,7 +178,16 @@ class PinnedVersionAcceptanceTest extends AudienceJourneyBase {
             if (field.equals(f.path("key").asString())) def = f;
         }
         assertThat(def).isNotNull();
-        ok(key("PATCH", "/api/v1/fields/" + def.path("field_id").asString(), obj("data_type", newType)), 200);
+        // 旅程固定的版本還在用：API 擋下（fields.md §4）。改資料庫模擬型別已變，確認引擎仍安全
+        assertProblem(
+                key("PATCH", "/api/v1/fields/" + def.path("field_id").asString(), obj("data_type", newType)),
+                409,
+                "FIELD_IN_USE");
+        assertThat(jdbc.update(
+                        "update field_definition set data_type = ? where field_id = ?",
+                        newType,
+                        def.path("field_id").asString()))
+                .isEqualTo(1);
 
         Object[] attributes = {field, data, "city", "type_" + field};
         Map<String, String> expected = new LinkedHashMap<>();
