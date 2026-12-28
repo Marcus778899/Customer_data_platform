@@ -163,7 +163,8 @@
 | suppression-contract-clarify | architect | done | 0 | PR #429（甲方在 GitHub 直接合併） |
 | suppression-core-api | backend | done | 0 | PR #431 |
 | suppression-send-api | backend | done | 0 | PR #438 |
-| export-design | architect | review | 1 | PR #437；甲方已核可（D-111、D-112 都選 A），定稿 9198bd4，qa 複驗與 architect 審查同時進行 |
+| export-design | architect | blocked | 3 | PR #437；qa 第 3 次 FAIL（契約對已開 cursor 的例外寫窄了，1 項），依流程等甲方決定 D-113；第 3 次審查進行中 |
+| entry-hold-ui | frontend | in-progress | 0 | Issue #442；驗收測試已鎖定（8b0c0de），frontend 實作中 |
 
 ## 卡住／待甲方決定
 
@@ -288,6 +289,7 @@
 - v0.5.0 部署注意：升級時要先停掉舊版程式再起新版，不可新舊同時執行（舊版不查封鎖，會把行銷訊息送給被封鎖的人）；V20 與 suppression-send-api 必須同一版發佈。suppression-integration、suppression-list-ui、canvas-message-type-ui、audience-perf-test 開單時，接點照 .agent/reports/suppression-send-api.review.md；下張 architect 單在 journeys.md §4.4 補「事件派發的重試有上限（D-024）」
 - 下一張 designer 單（canvas-audience-ui 第 3 輪 qa）：審核頁字典載入失敗時事件顯示代碼、沒有提示與重試，字典還沒回來時代碼會先閃一下；跟「指定的受眾」載入中與失敗一起定
 - uat 目視（canvas-audience-ui）：審核頁同時有事件與受眾兩個入口時的「誰會進入」（要用 API 建立多入口旅程）；試算的「另有 N 項條件還沒填完，沒有算進去。」
+- v0.5.0 甲方驗收時要說明（名單匯出）：出件區讀取方不能用 postgres_fdw 直接接，DuckDB 等有隔離層級設定的工具要設成 READ COMMITTED；到期、收回當下已在跑的查詢與已開的 cursor 會讀完（撤銷帳號會直接中斷）；欄位在名單做好後才改成高度敏感，已做好的名單不變；資料庫備份不受 7／180 天控制。開 export-core-api、export-ui 時，接點照 .agent/tasks/export-design.md 檔尾兩次審查的「開單接點」
 
 ## 注意事項（踩過的坑）
 
