@@ -2,7 +2,7 @@
 /** 驗收條件 4：解除一個人。必填原因；409、404、403、5xx、斷線、逾時各有說法，不重複送、不說錯。 */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
-  SUP, UNSURE, armTimeout, button, dlg, dlgText, expectNoIds, findDialog, flash, fromField, hang, hasButton, inDialog, manual, noDialog, off,
+  NOT_SENT, SUP, UNSURE, armTimeout, button, dlg, dlgText, expectNoIds, findDialog, flash, fromField, hang, hasButton, inDialog, manual, noDialog, off,
   open, press, problem, resetAll, screen, sup, three, unknownOne, userEvent, waitFor, within, type Call, type Opts, type World,
 } from './fixtures'
 
@@ -19,8 +19,6 @@ const lifts = (w: World) => w.calls('POST', LIFT)
 type Body = { active_count: number; as_of: string; reason: string }
 const bodyOf = (c: Call) => c.body as Body
 const idOf = (c: Call) => c.path.split('/').at(-2)
-/** 不可斷言「沒有送出／沒有解除」 */
-const NOT_SENT = /沒有送出|沒有解除/
 
 async function openDialog(opts: Opts = {}, name = '解除「林志明」的封鎖') {
   const w = open({ items: three(), ...opts })
@@ -44,7 +42,11 @@ describe('打開', () => {
     await loaded()
     expect(screen.getByRole('dialog', { name: TITLE })).toBeTruthy()
     expect(dlgText()).toMatch(/他有\s*3\s*筆封鎖，會一次全部解除/)
-    expect(within(dlg()).getAllByRole('listitem')).toHaveLength(3)
+    const listed = within(dlg()).getByText(/退訂-12月\.csv/).closest<HTMLElement>('ul, ol, [role="list"]')!
+    expect(within(listed).getAllByRole('listitem')).toHaveLength(3)
+    // 說明條列也要讀得出是清單
+    const notes = within(dlg()).getAllByRole('listitem').filter((li) => !listed.contains(li)).map((li) => li.textContent ?? '')
+    expect(notes.some((t) => t.includes('來源再送同樣的退訂值不會重新封鎖'))).toBe(true)
     for (const want of ['上傳名單', '退訂-12月.csv', '退訂欄位', '行銷同意', '在客戶頁標記', '林佳穎']) expect(dlgText()).toContain(want)
     expect(dlgText()).toContain('來源再送同樣的退訂值不會重新封鎖')
     expect(document.activeElement).toBe(reason())
@@ -168,9 +170,10 @@ describe('送出', () => {
 describe('409', () => {
   /** 打開之後、送出之前，資料變了 */
   async function changed(mutate: (w: World) => void, items = three()) {
-    const w = await loaded({ items }, items.length)
+    const seen = items.length // 對話框打開時的筆數；w.add 會直接改 items
+    const w = await loaded({ items }, seen)
     mutate(w)
-    await send(items.length)
+    await send(seen)
     return w
   }
 

@@ -2,7 +2,7 @@
 /** 驗收條件 5：客戶頁的封鎖狀態、標記、解除，以及讀不到時不可當成沒被封鎖。 */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
-  PID, SUP, armTimeout, button, dlg, dlgText, expectNoIds, findDialog, fromField, hang, hasButton, inDialog, lifted, main, manual, noDialog,
+  PID, SUP, armTimeout, button, dlg, dlgText, expectNoIdsOutsideAdvanced, findDialog, fromField, hang, hasButton, inDialog, lifted, main, manual, noDialog,
   norm, off, offline, open, press, problem, resetAll, screen, sup, three, userEvent, waitFor, within, type Opts, type Role, type World,
 } from './fixtures'
 
@@ -30,7 +30,7 @@ describe('狀態', () => {
     await userEvent.click(summary)
     expect(norm(b)).toContain('標記錯人')
     expect(norm(b)).toContain('王大明')
-    expectNoIds()
+    expectNoIdsOutsideAdvanced()
   })
 
   it.each([
@@ -100,6 +100,7 @@ describe('標記', () => {
     const w = openPage({ role: 'EDITOR', items: [], ...opts })
     await press(/加入封鎖名單/)
     await findDialog(/把「林志明」加入封鎖名單/)
+    expectNoIdsOutsideAdvanced()
     return w
   }
   const note = () => within(dlg()).getByRole('textbox', { name: /^說明/ }) as HTMLTextAreaElement
@@ -155,6 +156,7 @@ describe('從客戶頁解除', () => {
     await press(/解除封鎖/)
     await findDialog(/解除「林志明」的封鎖/)
     await within(dlg()).findByRole('button', { name: '解除全部 2 筆' })
+    expectNoIdsOutsideAdvanced()
     expect(w.calls('GET', /^\/api\/v1\/suppressions\/[^/]+$/)).toHaveLength(0)
     await userEvent.type(within(dlg()).getByRole('textbox', { name: /解除原因/ }), '客戶要求')
     await press('解除全部 2 筆', dlg())

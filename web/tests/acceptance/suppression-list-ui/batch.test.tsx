@@ -2,7 +2,7 @@
 /** 驗收條件 4：整批解除（一次上傳、已移除的退訂欄位）。原因＋重打筆數；409、404、403、斷線後查結果。 */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
-  FIELD_OPT, FILE, IMP, IMPORTS, RULE_OLD, RULES, SUP, UNSURE, armTimeout, button, dlg, dlgText, findDialog, flash, hasButton, imp, inDialog,
+  FIELD_OPT, FILE, IMP, IMPORTS, NOT_SENT, RULE_OLD, RULES, SUP, UNSURE, armTimeout, button, dlg, dlgText, findDialog, flash, hasButton, imp, inDialog,
   noDialog, off, open, press, problem, removed, resetAll, rule, screen, sup, userEvent, waitFor, within, type World,
 } from './fixtures'
 
@@ -95,7 +95,7 @@ describe('整批解除一次上傳', () => {
     await fill()
     await userEvent.click(go('3,097'))
     await inDialog('不確定有沒有解除')
-    expect(dlgText()).not.toMatch(/沒有送出|沒有解除/)
+    expect(dlgText()).not.toMatch(NOT_SENT)
     expect(reason().value).toBe('傳錯檔案')
     expect(hasButton(/^解除 [\d,]+ 筆$/, dlg())).toBe(false)
     w.off()
@@ -121,7 +121,7 @@ describe('整批解除一次上傳', () => {
     await userEvent.click(go('3,097'))
     await press('查結果', dlg())
     await waitFor(() => expect(document.body.textContent).toMatch(/已(經)?(全部)?解除|都解除了/))
-    expect(document.body.textContent).not.toMatch(/沒有送出|沒有解除/)
+    expect(document.body.textContent).not.toMatch(NOT_SENT)
     expect(hasButton(/^解除 [\d,]+ 筆$/)).toBe(false)
   })
 })
@@ -157,6 +157,14 @@ describe('整批解除已移除的退訂欄位', () => {
     await openRuleBatch([rule({ field_id: '01JG0F1E1D0000000000000009', display_name: '新名字' })])
     await inDialog(STILL)
     expect(dlgText()).not.toContain('已經不是退訂欄位')
+    expect(dlgText()).toContain('只解除這次指定加入的')
+    expect(dlgText()).toContain('解除後不能一次復原')
+    await fill('54')
+    await userEvent.click(go('54', '人'))
+    await noDialog()
+    const note = await flash(/已解除\s*54\s*筆/)
+    expect(note.textContent).not.toContain('造成的封鎖都解除了')
+    expect(note.textContent).toContain('仍收不到行銷訊息')
     expect(FIELD_OPT).not.toBe('01JG0F1E1D0000000000000009')
   })
 

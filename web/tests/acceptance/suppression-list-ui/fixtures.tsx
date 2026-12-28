@@ -392,6 +392,17 @@ export const flash = (want: string | RegExp) =>
     return hit!
   })
 export const expectNoIds = () => expect(document.body.textContent).not.toMatch(/01J[A-Z0-9]{10}/)
+const ID = /01J[A-Z0-9]{10}/
+/** 客戶頁：D-080 只准「進階資訊」有 ID，拿掉那一塊再檢查其他全部（含開著的對話框） */
+export function expectNoIdsOutsideAdvanced() {
+  const copy = document.body.cloneNode(true) as HTMLElement
+  const advanced = [...copy.querySelectorAll('details')].filter((d) => norm(d.querySelector('summary')) === '進階資訊')
+  expect(advanced).toHaveLength(1)
+  advanced[0].remove()
+  expect(copy.textContent).not.toMatch(ID)
+}
+/** 斷言這次沒有做成；「不確定有沒有解除」不算 */
+export const NOT_SENT = /沒有送出|(?<!不確定有)沒有解除/
 export const query = () => new URLSearchParams(window.location.search)
 export const lastSearch = (w: World, path: string = SUP) => new URLSearchParams(w.calls('GET', path).at(-1)?.search ?? '')
 export const rows = () => screen.queryAllByRole('row').filter((r) => within(r).queryAllByRole('columnheader').length === 0)
