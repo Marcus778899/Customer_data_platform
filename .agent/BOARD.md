@@ -170,8 +170,9 @@
 | export-ui | designer | done | 2 | PR #447 |
 | suppression-list-ui | frontend | done | 2 | PR #451 |
 | export-outbound-api | backend | done | 0 | PR #453 |
-| canvas-message-type-ui | frontend | review | 0 | PR #459；實作 68f5ccf（前端 3701 全過），CI、qa 驗證、architect 審查同時進行 |
+| canvas-message-type-ui | frontend | review | 2 | PR #459；第 1 輪問題全修好、CI 全過；第 2 輪 qa 剩 1 項（同一筆紀錄出現在兩頁時重複計數，後端目前產生不出），architect 仲裁與第 2 次審查進行中 |
 | audience-integration | frontend | done | 1 | PR #458 |
+| contract-tidy | architect | review | 1 | PR #461；第 2 輪 qa PASS、architect APPROVE（d94d200）、CI 全過；沒有推翻甲方決策；等甲方核可後合併 |
 
 ## 卡住／待甲方決定
 
@@ -317,6 +318,11 @@
 - 開 suppression-integration、export-integration、audience-perf-test 時：接點照 .agent/reports/audience-integration.review.md（architect APPROVE 79f34f6）。前端整合流程的旅程要接完（選好受眾後加「結束」節點），假後端的 validate 至少檢查必填出口；後端受眾入口的測試要帶 mode、debounce。uat 要實跑（建議 2）：還沒匯入假客戶的資料庫，先新增欄位、發佈受眾入口的旅程、把 CDP_AUDIENCE_ENTRY_HOLD_THRESHOLD 調低，再 make demo-customers，看大批匯入會不會先暫停
 - 工具摩擦（2026-12-29）：D-076 要 worker 在鎖定後補空 commit 交件，但 guard_bash.py 擋 git commit --allow-empty、ae wt commit 建不了空 commit；整合單 audience-integration 改成整理重複測試後交件。請流程維護者讓 ae wt commit 支援空 commit，或讓只改測試的單不需要 worker commit
 - 開 suppression-integration、export-integration 時：接點先看 .agent/tasks/audience-integration.md 檔尾第 1 次審查，再看 .agent/reports/audience-integration.review.md（第 2 次，61c60a4）的變動：必填出口檢查抄 PORTS、issuesOf，PORTS 要加發送節點的 sent（skipped 選填不列）；受眾要選「等於」以外的比較用 stringField；「沒啟用的選不到」一律比對整份清單，不可比代碼
+- 開 export-list-ui、suppression-integration 時：接點另看 canvas-message-type-ui 審查「開單接點」（.agent/reports/canvas-message-type-ui.review.md，之後追加到派工單檔尾）。suppression-integration 加一個情況：第 1 則被擋、第 2 則交易通知還在排隊時，摘要卡不可寫「沒有」。下一張 designer 單：「客戶在封鎖名單上，行銷訊息不會發給他」在解除之後要不要改成「當時」。uat 目視：1024 發送紀錄「哪一步」欄寬、375 交易通知清單捲動、流程圖節點的封鎖說明有沒有被截斷
+- contract-tidy 回報：甲方驗收說明裡「欄位在名單做好後才改成高度敏感，已做好的名單不變」改成「按下匯出之後才改的，這份名單不變」（程式只在建立時檢查，D-111 不變）。發版前請 security 一起看：出件區帳號從 PostgreSQL 系統目錄看得到各表大約列數、看不到內容。PR #461 合併後開小單 outbound-readme-fix（backend，fast）：README 分段讀完要前後各查一次且 shared_at 相同才算完整，加上 #455 的 3 點
+- 開 outbound-readme-fix 時：README 要改的 5 處與改法照 contract-tidy 第 1 輪 architect 審查（.agent/tasks/contract-tidy.md 檔尾追加），加上 #455 的 3 點。開 export-integration 時加情境：分段讀到一半收回再重新放，中間那段 0 列、shared_at 不同，要在真的 PostgreSQL 上跑。開 audience-perf-test 時：出件區照契約 §6 三種讀法各量一次。甲方驗收說明加一句：出件區帳號看不到平台其他資料的內容，但看得到各表名稱與大約列數（例：大約有幾位客戶）
+- 開 outbound-readme-fix 時：README 對「哪些情況要比 shared_at、max(row_no) 是空值怎麼辦」只引用契約 export.md §6，不要再寫一份。開 audience-perf-test 時加量（contract-tidy 回報）：名單剛做好、資料庫統計還沒更新時出件區的讀取耗時；PGlite 上 12,000 人的名單配 12,000 筆封鎖，沒有統計約 3 秒、更新統計後約 0.01 秒，名單很大時可能碰到讀取帳號 5 分鐘的時間限制；太慢就評估名單做好後主動更新統計
+- contract-tidy 第 2 次審查：開 outbound-readme-fix 時 SQL 照抄契約 export.md §7 的順序，判斷規則只寫「見契約 §6」。開 audience-perf-test 時出件區讀取要量「用了一陣子」的情況（封鎖名單先有上傳的 email、之後才指定退訂欄位，新增的都不到 10%），自動統計保持開著，分 export-stats-fix 修正前後各量一次。下張改契約的 architect 單順手：export.md §6 補「count(*) 得到 0 也算一列都沒有」、journeys.md §4.4 註明事件派發列適用於派發中的任何查詢失敗
 
 ## 注意事項（踩過的坑）
 
