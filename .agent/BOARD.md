@@ -166,7 +166,7 @@
 | suppression-send-api | backend | done | 0 | PR #438 |
 | export-design | architect | done | 0 | PR #437 |
 | entry-hold-ui | frontend | in-progress | 1 | PR #444；補的測試已鎖定（011a585），frontend 修正中 |
-| export-core-api | backend | todo | 0 |  |
+| export-core-api | backend | in-progress | 0 | Issue #445；qa 寫驗收測試中 |
 
 ## 卡住／待甲方決定
 
