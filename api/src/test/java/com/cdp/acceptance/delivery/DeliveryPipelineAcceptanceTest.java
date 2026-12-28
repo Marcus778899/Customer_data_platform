@@ -290,7 +290,7 @@ class DeliveryPipelineAcceptanceTest {
         assertThat(t.get("template_id")).isEqualTo("tpl_a");
         assertThat(t.get("channel_id")).isEqualTo("ch_a");
         assertThat(t.get("channel_type")).isEqualTo("MOCK");
-        assertThat(t.get("message_type")).isNull();
+        assertThat(t.get("message_type")).isEqualTo("MARKETING");
         assertThat(t.get("skip_reason")).isNull();
         assertThat(t.get("delivery_id")).isNotNull();
         assertThat(t.get("attempted_at")).isNotNull();

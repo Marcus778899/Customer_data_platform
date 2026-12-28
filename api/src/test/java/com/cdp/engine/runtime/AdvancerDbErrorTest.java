@@ -47,6 +47,8 @@ class AdvancerDbErrorTest {
     private final StateStore store = mock(StateStore.class);
     private final AudienceMembership audiences = mock(AudienceMembership.class);
 
+    private final SuppressionLookup suppressions = mock(SuppressionLookup.class);
+
     private DefaultEnrollmentAdvancer advancer() {
         JourneyNodeDefinition node = mock(JourneyNodeDefinition.class);
         when(node.id()).thenReturn("c1");
@@ -69,7 +71,8 @@ class AdvancerDbErrorTest {
                 mock(ProfileReadStore.class),
                 mock(OutboxStore.class),
                 Clock.fixed(T0, ZoneOffset.UTC),
-                audiences);
+                audiences,
+                suppressions);
     }
 
     private static EnrollmentState active() {
