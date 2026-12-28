@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,6 +18,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.cdp.engine.model.EnrollmentStatus;
 import com.cdp.field.DataType;
 import com.cdp.field.DefinitionStatus;
 import com.cdp.field.EventDefinition;
@@ -47,6 +49,44 @@ public class JdbcFieldStore implements FieldStore {
     private static final String PENDING_COUNT =
             "select (select count(*) from field_definition where status = 'PENDING')"
                     + " + (select count(*) from event_definition where status = 'PENDING')";
+
+    /** 參數順序 = {@link FieldStore.PinKind}；rank 是它的 ordinal。 */
+    private static final String JOURNEY_PINS_USING_FIELD =
+            """
+            with pinned as (
+                select j.journey_id, d.name, 0 as rank, d.audience_versions as pins
+                  from journey j
+                  join journey_definition d on d.journey_id = j.journey_id and d.version = j.latest_version
+                 where j.status = 'ACTIVE' and j.deleted_at is null
+                union all
+                select j.journey_id, j.draft ->> 'name', 1, r.audience_versions
+                  from journey j
+                  join journey_review r on r.journey_id = j.journey_id and r.status = 'PENDING'
+                 where j.status <> 'ABORTED' and j.deleted_at is null
+                union all
+                select j.journey_id, latest.name, 2, d.audience_versions
+                  from journey j
+                  join journey_definition latest
+                    on latest.journey_id = j.journey_id and latest.version = j.latest_version
+                  join journey_definition d on d.journey_id = j.journey_id and d.version <> j.latest_version
+                 where j.status = 'ACTIVE' and j.deleted_at is null and d.audience_versions <> '{}'::jsonb
+                   and exists (select 1 from enrollment_record e
+                                where e.journey_id = d.journey_id and e.journey_version = d.version
+                                  and e.status in (:running))
+            ), first_per_journey as (
+                select distinct on (p.journey_id)
+                       p.journey_id, p.name as journey_name, p.rank, a.name as audience_name, v.version
+                  from pinned p
+                 cross join lateral jsonb_each_text(p.pins) as pin(segment_id, version)
+                  join audience_version v
+                    on v.segment_id = pin.segment_id and v.version = cast(pin.version as int)
+                  join audience a on a.segment_id = v.segment_id
+                 where cast(:fieldId as text) = any(v.depends_on_fields)
+                 order by p.journey_id, p.rank, a.name, a.segment_id, v.version
+            )
+            select journey_name, rank, audience_name, version from first_per_journey
+             order by journey_name, journey_id limit :limit
+            """;
 
     private final JdbcClient jdbc;
     private final JsonMapper json;
@@ -263,6 +303,23 @@ public class JdbcFieldStore implements FieldStore {
         // 只有行為條件有 event 鍵
         return namesByKey(
                 "cross join lateral jsonb_path_query(v.definition, 'strict $.**.event') as r(key)", "r.key #>> '{}'");
+    }
+
+    @Override
+    public List<JourneyPin> journeyPinsUsingField(String fieldId, int limit) {
+        return jdbc.sql(JOURNEY_PINS_USING_FIELD)
+                .param("fieldId", fieldId)
+                .param("running", Arrays.stream(EnrollmentStatus.values())
+                        .filter(s -> !s.isTerminal())
+                        .map(Enum::name)
+                        .toList())
+                .param("limit", limit)
+                .query((rs, n) -> new JourneyPin(
+                        rs.getString("journey_name"),
+                        PinKind.values()[rs.getInt("rank")],
+                        rs.getString("audience_name"),
+                        rs.getInt("version")))
+                .list();
     }
 
     @Override

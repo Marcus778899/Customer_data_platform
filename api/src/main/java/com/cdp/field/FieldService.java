@@ -34,6 +34,7 @@ public class FieldService {
 
     static final int VALUE_SAMPLE = 1000;
     static final int MAX_VALUES = 50;
+    private static final int MAX_LISTED_IN_USE = 5;
     private static final int MAX_DISPLAY_NAME = 50;
     private static final int MAX_DESCRIPTION = 200;
     private static final int MAX_ALLOWED = 100;
@@ -250,13 +251,7 @@ public class FieldService {
         failIfAny(errors);
 
         if (newType != current.dataType()) {
-            store.lockAudienceWrites();
-            List<String> audiences = store.audienceNamesUsingField(fieldId);
-            if (!audiences.isEmpty()) {
-                throw new ApiException(
-                        ErrorCode.FIELD_IN_USE,
-                        "受眾正在使用這個欄位，不能改型別：" + String.join("、", audiences.stream().limit(5).toList()));
-            }
+            requireTypeChangeable(fieldId);
         }
         store.update(
                 new FieldDefinition(
@@ -264,6 +259,40 @@ public class FieldService {
                         sensitivity != null ? sensitivity : current.sensitivity(), newAllowed, description,
                         newStatus, false, current.firstSeenAt(), current.lastSeenAt(), current.updatedBy(), now()),
                 actorId);
+    }
+
+    /** fields.md §4：受眾最新版本或旅程固定的受眾版本還在用時不可改型別。 */
+    private void requireTypeChangeable(String fieldId) {
+        store.lockAudienceWrites();
+        List<String> audiences = store.audienceNamesUsingField(fieldId).stream()
+                .limit(MAX_LISTED_IN_USE)
+                .toList();
+        List<String> journeys = store.journeyPinsUsingField(fieldId, MAX_LISTED_IN_USE).stream()
+                .map(FieldService::describe)
+                .toList();
+        if (audiences.isEmpty() && journeys.isEmpty()) {
+            return;
+        }
+        String audienceList = String.join("、", audiences);
+        String journeyList = String.join("、", journeys);
+        String message;
+        if (journeys.isEmpty()) {
+            message = "受眾正在使用這個欄位，不能改型別：" + audienceList;
+        } else if (audiences.isEmpty()) {
+            message = "旅程正在使用這個欄位，不能改型別：" + journeyList;
+        } else {
+            message = "受眾和旅程正在使用這個欄位，不能改型別。受眾：" + audienceList + "。旅程：" + journeyList;
+        }
+        throw new ApiException(ErrorCode.FIELD_IN_USE, message);
+    }
+
+    private static String describe(FieldStore.JourneyPin pin) {
+        String prefix = switch (pin.kind()) {
+            case LATEST -> "";
+            case IN_REVIEW -> "送審中，";
+            case OLD_VERSION -> "舊版本還有客戶在進行，";
+        };
+        return pin.journeyName() + "（" + prefix + "固定用受眾「" + pin.audienceName() + "」第 " + pin.version() + " 版）";
     }
 
     // ---------- 事件寫入 ----------
