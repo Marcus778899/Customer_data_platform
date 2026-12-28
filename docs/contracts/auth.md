@@ -43,6 +43,8 @@
 | `GET /api/v1/suppressions*`、`/suppression-imports`、`/suppression-rules`、`/profiles/{id}/suppression`（v0.5.0，suppression §3～§5） | | ✓ | ✓ | ✓ |
 | 加入封鎖：`POST /api/v1/suppressions`、`/suppression-imports`、`/suppression-imports/preview`（D-102） | | | ✓ | ✓ |
 | 解除封鎖與退訂欄位：`POST /api/v1/suppressions/{id}/lift`、`/suppression-imports/{id}/lift`、`/suppression-rules*`（全部 `POST`）（D-102） | | | | ✓ |
+| 名單匯出（v0.5.0，`export.md` §3，D-104）：`GET /api/v1/exports`、`/exports/{id}`、`/exports/{id}/events`、`/outbound-readers` | | | | ✓ |
+| 同上：`POST /api/v1/exports*`、`GET /exports/{id}/csv`、`PUT`／`DELETE /exports/{id}/readers/{name}` | | | | ✓（僅 session，管理金鑰 `403`：紀錄要對得到人） |
 | §4 `/api/v1/users*` | | | | ✓ |
 | §4.1 `GET /api/v1/user-audit`（v0.4.0） | | | | ✓ |
 | §3 `/api/v1/auth/*` | | session（不分角色） | | |

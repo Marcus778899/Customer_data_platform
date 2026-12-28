@@ -28,6 +28,8 @@
 | `audience`、`audience_version` | 受眾與版本 | `docs/contracts/audience.md`、本檔 §12「V17」 | V17 | v0.5.0 |
 | `audience_watch`、`audience_watch_member`、`audience_entry_hold` | 「進入受眾就觸發」的進出紀錄 | `docs/contracts/journeys.md` §4.2、本檔 §12「V19」 | V19 | v0.5.0 |
 | `suppression`、`suppression_import`、`suppression_rule` | 封鎖名單、上傳批次、退訂欄位 | `docs/contracts/suppression.md`、本檔 §12「V20」 | V20 | v0.5.0 |
+| `audience_export`、`audience_export_member`、`audience_export_event` | 匯出紀錄、名單快照、下載與出件區的操作紀錄 | `docs/contracts/export.md`、本檔 §12「V21」 | V21 | v0.5.0 |
+| `audience_export_reader`、schema `outbound`（兩個 view） | 出件區：名單放給哪個帳號 | `docs/contracts/export.md` §6、本檔 §12「V22」 | V22 | v0.5.0 |
 
 ### ⚠️ 客戶資料不在這張清單裡
 
@@ -372,6 +374,8 @@ PRIMARY KEY (event_id)
 | V18 | `V18__journey_audience_versions.sql` | §12「V18」：`journey_definition`、`journey_review` 的 `audience_versions`（v0.5.0，journey-audience-api） |
 | V19 | `V19__audience_watch.sql` | §12「V19」：`audience_watch`、`audience_watch_member`、`audience_entry_hold`（v0.5.0，audience-entry-engine） |
 | V20 | `V20__suppression.sql` | §12「V20」：`suppression`、`suppression_import`、`suppression_rule`、`journey_review.transactional_nodes`；清掉既有發送節點的 `message_type`（v0.5.0，suppression-core-api） |
+| V21 | `V21__audience_export.sql` | §12「V21」：`audience_export`、`audience_export_member`、`audience_export_event`（v0.5.0，export-core-api） |
+| V22 | `V22__outbound.sql` | §12「V22」：`audience_export_reader`、群組角色 `cdp_outbound_reader`、schema `outbound` 與兩個 view（v0.5.0，export-outbound-api） |
 
 ### 鐵則
 
@@ -455,7 +459,7 @@ DDL 正本為 `api/src/main/resources/db/migration/` 的 V3、V4；實作：FIX-
 
 ---
 
-## 12. v0.2.0 起新增（V5～V20；設計見 `docs/design/DESIGN-03.md`、`DESIGN-05.md`、`landing.md`、`user-audit.md`、`audience.md`、`suppression.md`）
+## 12. v0.2.0 起新增（V5～V22；設計見 `docs/design/DESIGN-03.md`、`DESIGN-05.md`、`landing.md`、`user-audit.md`、`audience.md`、`suppression.md`、`export.md`）
 
 DDL 正本為各支 migration；這裡只記語意。全部時間取注入的 `Clock`。
 
@@ -630,6 +634,29 @@ DDL 正本為各支 migration；這裡只記語意。全部時間取注入的 `C
 | `journey_review.transactional_nodes` | JSONB NOT NULL 預設 `[]`；送審時寫入，之後不改 |
 | 既有發送節點 | `journey_definition.nodes`、`journey.draft` 裡 `SendMessageNode.config` 若有 `message_type` 鍵（以前沒有意義、也沒檢查）就移除，只更新有這個鍵的列：上線前的旅程一律當行銷（D-103） |
 | 相容與 down | expand，舊版程式不讀新表與新欄；`DROP TABLE suppression, suppression_import, suppression_rule; ALTER TABLE journey_review DROP COLUMN transactional_nodes;`。退版後封鎖不再生效、名單消失，退版前要先停止含行銷訊息的旅程並匯出這三張表 |
+
+### V21：名單匯出（`docs/contracts/export.md` §1～§5；設計 `docs/design/export.md`）
+
+| 項目 | 規則 |
+|---|---|
+| `audience_export`（紀錄，不刪列、不含名單內容） | PK `export_id`；`segment_id`、`segment_version`、`segment_name`、`audience_versions` JSONB（含間接引用的固定版本，同 V18）、`columns` JSONB（`ExportColumn[]`）、`status`（`PREPARING`／`READY`／`FAILED`；`EXPIRED` 不存，由 `READY` 且 `expires_at <= now` 推得）、`failure`、`attempts` INT 預設 0、`members`／`suppressed`／`no_identifier`／`exported`／`consent_unknown` INT、`identifier_counts` JSONB、`created_by` NOT NULL、`created_at`、`snapshot_at`、`csv_expires_at`、`expires_at`、`purged_at` |
+| `audience_export` CHECK | `READY` 時計數與 `snapshot_at`、兩個期限必有，其他狀態必無；`members = suppressed + no_identifier + exported`；`(status = 'FAILED') = (failure IS NOT NULL)`；`snapshot_at < csv_expires_at <= expires_at`；`purged_at` 只有 `READY` 可有。可能得 NULL 的比較包 `coalesce(…, false)` |
+| `audience_export` 索引 | `(created_at DESC, export_id DESC)`；`(segment_id, created_at DESC, export_id DESC)`；unique `(segment_id, created_by) WHERE status = 'PREPARING'`（契約 `EXPORT_IN_PROGRESS`）；`(expires_at) WHERE status = 'READY' AND purged_at IS NULL`（清理） |
+| `audience_export_member`（快照，到期刪） | PK `(export_id, row_no)`；`profile_id`、`identifiers` JSONB（鍵 = `IdentifierType`）、`attributes` JSONB（鍵 = 屬性鍵；值為 `null` 或沒有的鍵不存）；`export_id` 外鍵。`profile_id` 只供核心判斷「之後被封鎖」，不對外輸出 |
+| `audience_export_event`（只 `INSERT`） | PK `event_id`；`seq` identity、`export_id` 外鍵、`at`、`actor_id` NOT NULL、`action`（`DOWNLOADED`／`SHARED`／`UNSHARED`）、`reader`（只有後兩種有值）；`(export_id, at DESC, seq DESC)` |
+| 製作 | 先以獨立交易 `attempts + 1`（已達 3 → `FAILED`／`PROCESSING_FAILED`），再於一個交易 `FOR UPDATE SKIP LOCKED` 取得該列、`SET LOCAL statement_timeout`，用一句 SQL：成員（`memberSql`，`pins` = `audience_versions`）→ `NOT EXISTS` 封鎖（`SuppressionSql.suppressedProfileIds()`）→ `DISTINCT ON (profile_id, id_type) … ORDER BY created_at DESC, id_value` 挑識別碼 → 寫快照 → 回傳計數；同交易轉 `READY`。逾時、超過 1,000,000 列、永久性錯誤（`DbErrors`）轉 `FAILED`，其他留 `PREPARING` 下一輪再試 |
+| 清理 | 每輪取到期的快照，`audience_export_member` 每個交易最多刪 5,000 列（`SKIP LOCKED`，多實例可並行），刪到 0 列時寫 `purged_at` |
+| 相容與 down | expand，只加表；`DROP TABLE audience_export_event, audience_export_member, audience_export;`（失去全部匯出紀錄，執行前先備份 `audience_export`、`audience_export_event`；先退 V22） |
+
+### V22：出件區（`docs/contracts/export.md` §6；設計 `docs/design/export.md`）
+
+| 項目 | 規則 |
+|---|---|
+| `audience_export_reader` | PK `(export_id, reader_oid)`；`reader`（帳號名稱，供顯示）、`reader_oid` OID、`shared_by`、`shared_at`；收回與快照清完時刪列（歷程在 `audience_export_event`） |
+| 角色與 schema | 群組角色 `cdp_outbound_reader`（`NOLOGIN`，不存在才建，需 `CREATEROLE`）；schema `outbound`：`REVOKE ALL … FROM PUBLIC`、`GRANT USAGE` 給群組；只授權兩個 view 的 `SELECT`，底表不授權 |
+| view | `outbound.list`、`outbound.list_member`：`security_barrier`、擁有者權限讀底表。條件都是 `status = 'READY' AND expires_at > now()`，且 `reader_oid` = `session_user` 的 OID（查 `pg_catalog.pg_roles`）；`list_member` 另加 `NOT EXISTS` 封鎖（內容同 `SuppressionSql.suppressedProfileIds()`；view 裡是第二份，改「被封鎖」的定義時兩邊一起改，驗收要有同一組資料兩邊結果相同的測試）。view 內的表一律寫 schema 名 |
+| 讀取帳號清單 | 群組的直接成員、不帶 `ADMIN`、不是超級使用者（同 `tools/landing/sender-revoke.sql` 的判斷：PostgreSQL 16 起建立群組的帳號會自動帶 `ADMIN` 加入，不可算進來）；`rolcanlogin` = false 為 `REVOKED` |
+| 相容與 down | expand。先撤銷並 `DROP` 每個讀取帳號，再 `DROP SCHEMA outbound CASCADE; DROP TABLE audience_export_reader; DROP ROLE cdp_outbound_reader;` |
 
 ### relay（`effect_outbox`，不需 migration）
 
