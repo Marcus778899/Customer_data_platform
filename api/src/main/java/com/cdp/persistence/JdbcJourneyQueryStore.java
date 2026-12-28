@@ -41,7 +41,9 @@ public class JdbcJourneyQueryStore implements JourneyQueryStore {
                     + " lr.review_id, lr.status as lr_status, lr.submitted_by as lr_submitted_by,"
                     + " sb.display_name as lr_submitted_name, lr.submitted_at as lr_submitted_at,"
                     + " lr.decided_by as lr_decided_by, db.display_name as lr_decided_name,"
-                    + " lr.decided_at as lr_decided_at, lr.reason as lr_reason"
+                    + " lr.decided_at as lr_decided_at, lr.reason as lr_reason,"
+                    + " exists (select 1 from audience_entry_hold h where h.journey_id = j.journey_id"
+                    + " and h.status = 'OPEN') as has_entry_hold"
                     + " from journey j"
                     + " left join journey_definition d on d.journey_id = j.journey_id"
                     + " and d.version = j.latest_version"
@@ -125,16 +127,12 @@ public class JdbcJourneyQueryStore implements JourneyQueryStore {
                         d.updatedAt(),
                         d.publishedAt(),
                         d.latestReview(),
+                        d.hasEntryHold(),
                         d.description(),
                         versions,
                         d.stoppedAt(),
                         d.stopReason(),
-                        d.stoppedBy(),
-                        jdbc.sql("select exists (select 1 from audience_entry_hold where journey_id = :id"
-                                        + " and status = 'OPEN')")
-                                .param("id", journeyId)
-                                .query(Boolean.class)
-                                .single()));
+                        d.stoppedBy()));
     }
 
     private static JourneySummary summary(ResultSet rs) throws SQLException {
@@ -147,7 +145,8 @@ public class JdbcJourneyQueryStore implements JourneyQueryStore {
                 rs.getString("review_status"),
                 instant(rs, "updated_at"),
                 instant(rs, "published_at"),
-                brief(rs));
+                brief(rs),
+                rs.getBoolean("has_entry_hold"));
     }
 
     private static JourneyDetail detailRow(ResultSet rs) throws SQLException {
@@ -164,12 +163,12 @@ public class JdbcJourneyQueryStore implements JourneyQueryStore {
                 s.updatedAt(),
                 s.publishedAt(),
                 s.latestReview(),
+                s.hasEntryHold(),
                 rs.getString("description"),
                 List.of(),
                 instant(rs, "stopped_at"),
                 rs.getString("stop_reason"),
-                stoppedBy == null ? null : new UserRef(stoppedBy, stoppedName == null ? stoppedBy : stoppedName),
-                false);
+                stoppedBy == null ? null : new UserRef(stoppedBy, stoppedName == null ? stoppedBy : stoppedName));
     }
 
     /** 只有 review_status 不為 null 時帶出那一筆審核的摘要。 */

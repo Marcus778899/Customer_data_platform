@@ -64,7 +64,7 @@ public class DraftAudienceCountService {
                 continue;
             }
             Map<String, Integer> pins = submitted != null ? submitted : audiences.pin(List.of(segmentId));
-            OptionalLong count = audiences.count(segmentId, pins, now);
+            OptionalLong count = audiences.count(segmentId, pins, now, journeyId, nodeId);
             String name = count.isPresent() ? audiences.names(List.of(segmentId)).get(segmentId) : null;
             if (name != null) {
                 items.add(new DraftAudienceCounts.Item(
