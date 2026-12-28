@@ -42,3 +42,9 @@
 | 抖動抑制 | `debounce` | （由 designer 定） | 一段時間內反覆進出受眾只觸發一次 | spec 03 §5 |
 | 歸戶 | `resolve` | （無畫面） | 依識別碼認出資料屬於哪位客戶；客戶資料認不到就建新客戶，事件資料認不到就等 | spec 01 §5、rules.md「收件區」 |
 | 外部鍵 | `external_key` | （無畫面） | 來源系統自己的事件代號（例訂單編號）；同一送件方送兩次視為同一事件 | `landing.md` §4 |
+| 封鎖名單 | `suppression` | 封鎖名單 | 不可以收行銷訊息的人；全平台一份，全管道、不分類別 | D-102、`suppression.md` |
+| 封鎖／解除封鎖 | `Suppression`（`ACTIVE`／`LIFTED`）、`lift` | （由 designer 定） | 一筆封鎖指向一位客戶或一個識別碼；解除只能由管理員做、留原因，不刪紀錄 | D-102、rules.md「封鎖名單」 |
+| 先記住 | `unmatched` | （由 designer 定） | 名單上還不認得的識別碼：記著，之後資料進來歸到某位客戶，他就被封鎖 | D-102 |
+| 退訂欄位 | `suppression_rule` | 退訂欄位 | 管理員指定的客戶屬性與代表退訂的值；資料變成退訂值就自動封鎖 | D-102、`suppression.md` §5 |
+| 行銷訊息／交易通知 | `MessageType`（`MARKETING`／`TRANSACTIONAL`） | 行銷訊息／交易通知 | 發送節點的訊息類型：促銷、關懷、活動是行銷；訂單、出貨、驗證碼這類客戶必須收到的是交易通知 | D-103、`journeys.md` §4.4 |
+| 未發送（略過） | `SKIPPED`、`skip_reason`（`SUPPRESSED`） | 未發送（原因文字由 designer 定） | 判斷後決定不發，跟「已取消」（旅程停止或中途結束）不同 | `journeys.md` §4.4 |
