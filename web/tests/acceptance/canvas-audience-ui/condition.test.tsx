@@ -137,6 +137,47 @@ describe('試算', () => {
     await waitFor(() => expect(within(panel).getByLabelText('是否在受眾裡')).toBeTruthy())
     expect(verdict(panel)).toBe('')
   })
+  // 回歸（qa 第 1 輪，manager 判定第 1、2、5 點）：沒算進去的列要讓人知道
+  const SKIPPED = /另有 \d+ 項條件還沒填完，沒有算進去。/
+  const skipped = (n: number) => `另有 ${n} 項條件還沒填完，沒有算進去。`
+  const removeButtons = (panel: HTMLElement) => within(panel).getAllByRole('button', { name: '移除這個條件' })
+
+  describe.each([['全部符合', 'AND'], ['任一符合', 'OR']] as const)('沒算進去的項數：%s', (_label, op) => {
+    it.each([
+      ['沒選受眾的列', [seg('')], 1],
+      ['沒填值的欄位條件', [leaf('tier', 'EQ')], 1],
+      ['欄位與受眾都沒填完', [leaf('tier', 'EQ'), seg('')], 2],
+    ] as const)('%s', async (_name, unfilled, n) => {
+      const { panel } = await openCond({ op, children: [tier(), ...unfilled] })
+      await waitFor(() => expect(within(box(panel)).getByRole('textbox', { name: /會員分級/ })).toBeTruthy())
+      expect(removeButtons(panel)).toHaveLength(1 + unfilled.length)
+      await sample(panel, /會員分級/, 'gold')
+      await waitFor(() => expect(verdict(panel)).toContain(YES))
+      expect(box(panel).textContent).toContain(skipped(n))
+    })
+  })
+
+  it('沒選受眾的列選了受眾之後，不再註明沒算進去', async () => {
+    const { panel } = await openCond(all(tier(), seg('')))
+    await waitFor(() => expect(box(panel).textContent).toContain(skipped(1)))
+    await pickAudience('受眾', NAME.active, panel)
+    await member(panel, NAME.active, '在')
+    expect(box(panel).textContent).not.toMatch(SKIPPED)
+  })
+
+  it('全部填完：不出現「沒有算進去」', async () => {
+    const { panel } = await openCond(all(tier(), seg(SEG.active)))
+    await member(panel, NAME.active, '在')
+    expect(box(panel).textContent).not.toMatch(SKIPPED)
+  })
+
+  it('只有沒選受眾的列：提示同時講到欄位與受眾', async () => {
+    const { panel } = await openCond(all(seg('')))
+    await waitFor(() => expect(within(panel).getByLabelText('是否在受眾裡')).toBeTruthy())
+    expect(box(panel).textContent).toContain('欄位')
+    expect(box(panel).textContent).toContain('受眾')
+    expect(verdict(panel)).toBe('')
+  })
 })
 
 describe('事件篩選裡的受眾列維持不能編輯', () => {
