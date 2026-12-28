@@ -10,8 +10,10 @@ export interface Holds {
   /** false = 超過一頁，items 不是全部 */
   complete: boolean
   refresh: () => void
+  /** 送出過、還沒得到明確結果的批次（hold_id）；關掉對話框再開也要記得 */
+  unsureSends: Set<string>
 }
 
-export const HoldsContext = createContext<Holds>({ openCount: null, items: [], complete: true, refresh: () => undefined })
+export const HoldsContext = createContext<Holds>({ openCount: null, items: [], complete: true, refresh: () => undefined, unsureSends: new Set() })
 
 export const useHolds = () => useContext(HoldsContext)

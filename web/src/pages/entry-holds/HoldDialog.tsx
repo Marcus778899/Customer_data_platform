@@ -1,12 +1,18 @@
 // 放行、略過、恢復入口（設計稿 ed-*）。沒有回應時先重讀這一批，確定還沒處理才讓人再送。
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ApiError, getEntryHold, resolveEntryHold } from '../../api/client'
+import { useAuth } from '../../auth'
+import { useHolds } from '../../components/holds'
 import type { EntryHold } from '../../api/types'
 import { friendlyTime } from '../../canvas/Banners'
 import { Dialog, TextField } from '../review/Dialog'
 import { countMatches, num, resolverName, type HoldMode, type Resolved } from './model'
 
-type Notice = { type: 'changed'; previous: number } | { type: 'failed' | 'rejected'; requestId: string | null }
+type Notice =
+  | { type: 'changed'; previous: number }
+  /** action = 剛才送的是哪一個；重讀後畫面可能已換成恢復入口 */
+  | { type: 'failed'; requestId: string | null; action: string }
+  | { type: 'rejected'; requestId: string | null }
 
 type View =
   | { kind: 'form'; notice?: Notice }
@@ -14,12 +20,13 @@ type View =
   | { kind: 'unread' }
   /** 不知道有沒有送成 */
   | { kind: 'unknown' }
-  /** 已經不是 OPEN；notSent = 確定這次沒有送出 */
+  /** 已經不是 OPEN；notSent = 確定是別人先處理的 */
   | { kind: 'closed'; hold: EntryHold; notSent: boolean }
   /** 已經不是 OPEN，但讀不到細節 */
-  | { kind: 'stale' }
+  | { kind: 'stale'; unsure: boolean }
   | { kind: 'gone' }
-  | { kind: 'forbidden' }
+  /** unsure = 不能斷言剛才那次沒有送成 */
+  | { kind: 'forbidden'; unsure: boolean }
 
 /** 重讀的原因：人數變多、已結束、沒有回應 */
 type Cause = 'changed' | 'closed' | 'failed'
@@ -95,6 +102,12 @@ export function HoldDialog({
   const [busy, setBusy] = useState(false)
   const sending = useRef(false)
   const attempted = useRef(false)
+  /** 有過沒回應或 5xx 的送出：之後看到已處理，可能就是那一次送成的 */
+  const unsure = useRef(false)
+  const { user } = useAuth()
+  const { unsureSends } = useHolds()
+  /** 這一批之前（含關掉的對話框）有沒有結果不明的送出 */
+  const mayHaveSent = () => unsure.current || unsureSends.has(hold.hold_id)
   const inputId = useId()
 
   // 換了內容，原本的焦點可能不見了
@@ -122,24 +135,32 @@ export function HoldDialog({
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return
       if (e instanceof ApiError && e.status === 404) setView({ kind: 'gone' })
-      else setView({ kind: cause === 'changed' ? 'unread' : cause === 'closed' ? 'stale' : 'unknown' })
+      else if (e instanceof ApiError && e.status === 403) setView({ kind: 'forbidden', unsure: true })
+      else if (cause === 'closed') setView({ kind: 'stale', unsure: mayHaveSent() })
+      else setView({ kind: cause === 'changed' ? 'unread' : 'unknown' })
       return
     }
     if (now.status !== 'OPEN') {
-      setView({ kind: 'closed', hold: now, notSent: cause !== 'failed' })
+      // 關掉對話框前那次結果不明、現在又是自己名下：可能就是那次送成的
+      const ownEarlier = unsureSends.has(now.hold_id) && now.resolved_by?.user_id === user.user_id
+      setView({ kind: 'closed', hold: now, notSent: !unsure.current && !ownEarlier })
       return
     }
     setHold(now)
-    const more = cause === 'changed' || now.waiting_count > submitted
-    if (more) {
+    const action = mode === 'skip' ? '略過' : mode === 'restore' ? '恢復' : '放行'
+    const failure: Notice = { type: 'failed', requestId, action }
+    if (now.waiting_count === 0) {
+      // 沒有人可以放行或略過，只剩恢復入口
+      setMode('restore')
+      setView({ kind: 'form', notice: failure })
+    } else if (cause === 'changed' || now.waiting_count > submitted) {
       setTyped('')
       setLeft(false)
       // 恢復入口時又有人在等：改走放行，要重打人數
-      if (mode === 'restore' && now.waiting_count > 0) setMode('release')
+      if (mode === 'restore') setMode('release')
       setView({ kind: 'form', notice: { type: 'changed', previous: submitted } })
     } else {
-      if (mode === 'release' && now.waiting_count === 0) setMode('restore')
-      setView({ kind: 'form', notice: { type: 'failed', requestId } })
+      setView({ kind: 'form', notice: failure })
     }
   }
 
@@ -159,18 +180,26 @@ export function HoldDialog({
     guarded(async () => {
       const submitted = hold.waiting_count
       attempted.current = true
+      // 送出前先記著：換頁後結果才回來也算結果不明
+      const already = unsureSends.has(hold.hold_id)
+      unsureSends.add(hold.hold_id)
       try {
         const result = await resolveEntryHold(hold.hold_id, mode === 'skip' ? 'skip' : 'release', submitted, note.trim() || undefined)
         onDone({ mode, hold: result })
       } catch (e) {
         const err = e instanceof ApiError ? e : new ApiError(0, null, null)
+        // 4xx 是後端明確拒絕，這一次確定沒有送成
+        if (err.status >= 400 && err.status < 500 && !already) unsureSends.delete(hold.hold_id)
         if (err.status === 401) return
         if (err.code === 'ENTRY_HOLD_CHANGED') await reread('changed', submitted, err.requestId)
         else if (err.code === 'ENTRY_HOLD_CLOSED') await reread('closed', submitted, err.requestId)
         else if (err.status === 404) setView({ kind: 'gone' })
-        else if (err.status === 403) setView({ kind: 'forbidden' })
+        else if (err.status === 403) setView({ kind: 'forbidden', unsure: mayHaveSent() })
         else if (err.status === 400) setView({ kind: 'form', notice: { type: 'rejected', requestId: err.requestId } })
-        else await reread('failed', submitted, err.requestId)
+        else {
+          unsure.current = true
+          await reread('failed', submitted, err.requestId)
+        }
       }
     })
 
@@ -211,10 +240,10 @@ export function HoldDialog({
       </>
     )
   } else if (view.kind === 'stale') {
-    title = `沒有${verb}`
+    title = view.unsure ? '這批客戶已經處理過了' : `沒有${verb}`
     content = (
       <>
-        <p>這批客戶已經處理過了。</p>
+        <p>{view.unsure ? '關閉後清單會更新，可以看到處理結果。' : '這批客戶已經處理過了。'}</p>
         {updateList()}
       </>
     )
@@ -227,11 +256,12 @@ export function HoldDialog({
       </>
     )
   } else if (view.kind === 'forbidden') {
-    title = `沒有${verb}`
+    const who = `只有管理員能${verb === '恢復' ? '恢復入口' : verb}`
+    title = view.unsure ? who : `沒有${verb}`
     content = (
       <>
         <div className="msg error dlg-msg" role="alert">
-          <p>只有管理員能{verb === '恢復' ? '恢復入口' : verb}。你的角色已經變更，請重新整理頁面。</p>
+          <p>{view.unsure ? '' : `${who}。`}你的角色已經變更，請重新整理頁面。</p>
         </div>
         {actions(closeButton())}
       </>
@@ -297,7 +327,11 @@ export function HoldDialog({
               {notice.type === 'rejected' ? (
                 '沒有送出，請重新整理再試一次。'
               ) : mode === 'restore' ? (
-                <b>沒有恢復成功，入口還停著。可以再試一次。</b>
+                <b>
+                  {notice.action === '恢復'
+                    ? '沒有恢復成功，入口還停著。可以再試一次。'
+                    : `剛才的${notice.action}沒有成功，入口還停著。`}
+                </b>
               ) : (
                 <>
                   <b>沒有{verb}成功，這批客戶還在等。</b>你填的內容都還在，可以再試一次。

@@ -166,6 +166,8 @@ export function JourneyPage({ id, loc }: { id: string; loc: Loc }) {
   const { refresh: refreshCount } = useHolds()
   const [asking, setAsking] = useState<{ hold: EntryHold; mode: HoldMode } | null>(null)
   const [result, setResult] = useState<Resolved | null>(null)
+  // 換到別的旅程就關掉（送出中也一樣），回來不再出現
+  if (asking && asking.hold.journey_id !== id) setAsking(null)
   const reloadHolds = () => {
     reload()
     holds.reload()
@@ -358,7 +360,8 @@ export function JourneyPage({ id, loc }: { id: string; loc: Loc }) {
             if (changed) reloadHolds()
           }}
           onDone={(r) => {
-            setAsking(null)
+            // 換頁後才回來的結果，不可關掉別的對話框
+            setAsking((a) => (a?.hold.hold_id === r.hold.hold_id ? null : a))
             setResult(r)
             reloadHolds()
           }}
