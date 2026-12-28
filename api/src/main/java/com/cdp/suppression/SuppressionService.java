@@ -121,8 +121,13 @@ public class SuppressionService {
         String profileId = profile.asString();
         requireProfile(profileId);
         boolean created = store.insertManual(ids.newId(), profileId, note, actorId, now());
-        SuppressionStore.Row row = store.findActiveManual(profileId).orElseThrow();
-        return new Marked(view(row), created);
+        Optional<SuppressionStore.Row> row = store.findActiveManual(profileId);
+        if (row.isEmpty()) {
+            // 撞到的那一筆在讀回之前被解除了：再加一次
+            created = store.insertManual(ids.newId(), profileId, note, actorId, now());
+            row = store.findActiveManual(profileId);
+        }
+        return new Marked(view(row.orElseThrow()), created);
     }
 
     /** 解除以人為單位、一個交易；跟管理員看到的不同就一筆都不動。 */

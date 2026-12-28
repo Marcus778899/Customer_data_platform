@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import com.cdp.common.web.ApiException;
 import com.cdp.common.web.ErrorCode;
 import com.cdp.profile.ProfileReadStore;
+import com.cdp.query.PiiMasker;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -29,8 +30,9 @@ class SuppressionServiceTest {
     private static final JsonMapper JSON = new JsonMapper();
 
     private final SuppressionStore store = mock(SuppressionStore.class);
+    private final ProfileReadStore profiles = mock(ProfileReadStore.class);
     private final SuppressionService service = new SuppressionService(
-            store, mock(ProfileReadStore.class), null, null, () -> "ID", Clock.systemUTC());
+            store, profiles, null, mock(PiiMasker.class), () -> "ID", Clock.systemUTC());
 
     private static JsonNode body(int count) {
         return JSON.readTree(
@@ -48,6 +50,20 @@ class SuppressionServiceTest {
         assertThatThrownBy(() -> service.lift("S1", body(count), null))
                 .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo(code));
         verify(store, never()).lift(anyList(), any(), any(), any());
+    }
+
+    @Test
+    void mark_insertsAgainWhenTheConflictingRowWasJustLifted() {
+        when(profiles.exists("P")).thenReturn(true);
+        when(store.insertManual(any(), any(), any(), any(), any())).thenReturn(false, true);
+        when(store.findActiveManual("P")).thenReturn(Optional.empty(), Optional.of(new SuppressionStore.Row(
+                "S2", "PROFILE", "P", "P", null, null, null, SuppressionSource.MANUAL, null, null, null, null,
+                null, SEEN, null, null, null)));
+
+        SuppressionService.Marked marked = service.mark(JSON.readTree("{\"profile_id\":\"P\"}"), null);
+
+        assertThat(marked.created()).isTrue();
+        assertThat(marked.suppression().suppressionId()).isEqualTo("S2");
     }
 
     @Test

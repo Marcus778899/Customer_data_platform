@@ -35,16 +35,18 @@ public class JdbcSuppressionStore implements SuppressionStore {
 
     private static final TypeReference<List<String>> STRINGS = new TypeReference<>() {};
 
-    private static final String SELECT =
+    private static final String COLUMNS =
             "select s.suppression_id, s.target_type, s.target_value, s.source, s.import_id, s.rule_id, s.note,"
                     + " s.created_by, cu.display_name as created_by_name, s.created_at, s.lifted_by,"
                     + " lu.display_name as lifted_by_name, s.lifted_at, s.lift_reason, m.profile_id,"
                     + " case when jsonb_typeof(p.attributes -> 'name') = 'string' then p.attributes ->> 'name' end"
                     + " as profile_name, pid.id_type as ident_type, pid.id_value as ident_value,"
                     + " case s.source when 'IMPORT' then imp.file_name"
-                    + " when 'FIELD' then coalesce(f.display_name, r.field_key) end as source_name"
-                    + " from suppression s"
-                    + " left join profile_identifier ti on ti.id_type = s.target_type and ti.id_value = s.target_value"
+                    + " when 'FIELD' then coalesce(f.display_name, r.field_key) end as source_name";
+
+    /** 接在 {@code from <來源> s} 之後。 */
+    private static final String JOINS =
+            " left join profile_identifier ti on ti.id_type = s.target_type and ti.id_value = s.target_value"
                     + " cross join lateral (select case when s.target_type = 'PROFILE' then s.target_value"
                     + " else ti.profile_id end as profile_id) m"
                     + " left join profile p on p.profile_id = m.profile_id"
@@ -66,12 +68,24 @@ public class JdbcSuppressionStore implements SuppressionStore {
                     + " union all select i.id_type, i.id_value from profile_identifier i where i.profile_id in"
                     + " (select y.id from jsonb_array_elements_text(cast(:people as jsonb)) as y(id)))";
 
+    private static final String SELECT = COLUMNS + " from suppression s" + JOINS;
+
+    /**
+     * 先挑出封鎖列再接其他表。JOINS 超過 PostgreSQL 的 join_collapse_limit，直接寫在 where 的範圍條件會等全部接完才篩，
+     * 變成整張名單計算。
+     */
+    private static final String FROM_HIT = " from hit s" + JOINS;
+
+    private static final String ENROLLMENT_SUPPRESSED =
+            "select exists(select 1 from (" + SuppressionSql.suppressedProfileIds() + ") x where x.profile_id ="
+                    + " (select e.profile_id from enrollment_record e where e.enrollment_id = :id))";
+
     private static final String LIFT =
             "update suppression set lifted_by = :by, lifted_at = :at, lift_reason = :reason where lifted_at is null";
 
     private static final String IMPORT_SELECT =
             "select b.*, u.display_name as created_by_name, (select count(*) from suppression s"
-                    + " where s.import_id = b.import_id and s.lifted_at is null) as active_count"
+                    + " where s.import_id = b.import_id and s.source = 'IMPORT' and s.lifted_at is null) as active_count"
                     + " from suppression_import b left join app_user u on u.user_id = b.created_by";
 
     private static final String RULE_SELECT =
@@ -79,7 +93,7 @@ public class JdbcSuppressionStore implements SuppressionStore {
                     + " r.match_values::text as match_values, r.status, r.created_by,"
                     + " cu.display_name as created_by_name, r.created_at, r.removed_by,"
                     + " ru.display_name as removed_by_name, r.removed_at, (select count(*) from suppression s"
-                    + " where s.rule_id = r.rule_id and s.lifted_at is null) as active_count"
+                    + " where s.rule_id = r.rule_id and s.source = 'FIELD' and s.lifted_at is null) as active_count"
                     + " from suppression_rule r left join field_definition f on f.field_id = r.field_id"
                     + " left join app_user cu on cu.user_id = r.created_by"
                     + " left join app_user ru on ru.user_id = r.removed_by";
@@ -94,8 +108,15 @@ public class JdbcSuppressionStore implements SuppressionStore {
 
     // ---------- 封鎖 ----------
 
+    /** 一句查詢與它的具名參數；整合測試拿同一份看查詢計畫。 */
+    record Query(String sql, Map<String, Object> params) {}
+
     @Override
     public List<Row> list(Filter filter, PageCursor after, int limit) {
+        return rows(listQuery(filter, after, limit));
+    }
+
+    Query listQuery(Filter filter, PageCursor after, int limit) {
         List<String> where = new ArrayList<>();
         Map<String, Object> params = new LinkedHashMap<>();
         if (filter.status() != null) {
@@ -105,15 +126,12 @@ public class JdbcSuppressionStore implements SuppressionStore {
             where.add("s.source = :source");
             params.put("source", filter.source().name());
         }
-        if (filter.matched() != null) {
-            where.add(filter.matched() ? "m.profile_id is not null" : "m.profile_id is null");
-        }
         if (filter.importId() != null) {
-            where.add("s.import_id = :importId");
+            where.add("s.import_id = :importId and s.source = 'IMPORT'");
             params.put("importId", filter.importId());
         }
         if (filter.ruleId() != null) {
-            where.add("s.rule_id = :ruleId");
+            where.add("s.rule_id = :ruleId and s.source = 'FIELD'");
             params.put("ruleId", filter.ruleId());
         }
         if (filter.targets() != null) {
@@ -125,11 +143,21 @@ public class JdbcSuppressionStore implements SuppressionStore {
             params.put("at", ts(after.at()));
             params.put("id", after.id());
         }
-        String sql = SELECT
-                + (where.isEmpty() ? "" : " where " + String.join(" and ", where))
-                + " order by s.created_at desc, s.suppression_id desc limit :limit";
+        // matched 要看接上客戶後的結果，不能放進先挑列的那一層
+        String matched = filter.matched() == null
+                ? null
+                : filter.matched() ? "m.profile_id is not null" : "m.profile_id is null";
+        String sql;
+        if (filter.targets() != null) {
+            sql = hit(String.join(" and ", where)) + COLUMNS + FROM_HIT + (matched == null ? "" : " where " + matched);
+        } else {
+            if (matched != null) {
+                where.add(matched);
+            }
+            sql = SELECT + (where.isEmpty() ? "" : " where " + String.join(" and ", where));
+        }
         params.put("limit", limit);
-        return jdbc.sql(sql).params(params).query(this::row).list();
+        return new Query(sql + " order by s.created_at desc, s.suppression_id desc limit :limit", params);
     }
 
     @Override
@@ -142,22 +170,33 @@ public class JdbcSuppressionStore implements SuppressionStore {
 
     @Override
     public List<Row> active(Targets targets, int limit) {
-        return jdbc.sql(SELECT + " where s.lifted_at is null and " + IN_TARGETS
-                        + " order by s.created_at desc, s.suppression_id desc limit :limit")
-                .params(targets(targets))
-                .param("limit", limit)
-                .query(this::row)
-                .list();
+        return rows(activeQuery(targets, limit));
+    }
+
+    Query activeQuery(Targets targets, int limit) {
+        return personQuery("s.lifted_at is null", "s.created_at", targets, limit);
     }
 
     @Override
     public List<Row> lifted(Targets targets, int limit) {
-        return jdbc.sql(SELECT + " where s.lifted_at is not null and " + IN_TARGETS
-                        + " order by s.lifted_at desc, s.suppression_id desc limit :limit")
-                .params(targets(targets))
-                .param("limit", limit)
-                .query(this::row)
-                .list();
+        return rows(personQuery("s.lifted_at is not null", "s.lifted_at", targets, limit));
+    }
+
+    private Query personQuery(String state, String orderBy, Targets targets, int limit) {
+        Map<String, Object> params = new LinkedHashMap<>(targets(targets));
+        params.put("limit", limit);
+        return new Query(
+                hit(state + " and " + IN_TARGETS) + COLUMNS + FROM_HIT
+                        + " order by " + orderBy + " desc, s.suppression_id desc limit :limit",
+                params);
+    }
+
+    private static String hit(String condition) {
+        return "with hit as materialized (select s.* from suppression s where " + condition + ") ";
+    }
+
+    private List<Row> rows(Query query) {
+        return jdbc.sql(query.sql()).params(query.params()).query(this::row).list();
     }
 
     @Override
@@ -237,11 +276,14 @@ public class JdbcSuppressionStore implements SuppressionStore {
 
     @Override
     public boolean isEnrollmentSuppressed(String enrollmentId) {
-        return jdbc.sql("select exists(select 1 from enrollment_record e where e.enrollment_id = :id"
-                        + " and e.profile_id in (" + SuppressionSql.suppressedProfileIds() + "))")
+        return jdbc.sql(enrollmentSuppressedQuery(enrollmentId).sql())
                 .param("id", enrollmentId)
                 .query(Boolean.class)
                 .single();
+    }
+
+    Query enrollmentSuppressedQuery(String enrollmentId) {
+        return new Query(ENROLLMENT_SUPPRESSED, Map.of("id", enrollmentId));
     }
 
     // ---------- 上傳名單 ----------
@@ -328,7 +370,7 @@ public class JdbcSuppressionStore implements SuppressionStore {
 
     @Override
     public int liftImport(String importId, String liftedBy, Instant at, String reason) {
-        return lift(" and import_id = :target", importId, liftedBy, at, reason);
+        return lift(" and import_id = :target and source = 'IMPORT'", importId, liftedBy, at, reason);
     }
 
     // ---------- 退訂欄位 ----------
@@ -407,7 +449,7 @@ public class JdbcSuppressionStore implements SuppressionStore {
 
     @Override
     public int liftRule(String ruleId, String liftedBy, Instant at, String reason) {
-        return lift(" and rule_id = :target", ruleId, liftedBy, at, reason);
+        return lift(" and rule_id = :target and source = 'FIELD'", ruleId, liftedBy, at, reason);
     }
 
     @Override
