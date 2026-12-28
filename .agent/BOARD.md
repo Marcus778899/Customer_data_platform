@@ -152,7 +152,7 @@
 | audience-entry-engine | backend | done | 0 | PR #412 |
 | canvas-card-ui | frontend | done | 2 | PR #413 |
 | entry-baseline-design | architect | done | 0 | PR #416 |
-| canvas-audience-ui | frontend | review | 1 | PR #432；第 2 輪 qa PASS、CI 全過，architect 審查中 |
+| canvas-audience-ui | frontend | in-progress | 1 | PR #432；審查 4 項的測試已鎖定（930d51a），frontend 修正中 |
 | advance-retry-fix | backend | done | 0 | PR #420 |
 | suppression-design | architect | done | 1 | PR #419 |
 | field-type-lock-api | backend | done | 1 | PR #422 |
@@ -160,7 +160,8 @@
 | suppression-ui | designer | done | 1 | PR #427 |
 | suppression-contract-clarify | architect | done | 0 | PR #429（甲方在 GitHub 直接合併） |
 | suppression-core-api | backend | done | 0 | PR #431 |
-| suppression-send-api | backend | in-progress | 0 | Issue #435；qa 寫驗收測試中 |
+| suppression-send-api | backend | qa | 0 | PR #438；backend 完成（db4d4d5），qa B 與 CI 中 |
+| export-design | architect | qa | 0 | PR #437；qa 驗證中；D-111、D-112 待甲方決定 |
 
 ## 卡住／待甲方決定
 
@@ -280,6 +281,8 @@
 - 開 suppression-list-ui 時：三種重讀結果、超過 100 筆、整批解除用哪一句，做法照 .agent/reports/suppression-ui.review.md（第 2 次審查，APPROVE 56fc73b）「前端單採用的做法」；下一張 designer 單追認：退訂欄位那一批的說明拆成兩點、「這次沒有解除」的開頭
 - 開 suppression-send-api 與名單匯出設計單時：接點照 .agent/tasks/suppression-core-api.md 檔尾追加（architect 審查）。重點：suppression-send-api 必須跟 V20 同一版發佈，已跑過 V20 的開發環境上線前先查一次草稿有沒有 message_type 鍵；匯出設計要定清楚快照建好後才被封鎖的人看不看得到（會改變 D-102、D-104 的意思就問甲方）。audience-perf-test 加量：封鎖名單兩個總數、已解除清單、matched=false 篩選、指定退訂欄位時客戶寫入等多久
 - 下一張 designer 單定文案（canvas-audience-ui qa 建議 1～4，見 .agent/tasks/canvas-audience-ui.md 檔尾追加）：切成受眾入口後，引用事件屬性的條件列誤寫「請管理員啟用欄位」；進度步驟「他在「X」裡，走「否」」讀起來像因果；審核頁「誰會進入」漏列事件入口（多入口、API 建立時）；核准對話框讀草稿失敗時人數區沒有說明。追認試算的「另有 N 項條件還沒填完，沒有算進去。」
+- 開 entry-hold-ui、canvas-message-type-ui 時：接點照 .agent/tasks/canvas-audience-ui.md 檔尾追加的 architect 審查。entry-hold-ui 的負責檔案要加 web/src/pages/JourneyEditorPage.tsx，並補核准對話框讀草稿失敗的狀態（不再等 designer 定文案）；canvas-message-type-ui 要用到 useDraftEditor.ts，transactional_nodes 型別由 suppression-list-ui 設成選填
+- 下一張 designer 單（canvas-audience-ui 審查）：間接引用的受眾換版在審核頁差異怎麼寫；審核頁受眾明細載入中與查詢失敗都寫「指定的受眾」；追認「誰會進入」事件入口的句子。受眾入口下事件屬性條件的文案定案後，後端 JourneyDependencyCheck 的訊息要一起改
 
 ## 注意事項（踩過的坑）
 
