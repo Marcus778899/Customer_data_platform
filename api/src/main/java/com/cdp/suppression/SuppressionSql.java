@@ -18,6 +18,11 @@ public final class SuppressionSql {
                 + " on i.id_type = s.target_type and i.id_value = s.target_value where s.lifted_at is null";
     }
 
+    /** jsonb 運算式有沒有值（同 {@link #optedOut} 不指定比對值時）。 */
+    public static String hasValue(String value) {
+        return optedOut(value, "cast(null as jsonb)");
+    }
+
     /**
      * 屬性值是不是代表退訂：value 是 jsonb 運算式，matchValues 是 jsonb 陣列運算式（SQL NULL = 只要有值就算）。
      * 缺值、null、物件、陣列一律 false。

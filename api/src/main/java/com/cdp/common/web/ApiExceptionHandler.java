@@ -21,6 +21,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import com.cdp.export.DownloadAbortedException;
+
 import tools.jackson.core.JacksonException;
 
 /**
@@ -35,6 +37,12 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<Map<String, Object>> handleApi(ApiException ex) {
         return problem(ex.code().status(), ex.code().name(), ex.getMessage(), ex.errors());
+    }
+
+    /** 下載中途失敗：回應已送出，不可再寫內容；原樣往外丟讓容器中斷連線。 */
+    @ExceptionHandler(DownloadAbortedException.class)
+    public void handleAbortedDownload(DownloadAbortedException ex) {
+        throw ex;
     }
 
     @ExceptionHandler(Exception.class)
