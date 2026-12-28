@@ -197,7 +197,7 @@ Ingestion **不做**身分合併，只做兩件事：
   "source_id": "coupon-service",
   "name": "coupon_redeemed",
   "occurred_at": "2026-08-21T10:02:11Z",
-  "identity": { "profile_id": "01JCXYZPROFILE00000000001" },
+  "identity": { "profile_id": "01JCXYZPR0F11E000000000001" },
   "properties": {
     "coupon_code": "BDAY500",
     "coupon_id": "CPN-7781",
@@ -217,7 +217,7 @@ Ingestion **不做**身分合併，只做兩件事：
   "source_id": "user_01JCXYZSALES0000000000001",
   "name": "sales_contact_completed",
   "occurred_at": "2026-08-21T11:30:00Z",
-  "identity": { "profile_id": "01JCXYZPROFILE00000000002" },
+  "identity": { "profile_id": "01JCXYZPR0F11E000000000002" },
   "properties": {
     "outcome": "REACHED",
     "note": "客戶表示近期有採購需求",

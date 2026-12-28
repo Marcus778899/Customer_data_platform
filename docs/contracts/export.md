@@ -79,10 +79,10 @@
 | 項目 | 規則 |
 |---|---|
 | 標頭 | `Content-Type: text/csv; charset=utf-8`、`Cache-Control: no-store`、`Content-Disposition: attachment`，檔名 `<受眾名稱>-<snapshot_at 日期，平台時區，YYYYMMDD>.csv`（`filename*` UTF-8；受眾名稱裡的控制字元與 `\ / : * ? " < > \|` 換成 `_`；另給 ASCII 的 `filename="export-<export_id>.csv"`） |
-| 編碼與格式 | UTF-8 帶 BOM；逗號分隔、換行 CRLF（RFC 4180）；第一列是欄名；有值的格一律用 `"` 包住，內文的 `"` 寫兩次；沒有值 = 空格，不加引號 |
+| 編碼與格式 | UTF-8 帶 BOM；逗號分隔、換行 CRLF（RFC 4180）；第一列是欄名；有值的格一律用 `"` 包住（空字串是 `""`），內文的 `"` 寫兩次；沒有值的格兩個逗號之間什麼都不寫 |
 | 識別碼欄名 | `EMAIL`「Email」、`PHONE`「手機」、`MEMBER_ID`「會員編號」、`LINE_USER_ID`「LINE 使用者 ID」、`DEVICE_ID`「裝置 ID」 |
 | 屬性欄名 | 欄位的 `display_name`；跟前面的欄名相同（不分大小寫）時加上代碼：`手機（mobile）` |
-| 值 | 原值，不遮罩；識別碼是正規化後的（手機 `+886912345678`）；字串照原文、數字與布林照 JSON 寫法、陣列與物件寫成 JSON；`null` 與沒有這個鍵 = 空格 |
+| 值 | 原值，不遮罩；識別碼是正規化後的（手機 `+886912345678`）；字串照原文、數字與布林照 JSON 寫法、陣列與物件寫成 JSON；`null` 與沒有這個鍵 = 沒有值 |
 | 沒有客戶 ID | CSV 與出件區都不輸出平台的客戶 ID |
 
 **防止試算表把內容當公式**（欄名也適用）：先略過開頭的空白與控制字元，第一個字是 `=` `+` `-` `@` 或全形 `＝` `＋` `－` `＠`，或整格以 Tab、CR、LF 開頭 → 最前面加一個 `'`。整格符合 `^[+-]?[0-9]+(\.[0-9]+)?$` 的（手機、負數）不加。
@@ -123,7 +123,7 @@
 | 出件區帳號做 | 結果 |
 |---|---|
 | 讀別的帳號的名單 | 0 列（不報錯，也看不出有沒有） |
-| 讀 `public`、`landing` 的任何表與 view | `permission denied` |
+| 讀 `public`、`landing` 的任何表與 view | `permission denied`（PostgreSQL 系統目錄裡的資料表與帳號**名稱**看得到，內容看不到） |
 | 對兩個 view `INSERT`、`UPDATE`、`DELETE`；建表、建暫存表 | 失敗 |
 
 | 帳號動作（代管方維運，D-105；不提供 API 或畫面） | 做法 | 效果 |
@@ -137,20 +137,20 @@
 
 ## §7 範例
 
-`POST /api/v1/exports` `{ "segment_id": "01JF0SEGMENT00000000000A1", "segment_version": 3, "identifiers": ["EMAIL", "PHONE"], "attributes": ["01JF0FIELD000000000000001"] }` → `201`（`status` = `PREPARING`）；完成後 `GET /api/v1/exports/01JG1EXP0RT000000000000001` → `200`
+`POST /api/v1/exports` `{ "segment_id": "01JF0SEGMENT000000000000A1", "segment_version": 3, "identifiers": ["EMAIL", "PHONE"], "attributes": ["01JF0F1E1D0000000000000001"] }` → `201`（`status` = `PREPARING`）；完成後 `GET /api/v1/exports/01JG1EXP0RT000000000000001` → `200`
 
 ```json
-{ "export": { "export_id": "01JG1EXP0RT000000000000001", "segment_id": "01JF0SEGMENT00000000000A1", "segment_name": "高價值沉睡客戶",
+{ "export": { "export_id": "01JG1EXP0RT000000000000001", "segment_id": "01JF0SEGMENT000000000000A1", "segment_name": "高價值沉睡客戶",
     "segment_version": 3, "status": "READY", "failure": null,
     "columns": [ { "kind": "IDENTIFIER", "key": "EMAIL", "header": "Email", "field_id": null, "data_type": null, "sensitivity": null },
       { "kind": "IDENTIFIER", "key": "PHONE", "header": "手機", "field_id": null, "data_type": null, "sensitivity": null },
-      { "kind": "ATTRIBUTE", "key": "member_tier", "header": "會員等級", "field_id": "01JF0FIELD000000000000001", "data_type": "ENUM", "sensitivity": "PUBLIC" } ],
+      { "kind": "ATTRIBUTE", "key": "member_tier", "header": "會員等級", "field_id": "01JF0F1E1D0000000000000001", "data_type": "ENUM", "sensitivity": "PUBLIC" } ],
     "counts": { "members": 42, "suppressed": 3, "no_identifier": 2, "exported": 37, "consent_unknown": 12,
       "identifiers": [ { "type": "EMAIL", "people": 35, "multiple": 1 }, { "type": "PHONE", "people": 20, "multiple": 0 },
         { "type": "MEMBER_ID", "people": 39, "multiple": 0 }, { "type": "LINE_USER_ID", "people": 0, "multiple": 0 }, { "type": "DEVICE_ID", "people": 0, "multiple": 0 } ] },
-    "created_by": { "user_id": "01JD0USER0000000000000002", "display_name": "營運主管" }, "created_at": "2026-12-28T03:00:00Z",
+    "created_by": { "user_id": "01JD0VSER00000000000000002", "display_name": "營運主管" }, "created_at": "2026-12-28T03:00:00Z",
     "snapshot_at": "2026-12-28T03:00:02Z", "csv_expires_at": "2027-01-04T03:00:02Z", "expires_at": "2027-06-26T03:00:02Z", "csv_available": true,
-    "readers": [ { "name": "agency_a", "status": "ACTIVE", "shared_by": { "user_id": "01JD0USER0000000000000002", "display_name": "營運主管" }, "shared_at": "2026-12-28T03:10:00Z" } ],
+    "readers": [ { "name": "agency_a", "status": "ACTIVE", "shared_by": { "user_id": "01JD0VSER00000000000000002", "display_name": "營運主管" }, "shared_at": "2026-12-28T03:10:00Z" } ],
     "purged_at": null },
   "suppressed_since": 1 }
 ```

@@ -65,7 +65,7 @@
 - **用 `q` 查人**：`q` 依 `profiles.md` §3 的四種比對（正規化後完全相同，不做部分比對）換成候選的客戶 ID 與識別碼，回傳下面兩類的聯集，同一筆只列一次。歸屬看查詢當下；跟其他篩選是「且」（要查已解除的須帶 `status=LIFTED`）；排序與分頁照本端點；都沒有 → `200` 空清單
   - 候選對到現在的客戶：這個人的封鎖全部列出，`target` 是他本人或他目前擁有的任一識別碼都算，不限於 `q` 的那一個
   - 還不認得的識別碼：`target` 就是候選識別碼的那些
-- 例：Amy 的客戶 ID 是 `01JCXYZPROFILE00000000001`，擁有 `EMAIL` `amy@example.com`、`PHONE` `+886912345678`、`MEMBER_ID` `M-10023`。名單上有三筆：S1 上傳 `amy@example.com`（封鎖中）；S2 上傳 `+886987654321`（封鎖中，還不認得）；S3 在 Amy 的客戶頁標記（已解除）
+- 例：Amy 的客戶 ID 是 `01JCXYZPR0F11E000000000001`，擁有 `EMAIL` `amy@example.com`、`PHONE` `+886912345678`、`MEMBER_ID` `M-10023`。名單上有三筆：S1 上傳 `amy@example.com`（封鎖中）；S2 上傳 `+886987654321`（封鎖中，還不認得）；S3 在 Amy 的客戶頁標記（已解除）
 
 | `q`（其他篩選不帶） | 結果 |
 |---|---|
@@ -138,12 +138,12 @@
     "invalid_rows": [ { "row": 4, "message": "格式不正確" } ] } }
 ```
 
-之後 `PUT /api/v1/profiles/01JCXYZPROFILE00000000009` `{ "identifiers": [ { "type": "EMAIL", "value": "bob@example.com" } ] }` → `200`；接著 `GET /api/v1/profiles/01JCXYZPROFILE00000000009/suppression` → `200`
+之後 `PUT /api/v1/profiles/01JCXYZPR0F11E000000000009` `{ "identifiers": [ { "type": "EMAIL", "value": "bob@example.com" } ] }` → `200`；接著 `GET /api/v1/profiles/01JCXYZPR0F11E000000000009/suppression` → `200`
 
 ```json
 { "suppressed": true, "active_count": 1, "lifted": [], "as_of": "2026-12-28T03:05:00Z",
   "active": [ { "suppression_id": "01JG0SUPPRESSION00000000B1", "target": { "type": "EMAIL", "value": "b***@example.com", "masked": true },
-    "profile_id": "01JCXYZPROFILE00000000009", "profile_name": null,
+    "profile_id": "01JCXYZPR0F11E000000000009", "profile_name": null,
     "profile_identifier": { "type": "EMAIL", "value": "b***@example.com", "masked": true },
     "source": "IMPORT", "import_id": "01JG0IMPORT0000000000000A1", "rule_id": null, "source_name": "退訂-12月.csv", "note": null,
     "status": "ACTIVE", "created_by": { "user_id": "01JD0USER0000000000000001", "display_name": "營運小組" },

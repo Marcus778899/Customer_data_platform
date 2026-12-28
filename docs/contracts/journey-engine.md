@@ -218,11 +218,11 @@
 
 `POST /api/v1/auth/login` body `{ "email": "…", "password": "…" }` → `204`（帳密錯 → `401` `INVALID_CREDENTIALS`；欄位與回應見 `auth.md` §3、§5；BE-06 合併前仍是 §1.2 的 `username`）；以下 §4 範例皆帶 `CDP_SESSION` cookie
 
-`GET /api/v1/enrollments?q=01JCXYZPROFILE00000000001&status=WAITING,COMPLETED` → `200`
+`GET /api/v1/enrollments?q=01JCXYZPR0F11E000000000001&status=WAITING,COMPLETED` → `200`
 
 ```json
 { "items": [ { "enrollment_id": "01JCXYZENROLL000000000001", "journey_id": "01JCXYZJOURNEY0000000001", "journey_version": 2,
-  "journey_name": "棄單挽回", "profile_id": "01JCXYZPROFILE00000000001", "status": "WAITING",
+  "journey_name": "棄單挽回", "profile_id": "01JCXYZPR0F11E000000000001", "status": "WAITING",
   "current_node_id": "wait_1", "current_node_name": "等 3 天", "current_node_type": "WaitDelayNode",
   "enrolled_at": "2026-10-18T02:00:00Z", "updated_at": "2026-10-18T02:00:00Z", "terminated_at": null } ],
   "next_cursor": null }
@@ -232,7 +232,7 @@
 
 ```json
 { "enrollment_id": "01JCXYZENROLL000000000001", "journey_id": "01JCXYZJOURNEY0000000001", "journey_version": 2,
-  "journey_name": "棄單挽回", "profile_id": "01JCXYZPROFILE00000000001", "status": "WAITING",
+  "journey_name": "棄單挽回", "profile_id": "01JCXYZPR0F11E000000000001", "status": "WAITING",
   "current_node_id": "wait_1", "current_node_name": "等 3 天", "current_node_type": "WaitDelayNode",
   "enrolled_at": "2026-10-18T02:00:00Z", "updated_at": "2026-10-18T02:00:00Z", "terminated_at": null,
   "termination_reason": null,
@@ -259,7 +259,7 @@
   "detail": "找不到這筆 Enrollment。", "request_id": "01JCXYZREQ0000000000000001" }
 ```
 
-`POST /api/v1/events`（`Authorization: Bearer <CDP_INGEST_API_KEY 的值>`）body = spec 01 §8 第一個範例加上 `"identity": { "profile_id": "01JCXYZPROFILE00000000001" }` → `202` `{ "event_id": "01JCXYZ8K3M4N5P6Q7R8S9T0AB", "status": "ACCEPTED", "errors": [] }`
+`POST /api/v1/events`（`Authorization: Bearer <CDP_INGEST_API_KEY 的值>`）body = spec 01 §8 第一個範例加上 `"identity": { "profile_id": "01JCXYZPR0F11E000000000001" }` → `202` `{ "event_id": "01JCXYZ8K3M4N5P6Q7R8S9T0AB", "status": "ACCEPTED", "errors": [] }`
 
 `GET /api/v1/enrollments?q=x`（未帶憑證）→ `401`
 

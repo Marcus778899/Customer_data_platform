@@ -175,7 +175,7 @@
 ```json
 { "columns": [ { "key": "c1", "path": "definition.tree.children[0]", "kind": "ATTRIBUTE", "label": "會員等級", "data_type": "ENUM" },
     { "key": "c2", "path": "definition.tree.children[1]", "kind": "BEHAVIOR", "label": "完成訂單", "data_type": "NUMBER" } ],
-  "items": [ { "profile_id": "01JCXYZPROFILE00000000001", "profile_name": "王小明",
+  "items": [ { "profile_id": "01JCXYZPR0F11E000000000001", "profile_name": "王小明",
     "profile_identifier": { "type": "EMAIL", "value": "a***@example.com", "masked": true },
     "values": { "c1": { "value": "GOLD", "masked": false }, "c2": { "value": 62300, "masked": false } } } ],
   "as_of": "2026-12-26T03:00:00Z" }

@@ -1,11 +1,11 @@
 # 設計：封鎖名單與訊息類型（suppression-design，v0.5.0；Issue #418）
 <!-- J = api/src/main/java/com/cdp、A = api/src/test/java/com/cdp/acceptance、W = web/src、WA = web/tests/acceptance -->
-- 契約：`suppression.md`；`journeys.md` §4.4（訊息類型、檢查時點、審核資料）、`journey-engine.md` §2／§4／§5、`auth.md` §2、`fields.md` §4。決策 D-102、D-103、D-109、D-110。DDL 語意 spec 07 §12「V20」。名單匯出與出件區是下一張設計單，這張只留共用的封鎖判斷
+- 契約：`suppression.md`；`journeys.md` §4.4（訊息類型、檢查時點、審核資料）、`journey-engine.md` §2／§4／§5、`auth.md` §2、`fields.md` §4。決策 D-102、D-103、D-109、D-110。DDL 語意 spec 07 §12「V20」。名單匯出與出件區見 `export.md`，這張只留共用的封鎖判斷
 - 現況：`DeliveryConsumer.handle` 一個交易內鎖 `delivery_task`、查 `KillSwitch`、`ChannelEffectExecutor.execute`；`SendMessageNode` 一律走 `sent`、`message_type` 恆為 null；客戶寫入唯一入口 `ProfileWriter.upsert`（API 與收件區的 `ProfileUpsertProcessor` 都走它）
 ## 做法
 | # | 決策 | 理由 |
 |---|---|---|
-| 1 | 不存「已封鎖」旗標，一律查：未解除的封鎖直接指向客戶，或經 `profile_identifier` 對到客戶。唯一一份 SQL 在 `J/suppression/SuppressionSql`：`suppressedProfileIds() → String`（輸出 `profile_id` 集合的子查詢）；`Suppressions.isSuppressed(profileId)`、`isEnrollmentSuppressed(enrollmentId)` 都用它，下一張匯出接 `NOT EXISTS`（`audience.md` 設計做法 #1） | 先記住的識別碼之後歸戶就自動封鎖，API 與收件區都不必另寫程式、也不會漏；判斷只有一份 |
+| 1 | 不存「已封鎖」旗標，一律查：未解除的封鎖直接指向客戶，或經 `profile_identifier` 對到客戶。唯一一份 SQL 在 `J/suppression/SuppressionSql`：`suppressedProfileIds() → String`（輸出 `profile_id` 集合的子查詢）；`Suppressions.isSuppressed(profileId)`、`isEnrollmentSuppressed(enrollmentId)` 都用它，名單匯出接 `NOT EXISTS`（`export.md` 設計做法 #1） | 先記住的識別碼之後歸戶就自動封鎖，API 與收件區都不必另寫程式、也不會漏；判斷只有一份 |
 | 2 | 退訂欄位：`J/profile/ProfileAttributeHook.afterAttributesChanged(profileId, before, after)`，由 `ProfileWriter.upsert` 在同一交易呼叫，`J/suppression/OptOutFieldHook` 實作；比對、預覽、補入共用一段 SQL 判斷式。指定時先用 `FieldStore.lockById` 鎖欄位列，再檢查與寫入；完整鎖法與順序見 spec 07「V20」。改型別的檢查放在 `FieldService.requireTypeChangeable` 第一行（`FieldStore` 加查詢方法，`J/field` 不依賴 `J/suppression`） | 掛在唯一寫入口；`J/profile` 不反過來依賴 `J/suppression`；兩種語言各寫一份比對會漂移；沒有客戶寫入鎖，指定的當下正在寫入的客戶會漏；沒有欄位列鎖，指定與改型別（或停用）會同時通過 |
 | 3 | 檢查兩次。走到節點：`DataRequirements` 加 `needsSuppression`（只有行銷節點要），`DefaultEnrollmentAdvancer` 先查好放進 `NodeContext.suppressed`，`SendMessageNode` 回 `skipped`＋`Effect.RecordSkippedMessage`；沒接 `skipped` 時推進器改走 `sent` 的目標。送出前：`DeliveryConsumer` 在 `KillSwitch` 之後、`execute` 之前查一次，擋下就寫 `SKIPPED`／`SUPPRESSED`＋`appendDeliveryHistory` | 前者讓旅程走對的路；後者才是保證（排隊、重試期間可能被封鎖）。節點維持純函式（`ArchitectureTest`） |
 | 4 | 送出前的查詢是獨立一句 SQL（`READ COMMITTED`，看得到先前已提交的封鎖）；不鎖封鎖列 | 契約只保證「封鎖成功之後才檢查的不送」；為了多擋同一瞬間的一則去鎖名單，會拖慢全部發送 |
@@ -34,13 +34,13 @@
 ## 檔案分工與派工順序（驗收目錄 = `A/<task_id>/` 或 `WA/<task_id>/`；同時跑 Docker 驗收的單不超過 2 張）
 | task_id（負責） | 負責檔案 | 驗收重點 | 相依／平行／重疊 |
 |---|---|---|---|
-| suppression-ui（designer） | `docs/ui/suppression.md`、`docs/ui/suppression/` | 封鎖名單頁（清單、篩選、上傳紀錄）；上傳（選檔、選欄、預覽、結果與格式錯的列）；解除（同一人的全部、原因、還有別筆）；客戶頁的標記、狀態與歷史；欄位管理的退訂欄位指定與移除；發送節點類型與卡片標示；送審、核准、審核頁的交易通知提示；旅程進度與發送紀錄的略過原因；每頁三種角色、空、錯誤 | 本單合併後；與後端平行 |
+| suppression-ui（designer） | `docs/ui/suppression.md`、`docs/ui/suppression/` | 封鎖名單頁（清單、篩選、上傳紀錄）；上傳（選檔、選欄、預覽、結果與格式錯的列）；解除（同一人的全部、原因、名單已變動時重讀再確認）；客戶頁的標記、狀態與歷史；欄位管理的退訂欄位指定與移除；發送節點類型與卡片標示；送審、核准、審核頁的交易通知提示；旅程進度與發送紀錄的略過原因；每頁三種角色、空、錯誤 | 本單合併後；與後端平行 |
 | suppression-core-api（backend） | `V20__suppression.sql`、`J/suppression/**`、`J/persistence/JdbcSuppression*`、`J/profile/{ProfileWriter,ProfileAttributeHook}`、`J/field/**`＋`J/persistence/JdbcFieldStore`（只加退訂欄位的型別檢查）、`J/security/SecurityConfig`、`J/common/web/ErrorCode`、`.coverage-exempt` | `suppression.md` 全部：三種來源；先上傳、後經 `PUT /profiles` 與收件區歸戶都變成被封鎖；退訂欄位的轉變、補入、並行不漏、解除後重送（D-110）、重新指定；指定與改型別同時發生不會兩邊都通過；同時是退訂欄位又被受眾、旅程使用時只回退訂那一句，移除指定後回到受眾與旅程的判斷；`q` 照契約 §3 的例子逐列驗；角色；解除（超過 100 筆也一次解完、`SUPPRESSION_CHANGED` 時一筆不動）；遮罩；V20 清鍵 | field-type-lock-api 合併後（同改 `J/field/**`）；與 advance-retry-fix 不重疊，可平行 |
 | suppression-send-api（backend） | `J/delivery/**`、`J/engine/model/SkipReason`、`J/engine/node/**`、`J/engine/runtime/DefaultEnrollmentAdvancer`、`J/engine/EffectExecutor`、`J/persistence/{JdbcStateStore,JdbcOutboxStore,JdbcDeliveryTaskStore,JdbcJourneyReviewStore}`、`J/journey/**`、`J/query/PiiMasker`（兩個引擎鍵） | `journeys.md` §4.4 全部：行銷被擋、交易通知照發；排入後才封鎖不送（驗收用停住 relay 或把 `available_at` 往後製造）；`skipped` 有接與沒接；停止優先；推進器查封鎖遇暫時性錯誤要往外丟、下一輪再試（比照受眾判斷的 `judging` 區段與 advance-retry-fix 的錯誤分類；區段外的例外會讓進度直接 `FAILED`）；升級前的 payload 當行銷；`change` 三種值；金鑰建立也留清單 | suppression-core-api、advance-retry-fix 都合併後（後者同改 `DefaultEnrollmentAdvancer`、`JdbcStateStore`、`J/journey`） |
 | suppression-list-ui（frontend） | `W/pages/suppressions/**`、`W/pages/CustomerPage.tsx`、`W/pages/fields/**`、`W/{App.tsx,router.ts}`、`W/components/**`、`W/api/{types,client}.ts`、`W/styles/app.css` | 名單頁、上傳、解除、客戶頁、退訂欄位；一次加好本設計全部型別與 client | suppression-ui、entry-hold-ui 合併後（同改 `App.tsx`、`router.ts`、`components/**`、`api/**`、`app.css`）；契約 mock，與後端平行 |
 | canvas-message-type-ui（frontend） | `W/canvas/**`、`W/plain/**`、`W/graph/**`、`W/pages/{review,trace}/**`、`W/pages/JourneyEditorPage.tsx`、`W/styles/app.css` | 發送節點類型、送審與審核頁提示（`SubmitDialog` 目前拿不到驗證結果，由 `JourneyEditorPage` 傳入 `transactional_nodes`）、略過原因文字、沒接 `skipped` 的走過連線 | suppression-list-ui、canvas-audience-ui 合併後（後者同改這些目錄） |
-| suppression-integration（frontend＋qa 寫測試） | `WA/integration/suppression-integration/`、`A/suppression-integration/` | 布告欄驗收條件 4（匯出部分留給下一張）：上傳不認得的 email → 收件區送進該客戶 → 行銷 `SKIPPED`、交易通知 `SENT`；編輯者解除 `403`、管理員解除後收得到 | 以上全部 |
-| 名單匯出設計單（architect） | 由 manager 開單 | D-104、D-105；重用 `SuppressionSql` 與 `memberSql`；migration 從 V21 起 | suppression-core-api 合併後開始最省 |
+| suppression-integration（frontend＋qa 寫測試） | `WA/integration/suppression-integration/`、`A/suppression-integration/` | 布告欄驗收條件 4（匯出部分在 export-integration）：上傳不認得的 email → 收件區送進該客戶 → 行銷 `SKIPPED`、交易通知 `SENT`；編輯者解除 `403`、管理員解除後收得到 | 以上全部 |
+| 名單匯出與出件區 | 見 `docs/design/export.md` 派工表（V21、V22） | D-104、D-105 | suppression-core-api 合併後 |
 ## 自行決定（可逆、在範圍內）
 | 項目 | 決定 |
 |---|---|

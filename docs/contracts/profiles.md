@@ -63,10 +63,10 @@
 `GET /api/v1/profiles/search?q=Amy@Example.com`（`CDP_TRACE_PLAIN_KEYS=member_id`）→ `200`
 
 ```json
-{ "items": [ { "profile_id": "01JCXYZPROFILE00000000001", "matched_by": "EMAIL",
+{ "items": [ { "profile_id": "01JCXYZPR0F11E000000000001", "matched_by": "EMAIL",
   "identifiers": [ { "type": "EMAIL", "value": "a***@example.com", "masked": true },
                    { "type": "MEMBER_ID", "value": "M-10023", "masked": false } ],
   "created_at": "2026-10-18T02:00:00Z", "updated_at": "2026-11-01T08:00:00Z" } ] }
 ```
 
-`PUT /api/v1/profiles/01JCXYZPROFILE00000000002`（攝取金鑰）`{ "identifiers": [ { "type": "EMAIL", "value": "amy@example.com" } ] }` → `409` `IDENTIFIER_CONFLICT`
+`PUT /api/v1/profiles/01JCXYZPR0F11E000000000002`（攝取金鑰）`{ "identifiers": [ { "type": "EMAIL", "value": "amy@example.com" } ] }` → `409` `IDENTIFIER_CONFLICT`
