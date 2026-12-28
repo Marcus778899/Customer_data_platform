@@ -307,9 +307,11 @@ public class JdbcExportStore implements ExportStore {
         // 字串直接取原文；數字、布林取 jsonb 的文字（numeric 不經過 double）
         String cell = "case c.v ->> 'kind' when 'IDENTIFIER' then m.identifiers else m.attributes end";
         return jdbc.sql(
-                        "select m.row_no, exists (select 1 from ("
-                                + SuppressionSql.suppressedProfileIds()
-                                + ") s where s.profile_id = m.profile_id) as suppressed,"
+                        // 這一頁的被封鎖者用集合運算一次算完；逐列 exists 在名單大到無法雜湊時會每列重算整份
+                        "with m as materialized (select * from audience_export_member"
+                                + " where export_id = :id and row_no > :after order by row_no limit :limit),"
+                                + " hit as materialized (" + SuppressionSql.suppressedAmong("m") + ")"
+                                + " select m.row_no, hit.profile_id is not null as suppressed,"
                                 + " array(select (" + cell + ") ->> (c.v ->> 'key')"
                                 + " from jsonb_array_elements(cast(:columns as jsonb)) with ordinality c(v, n)"
                                 + " order by c.n) as cells,"
@@ -317,8 +319,7 @@ public class JdbcExportStore implements ExportStore {
                                 + " in ('array', 'object'), false)"
                                 + " from jsonb_array_elements(cast(:columns as jsonb)) with ordinality c(v, n)"
                                 + " order by c.n) as nested"
-                                + " from audience_export_member m where m.export_id = :id and m.row_no > :after"
-                                + " order by m.row_no limit :limit")
+                                + " from m left join hit on hit.profile_id = m.profile_id order by m.row_no")
                 .param("id", exportId)
                 .param("columns", json.writeValueAsString(columns))
                 .param("after", afterRowNo)

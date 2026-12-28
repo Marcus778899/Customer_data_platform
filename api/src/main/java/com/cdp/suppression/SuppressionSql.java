@@ -18,6 +18,18 @@ public final class SuppressionSql {
                 + " on i.id_type = s.target_type and i.id_value = s.target_value where s.lifted_at is null";
     }
 
+    /**
+     * {@code candidates}（有 profile_id 欄的資料表或 CTE）裡目前被封鎖的客戶，判斷同 {@link #suppressedProfileIds}。
+     * 從這批客戶往封鎖名單查，成本跟這批的大小走；分頁讀大名單時用，避免每頁都算完整份封鎖名單。
+     */
+    public static String suppressedAmong(String candidates) {
+        return "select c.profile_id from " + candidates + " c join suppression s"
+                + " on s.target_type = 'PROFILE' and s.target_value = c.profile_id and s.lifted_at is null"
+                + " union select c.profile_id from " + candidates + " c"
+                + " join profile_identifier i on i.profile_id = c.profile_id join suppression s"
+                + " on s.target_type = i.id_type and s.target_value = i.id_value and s.lifted_at is null";
+    }
+
     /** jsonb 運算式有沒有值（同 {@link #optedOut} 不指定比對值時）。 */
     public static String hasValue(String value) {
         return optedOut(value, "cast(null as jsonb)");
