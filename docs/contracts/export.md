@@ -130,7 +130,7 @@
 - 連線：核心同一個 PostgreSQL 資料庫，schema `outbound`；每個讀取方一個帳號，是群組角色 `cdp_outbound_reader` 的成員，名稱符合 `^[a-z][a-z0-9_]{2,62}$`。一律 `sslmode=verify-full`
 - 只看得到管理員在 §3 放給**這個帳號**的名單；以 `session_user` 判斷，`SET ROLE` 改不了
 - 到期、收回、撤銷帳號、之後被封鎖（§1），對**之後開始的每一個查詢**生效；到期以查詢開始當下的資料庫時鐘判斷，到期前就開著的交易也一樣讀不到
-- 唯一的例外：已經開始的查詢、已經取過資料的 cursor 會照開始時的資料讀完，等同已讀走；cursor 最長到連線結束（`WITH HOLD` 在交易提交後還能取）。撤銷會中斷連線，跟著結束；收回與到期不會中斷連線
+- 唯一的例外：已經開始的查詢與已開的 cursor（含宣告了還沒取的）會照開始時的資料讀完，等同已讀走；cursor 最長到連線結束（`WITH HOLD` 在交易提交後還能取）。已開的 cursor 只有一種會是 0 列：不是 `WITH HOLD`、從沒取過、到期後才第一次取。撤銷會中斷連線，跟著結束；收回與到期不會中斷連線
 - 兩個 view 只接受 `READ COMMITTED` 交易（`READ UNCOMMITTED` 在 PostgreSQL 等同它，也接受），這是 PostgreSQL 的預設。固定快照的層級（`REPEATABLE READ`、`SERIALIZABLE`）看不到交易開始後的收回與封鎖，一律報錯：`SQLSTATE` `0A000`，訊息寫出目前層級、`HINT` 寫改法；有沒有名單都一樣報錯，不會回空的
 - 讀取工具有交易層級設定的要設成 `READ COMMITTED`；`postgres_fdw` 固定用 `REPEATABLE READ` 以上、改不掉，不能直接接，要用一般連線查詢後再匯入
 
