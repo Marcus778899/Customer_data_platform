@@ -166,7 +166,7 @@
 | suppression-send-api | backend | done | 0 | PR #438 |
 | export-design | architect | done | 0 | PR #437 |
 | entry-hold-ui | frontend | done | 1 | PR #444 |
-| export-core-api | backend | done | 0 | PR #449 |
+| export-core-api | backend | review | 0 | PR #449；qa、architect、CI（9ed50c5）全過，尚未合併：gh 作用中帳號又變回 marcuslin-starco（只有讀取權限），待甲方切換 |
 | export-ui | designer | review | 2 | PR #447；照仲裁改完（c2b4786），第 3 輪 qa、視覺評審、architect 審查同時進行 |
 | suppression-list-ui | frontend | in-progress | 0 | Issue #448；驗收測試已鎖定（57509e5），frontend 實作中 |
 
