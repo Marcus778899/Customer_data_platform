@@ -63,6 +63,9 @@ public interface FieldStore {
      */
     List<JourneyPin> journeyPinsUsingField(String fieldId, int limit);
 
+    /** 有 ACTIVE 的退訂規則指向此欄位（suppression.md §5）。呼叫端須已鎖住欄位列。 */
+    boolean hasActiveOptOutRule(String fieldId);
+
     /** 受眾寫入的全域鎖（到交易結束）：改欄位型別與受眾存檔不能同時通過。 */
     void lockAudienceWrites();
 
