@@ -154,7 +154,7 @@
 | audience-entry-engine | backend | done | 0 | PR #412 |
 | canvas-card-ui | frontend | done | 2 | PR #413 |
 | entry-baseline-design | architect | done | 0 | PR #416 |
-| canvas-audience-ui | frontend | review | 1 | PR #432；qa PASS、review APPROVE（2ded2bc），等 CI 後合併 |
+| canvas-audience-ui | frontend | done | 1 | PR #432 |
 | advance-retry-fix | backend | done | 0 | PR #420 |
 | suppression-design | architect | done | 1 | PR #419 |
 | field-type-lock-api | backend | done | 1 | PR #422 |
@@ -163,7 +163,7 @@
 | suppression-contract-clarify | architect | done | 0 | PR #429（甲方在 GitHub 直接合併） |
 | suppression-core-api | backend | done | 0 | PR #431 |
 | suppression-send-api | backend | done | 0 | PR #438 |
-| export-design | architect | in-progress | 1 | PR #437；甲方 2026-12-28 核可設計，D-111、D-112 都選 A；architect 定稿中，之後 qa 複驗、architect 審查 |
+| export-design | architect | review | 1 | PR #437；甲方已核可（D-111、D-112 都選 A），定稿 9198bd4，qa 複驗與 architect 審查同時進行 |
 
 ## 卡住／待甲方決定
 
