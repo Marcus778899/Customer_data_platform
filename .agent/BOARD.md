@@ -166,9 +166,10 @@
 | suppression-send-api | backend | done | 0 | PR #438 |
 | export-design | architect | done | 0 | PR #437 |
 | entry-hold-ui | frontend | done | 1 | PR #444 |
-| export-core-api | backend | review | 0 | PR #449；qa、architect、CI（9ed50c5）全過，尚未合併：gh 作用中帳號又變回 marcuslin-starco（只有讀取權限），待甲方切換 |
-| export-ui | designer | review | 2 | PR #447；照仲裁改完（c2b4786），第 3 輪 qa、視覺評審、architect 審查同時進行 |
-| suppression-list-ui | frontend | in-progress | 0 | Issue #448；驗收測試已鎖定（57509e5），frontend 實作中 |
+| export-core-api | backend | done | 0 | PR #449 |
+| export-ui | designer | done | 2 | PR #447 |
+| suppression-list-ui | frontend | review | 0 | PR #451；architect 退回 4 項（上傳沒回應時會認錯前一批、解除對象用舊資料、退訂欄位失敗原因說錯、沒欄名的檔案可能漏第一人），等 qa 結果一起修 |
+| export-outbound-api | backend | in-progress | 0 | Issue #452；qa 寫驗收測試中 |
 
 ## 卡住／待甲方決定
 
