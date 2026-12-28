@@ -152,11 +152,13 @@
 | audience-entry-engine | backend | done | 0 | PR #412 |
 | canvas-card-ui | frontend | done | 2 | PR #413 |
 | entry-baseline-design | architect | done | 0 | PR #416 |
-| canvas-audience-ui | frontend | blocked | 0 | 驗收測試已寫好（fc6ae71），lock 被派工單追加段的兩行說明擋下，等甲方刪除（同 D-088） |
+| canvas-audience-ui | frontend | in-progress | 0 | Issue #415；驗收測試已鎖定，frontend 實作中 |
 | advance-retry-fix | backend | done | 0 | PR #420 |
-| suppression-design | architect | review | 1 | PR #419；第 2 輪 qa PASS；等甲方決定 D-109、D-110 後送核可 |
-| field-type-lock-api | backend | review | 1 | PR #422；第 2 輪 qa PASS、CI 全過 |
+| suppression-design | architect | done | 1 | PR #419 |
+| field-type-lock-api | backend | done | 1 | PR #422 |
 | landing-upgrade-guide | backend | done | 0 | PR #425 |
+| suppression-ui | designer | qa | 1 | PR #427；第 2 輪 qa B 與視覺評審中 |
+| suppression-contract-clarify | architect | done | 0 | PR #429（甲方在 GitHub 直接合併） |
 
 ## 卡住／待甲方決定
 
@@ -267,6 +269,8 @@
 - 開名單匯出設計單時順手改 docs/design/audience.md：第 6、53 行的 suppression-export-design 與「V20 起」已過時；advance-retry-fix 那列改成永久性 SQLSTATE 類別才轉 FAILED、其他一律重試（清單見 DbErrors），並補「寫入失敗一律退避重試、不放棄」。開 suppression-core-api 時寫明帶的那筆已解除時先回 SUPPRESSION_LIFTED；開 suppression-ui 時寫明按人解除不會剩別筆，畫面要補 SUPPRESSION_CHANGED 重讀再確認
 - 開 suppression-core-api 時寫進背景與驗收（field-type-lock-api review「接點」）：指定退訂欄位的交易先用 FieldStore.lockById 鎖欄位列再檢查、寫規則，鎖留到提交；退訂規則的檢查放在 FieldService.requireTypeChangeable 第一行，有就只回退訂那一句；驗收加上指定退訂欄位與改型別同時發生不會兩邊都通過。開 audience-perf-test 時量舊版本進度查詢，慢再加 terminated_at is null（建議 1）
 - 部署 v0.5.0 時：V15 升級帳號與超大列的處理以 tools/landing/README.md「升級（V15）前確認」為準（PR #425，#390 可關閉）；Flyway 帳號不是資料庫擁有者時，先由擁有者收回 PUBLIC 的 TEMPORARY 再重啟，不要改用超級使用者
+- suppression-ui 回報：下一張 designer 單把新元件補進 MASTER.md。開 suppression-list-ui 時寫明：導覽多「封鎖名單」、shell.test.tsx 導覽斷言要同步改；invalid_rows.row 是 values 的位置，要換算成檔案列號。開 canvas-message-type-ui 時寫明：現有面板把沒接「被略過時」寫成旅程結束，跟 journeys.md §4.4 矛盾要改；送審對話框打開時先存檔、再 validate 取 transactional_nodes，讀不到不擋送審。注意：agent 的截圖不可存在主目錄（會擋其他單合併），派有瀏覽器的 agent 時寫明
+- 下張 architect 單順手：docs/domain/rules.md「封鎖名單」補 D-109 整批解除、D-110 解除後重送；契約範例的客戶 ID 換成合法 ULID（suppression-contract-clarify qa 建議 1、4）
 
 ## 注意事項（踩過的坑）
 
