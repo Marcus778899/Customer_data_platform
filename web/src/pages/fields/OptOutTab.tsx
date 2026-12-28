@@ -182,7 +182,7 @@ export function OptOutTab({ tabs }: { tabs: ReactNode }) {
           }
           points={
             <>
-              <li>只解除這個欄位造成的封鎖；他們另外有別的封鎖時，仍然收不到行銷訊息。</li>
+              <li>只解除這次指定加入的。另外被封鎖的人，仍然收不到行銷訊息。</li>
               <li>之後走到的行銷訊息會照常發，之前沒發的不補送。</li>
               {fieldNotInUse(active, open.rule.field_id) ? (
                 <>
@@ -192,6 +192,9 @@ export function OptOutTab({ tabs }: { tabs: ReactNode }) {
               ) : (
                 <li>{FIELD_AGAIN}</li>
               )}
+              <li>
+                <b>解除後不能一次復原。</b>
+              </li>
             </>
           }
           onClose={close}
@@ -200,7 +203,7 @@ export function OptOutTab({ tabs }: { tabs: ReactNode }) {
             close(true)
             announce(
               <>
-                <b>已解除 {num(count)} 筆。</b>「{name}」造成的封鎖都解除了；另外被封鎖的人仍收不到行銷訊息。
+                <b>已解除 {num(count)} 筆。</b>「{name}」這一批都解除了；另外被封鎖的人仍收不到行銷訊息。
               </>,
             )
           }}

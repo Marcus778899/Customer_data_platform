@@ -43,11 +43,10 @@ function Row({ s, lifted }: { s: Suppression; lifted?: boolean }) {
 }
 
 export function CustomerBlock({ profileId, name }: { profileId: string; name: string }) {
-  // 沒有登入資訊就當最小權限
-  const role = useContext(AuthContext)?.user.role ?? 'VIEWER'
-  // async：同步丟出的錯也走這一塊的錯誤狀態，不讓整頁壞掉
-  const load = useCallback(async () => getProfileSuppression(profileId), [profileId])
-  const { data, error, reload } = useFetch<ProfileSuppression>(load)
+  // 沒有登入資訊（頁面元件單獨渲染時）就沒有這一塊：不查、不顯示
+  const role = useContext(AuthContext)?.user.role
+  const load = useCallback(() => getProfileSuppression(profileId), [profileId])
+  const { data, error, reload } = useFetch<ProfileSuppression>(role ? load : null)
   const [dialog, setDialog] = useState<'mark' | 'lift' | null>(null)
   const [done, setDone] = useState<Lifted | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -59,6 +58,7 @@ export function CustomerBlock({ profileId, name }: { profileId: string; name: st
     heading.current?.focus()
   }, [data])
 
+  if (!role) return null
   if (error) {
     return (
       <div className="sup-me msg error" role="alert">

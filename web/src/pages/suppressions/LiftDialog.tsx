@@ -274,18 +274,17 @@ export function LiftDialog({
             只列最新的 {snap.list.length} 筆；其他 {count - snap.list.length} 筆也會一起解除。
           </p>
         )}
-        {/* 說明條列不當清單讀：這個對話框的清單只有他的封鎖 */}
-        <ul className="dlg-list" role="presentation">
+        <ul className="dlg-list">
           {profile ? (
             <>
-              <li role="presentation">之後走到的行銷訊息會照常發給他，之前沒發的不補送。</li>
-              {hasFieldSentence(snap) && <li role="presentation">{FIELD_AGAIN}</li>}
-              <li role="presentation">你的名字、時間和原因會留在每一筆紀錄裡，不能修改。</li>
+              <li>之後走到的行銷訊息會照常發給他，之前沒發的不補送。</li>
+              {hasFieldSentence(snap) && <li>{FIELD_AGAIN}</li>}
+              <li>你的名字、時間和原因會留在每一筆紀錄裡，不能修改。</li>
             </>
           ) : (
             <>
-              <li role="presentation">解除後就不再記住；之後對到的客戶照常收行銷訊息。</li>
-              <li role="presentation">你的名字、時間和原因會留在紀錄裡，不能修改。</li>
+              <li>解除後就不再記住；之後對到的客戶照常收行銷訊息。</li>
+              <li>你的名字、時間和原因會留在紀錄裡，不能修改。</li>
             </>
           )}
         </ul>
