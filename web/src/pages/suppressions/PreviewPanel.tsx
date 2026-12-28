@@ -50,9 +50,12 @@ export function PreviewPanel({
 }) {
   if (done) {
     const b = done.batch
+    const verdict = done.found?.verdict
+    // 分不出是哪一批時不挑一批給人看
+    if (verdict === 'unclear') return null
     return (
       <div className="au-side" id="sup-result">
-        <section className="ct" aria-label="這次上傳">
+        <section className="ct" aria-label={verdict === 'earlier' ? '先前那次上傳' : '這次上傳'}>
           <div className="ct-top">
             <h2>{b.file_name ?? '（沒有檔名）'}</h2>
             <p className="muted">

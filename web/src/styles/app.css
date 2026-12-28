@@ -1276,6 +1276,7 @@ table.sup-list small { display: block; font-size: var(--text-sm); line-height: 1
 /* ---------- 4 上傳：左邊選，右邊算給你看；單欄時人數排在格式不對的列前面 ---------- */
 .sup-ed > * { min-width: 0; } .sup-again { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); } .sup-again .msg { align-self: stretch; }
 @media (min-width: 1101px) { .sup-ed { grid-template-areas: "pick side" "bad side"; grid-template-rows: auto 1fr; row-gap: var(--space-5); } .sup-ed > .sup-up { grid-area: pick; } .sup-ed > .au-side { grid-area: side; } .sup-badbox { grid-area: bad; } }
+.sup-ed.solo { grid-template-columns: minmax(0, 1fr); grid-template-areas: "pick"; grid-template-rows: auto; }
 .sup-up { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
 .sup-drop { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-6) var(--space-4); border: 2px dashed var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface); text-align: center; }
 .sup-drop > .lucide { font-size: calc(var(--text-xl) * 1.5); color: var(--color-text-muted); }

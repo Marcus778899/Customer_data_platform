@@ -54,7 +54,8 @@ export function UploadSheet({ onAgain }: { onAgain: () => void }) {
 
   return (
     <>
-      <div className="au-ed sup-ed">
+      {/* 沒有右側卡片時收成一欄 */}
+      <div className={`au-ed sup-ed${done?.found?.verdict === 'unclear' ? ' solo' : ''}`}>
         {done ? (
           <UploadDone done={done} onAgain={onAgain} />
         ) : (

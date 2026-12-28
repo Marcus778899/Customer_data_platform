@@ -70,6 +70,19 @@ async function twice(second: 'B' | 'C') {
   return w
 }
 const title = () => screen.getByRole('heading', { level: 2, name: /已加入|認不出/ }).textContent
+/** 右側卡片；分不出時整張不出現 */
+const card = () => screen.queryByRole('region', { name: /(這次|先前那次)上傳/ })
+function noCard() {
+  expect(card()).toBeNull()
+  expect(document.querySelector('.au-side')).toBeNull()
+  expect(main()).not.toContain('這次上傳')
+  expect(main()).not.toContain('檔案裡共')
+}
+function earlierCard() {
+  expect(screen.getByRole('region', { name: '先前那次上傳' })).toBeTruthy()
+  expect(screen.queryByRole('region', { name: '這次上傳' })).toBeNull()
+  expect(main()).not.toContain('這次上傳')
+}
 const link = () => screen.getByRole('link', { name: /到上傳紀錄查看|看這一批/ })
 
 describe('送過兩份之後查結果', () => {
@@ -81,6 +94,8 @@ describe('送過兩份之後查結果', () => {
     written(w, which)
     await press('查結果')
     await screen.findByRole('heading', { name: want })
+    if (which === 0) earlierCard()
+    else expect(screen.getByRole('region', { name: '這次上傳' })).toBeTruthy()
   })
 
   it.each([0, 1])('人數相同、寫入第 %i 份：分不出', async (which) => {
@@ -89,6 +104,7 @@ describe('送過兩份之後查結果', () => {
     await press('查結果')
     await screen.findByRole('heading', { name: '有名單加入了，認不出是哪一份' })
     expect(title()).not.toContain('已加入')
+    noCard()
     expect(main()).not.toContain('已加入 2 個 email')
     expect(hasButton(/^再送一次$/)).toBe(false)
     expect(link().getAttribute('href')).toBe('/suppressions?tab=imports')
@@ -111,6 +127,7 @@ describe('送過兩份之後查結果', () => {
     written(w, 0)
     await press('再送一次')
     await screen.findByRole('heading', { name: '有名單加入了，認不出是哪一份' })
+    noCard()
     expect(posts(w)).toHaveLength(2)
   })
 })
@@ -132,6 +149,7 @@ describe('再送一次', () => {
     await press('再送一次')
     await sees('最後那一份還不在上傳紀錄裡')
     expect(title()).toBe('先前送出的名單已加入 2 個 email')
+    earlierCard()
     expect(posts(w)).toHaveLength(1)
   })
 
@@ -145,6 +163,7 @@ describe('再送一次', () => {
     written(w, 0)
     await press('查結果')
     await sees('最後那一份還不在上傳紀錄裡')
+    earlierCard()
   })
 
   it.each([
@@ -161,6 +180,7 @@ describe('再送一次', () => {
     await userEvent.click(add())
     await sees('最後那一份還不在上傳紀錄裡')
     expect(posts(w)).toHaveLength(sent)
+    earlierCard()
     expect(button('再上傳一份')).toBeTruthy()
   })
 })
