@@ -125,6 +125,8 @@
 | 2026-12-25 | D-106 | v0.5.0 | 一般／內部／個資欄位編輯者以上可當受眾條件，高度敏感僅管理員 |
 | 2026-12-25 | D-107 | v0.5.0 | 受眾樣本：一般／內部顯示原值，個資遮罩，高度敏感不列 |
 | 2026-12-25 | D-108 | v0.5.0 | 進入受眾單次新進超過 1,000 人（可調）先暫停，管理員放行或略過 |
+| 2026-12-28 | D-109 | v0.5.0 | 封錯一整批人時管理員可一次解除那一批：必填原因、逐筆留紀錄，另有別筆封鎖的人仍封鎖 |
+| 2026-12-28 | D-110 | v0.5.0 | 管理員解除後，來源重送同一個退訂值不再封鎖；要先變成沒退訂、再變回退訂才會 |
 
 ## 任務狀態
 
@@ -153,7 +155,8 @@
 | canvas-audience-ui | frontend | blocked | 0 | 驗收測試已寫好（fc6ae71），lock 被派工單追加段的兩行說明擋下，等甲方刪除（同 D-088） |
 | advance-retry-fix | backend | done | 0 | PR #420 |
 | suppression-design | architect | review | 1 | PR #419；第 2 輪 qa PASS；等甲方決定 D-109、D-110 後送核可 |
-| field-type-lock-api | backend | qa | 0 | PR #422；qa B 與 CI 中 |
+| field-type-lock-api | backend | review | 1 | PR #422；第 2 輪 qa PASS、CI 全過 |
+| landing-upgrade-guide | backend | done | 0 | PR #425 |
 
 ## 卡住／待甲方決定
 
@@ -262,6 +265,8 @@
 - 開 audience-perf-test 時加量：單一旅程進度很多時，管理員改欄位型別的耗時（field-type-lock-api 回報）
 - #408 先不關（advance-retry-fix review 建議 1，讀碼推得）：同一個慢受眾有 N 人同時到期時，其他進度約晚 N × 10～20 秒（100 人約 17～33 分鐘、1,000 人約 3～6 小時）；開 audience-perf-test 時量這項與 LOCK_DUE_EXCLUDING_SQL 在 1,000／10,000 筆的耗時，發版前依結果決定要不要再改，再關 #408。開 suppression-send-api 時寫明：查封鎖名單用 savepoint 包住（同 AudienceMembership.isPinnedMember），暫時性錯誤往外丟
 - 開名單匯出設計單時順手改 docs/design/audience.md：第 6、53 行的 suppression-export-design 與「V20 起」已過時；advance-retry-fix 那列改成永久性 SQLSTATE 類別才轉 FAILED、其他一律重試（清單見 DbErrors），並補「寫入失敗一律退避重試、不放棄」。開 suppression-core-api 時寫明帶的那筆已解除時先回 SUPPRESSION_LIFTED；開 suppression-ui 時寫明按人解除不會剩別筆，畫面要補 SUPPRESSION_CHANGED 重讀再確認
+- 開 suppression-core-api 時寫進背景與驗收（field-type-lock-api review「接點」）：指定退訂欄位的交易先用 FieldStore.lockById 鎖欄位列再檢查、寫規則，鎖留到提交；退訂規則的檢查放在 FieldService.requireTypeChangeable 第一行，有就只回退訂那一句；驗收加上指定退訂欄位與改型別同時發生不會兩邊都通過。開 audience-perf-test 時量舊版本進度查詢，慢再加 terminated_at is null（建議 1）
+- 部署 v0.5.0 時：V15 升級帳號與超大列的處理以 tools/landing/README.md「升級（V15）前確認」為準（PR #425，#390 可關閉）；Flyway 帳號不是資料庫擁有者時，先由擁有者收回 PUBLIC 的 TEMPORARY 再重啟，不要改用超級使用者
 
 ## 注意事項（踩過的坑）
 
