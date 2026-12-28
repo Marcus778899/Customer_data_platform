@@ -269,7 +269,7 @@ describe('送出', () => {
         import_id: IMP3, type: b.type, file_name: b.file_name ?? null, note: b.note ?? null, total: r.total, added: r.added,
         duplicated: r.duplicated, invalid: r.invalid, active_count: r.added,
         created_by: { user_id: '01JD0USER0000000000000001', display_name: '陳小美' }, created_at: new Date().toISOString(),
-      }]
+      }, ...w.imports]
       return problem(504, 'GATEWAY_TIMEOUT')
     })
     await ready(w)
@@ -283,11 +283,16 @@ describe('送出', () => {
   it('查結果也失敗：仍是不確定，不給再送', async () => {
     const w = await openUpload()
     await ready(w)
-    w.on('POST', IMPORTS, () => problem(500, 'INTERNAL_ERROR'))
-    w.on('GET', IMPORTS, () => problem(500, 'INTERNAL_ERROR'))
+    // 只讓送出之後的讀取失敗；送出前那次照常
+    w.on('POST', IMPORTS, () => {
+      w.on('GET', IMPORTS, () => problem(500, 'INTERNAL_ERROR'))
+      return problem(500, 'INTERNAL_ERROR')
+    })
     await press(add(2))
+    await screen.findByRole('button', { name: '查結果' })
+    const before = w.calls('GET', IMPORTS).length
     await press('查結果')
-    await waitFor(() => expect(w.calls('GET', IMPORTS).length).toBeGreaterThan(0))
+    await waitFor(() => expect(w.calls('GET', IMPORTS).length).toBeGreaterThan(before))
     expect(main()).not.toContain('剛才沒有加入')
     expect(hasButton(/^再送一次$/)).toBe(false)
   })

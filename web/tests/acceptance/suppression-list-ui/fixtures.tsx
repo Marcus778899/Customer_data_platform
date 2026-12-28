@@ -279,7 +279,7 @@ export function open(opts: Opts = {}): World {
       w.imports = [made, ...w.imports]
       return json({ import: made, result }, 201)
     }
-    if (p === IMPORTS && m === 'GET') return json({ items: w.imports, next_cursor: null })
+    if (p === IMPORTS && m === 'GET') return json({ items: w.imports.slice(0, Number(q.get('limit') ?? 20)), next_cursor: null })
     if ((hit = /^\/api\/v1\/suppression-imports\/([^/]+)\/lift$/.exec(p)) && m === 'POST') {
       const i = w.imports.find((x) => x.import_id === hit![1])
       if (!i) return problem(404, 'SUPPRESSION_IMPORT_NOT_FOUND')
