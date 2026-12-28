@@ -59,24 +59,6 @@ export function CustomerBlock({ profileId, name }: { profileId: string; name: st
   }, [data])
 
   if (!role) return null
-  if (error) {
-    return (
-      <div className="sup-me msg error" role="alert">
-        <p>
-          <strong>暫時不知道他有沒有被封鎖。</strong>
-        </p>
-        <p>
-          伺服器暫時無法回應。查到之前，請不要告訴客戶收得到或收不到。 <RequestId error={error} />
-        </p>
-        <p>
-          <button type="button" className="btn secondary" onClick={reload}>
-            重試
-          </button>
-        </p>
-      </div>
-    )
-  }
-
   const flash = done && (
     <LiftFlash
       key={done.suppressionId}
@@ -89,6 +71,28 @@ export function CustomerBlock({ profileId, name }: { profileId: string; name: st
       }}
     />
   )
+  if (error) {
+    // 解除成功的提示要留著，重讀失敗不代表剛才沒做成
+    return (
+      <>
+        {flash}
+        <div className="sup-me msg error" role="alert">
+          <p>
+            <strong>暫時不知道他有沒有被封鎖。</strong>
+          </p>
+          <p>
+            伺服器暫時無法回應。查到之前，請不要告訴客戶收得到或收不到。 <RequestId error={error} />
+          </p>
+          <p>
+            <button type="button" className="btn secondary" onClick={reload}>
+              重試
+            </button>
+          </p>
+        </div>
+      </>
+    )
+  }
+
   if (!data) {
     return (
       <>

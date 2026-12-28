@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import type { ApiError } from '../../api/client'
 import type { ImportResult } from '../../api/types'
 import { shortTime } from '../../audience/time'
+import { AppLink } from '../../components/AppLink'
 import { RequestId } from '../../components/ui'
 import { addedBy } from '../../plain'
 import { num } from '../entry-holds/model'
@@ -43,7 +44,8 @@ export function PreviewPanel({
   noun: string
   columnName: string
   upload: ReturnType<typeof useUpload>
-  onSubmit: () => void
+  /** again = 查過沒有加入之後的再送 */
+  onSubmit: (again?: boolean) => void
 }) {
   if (done) {
     const b = done.batch
@@ -84,15 +86,27 @@ export function PreviewPanel({
 
   let content
   if (error) {
+    const forbidden = error.code === 'FORBIDDEN'
+    // 4xx 再算幾次都一樣，請人重新整理；其他才是伺服器沒回應
+    const refused = error.status === 400 || error.status === 403
     content = (
       <>
         {head(none('現在算不出來'))}
         <p className="ct-note err" role="alert">
-          伺服器暫時無法回應，還沒有封鎖任何人。你選的檔案和欄位都還在。 <RequestId error={error} />
-          <br />
-          <button type="button" className="btn secondary sm" onClick={onRetry}>
-            再算一次
-          </button>
+          {forbidden
+            ? '你的角色不能上傳名單，請編輯者或管理員來做。還沒有封鎖任何人。'
+            : refused
+              ? '沒有算出來，請重新整理再試一次。還沒有封鎖任何人。'
+              : '伺服器暫時無法回應，還沒有封鎖任何人。你選的檔案和欄位都還在。'}{' '}
+          <RequestId error={error} />
+          {!refused && (
+            <>
+              <br />
+              <button type="button" className="btn secondary sm" onClick={onRetry}>
+                再算一次
+              </button>
+            </>
+          )}
         </p>
       </>
     )
@@ -172,12 +186,21 @@ export function PreviewPanel({
                 <strong>連線中斷，不確定有沒有加入</strong>
               </p>
               <p>
-                先查上傳紀錄，再決定要不要重送。 <RequestId error={state.error} />
+                {state.before === undefined
+                  ? '沒辦法自動查出剛才那一份，請到上傳紀錄確認，不要直接重送。'
+                  : '先查上傳紀錄，再決定要不要重送。'}{' '}
+                <RequestId error={state.error} />
               </p>
               <p>
-                <button type="button" className="btn secondary" aria-disabled={busy || undefined} onClick={upload.check}>
-                  查結果
-                </button>
+                {state.before === undefined ? (
+                  <AppLink className="btn secondary" to="/suppressions?tab=imports">
+                    到上傳紀錄查看
+                  </AppLink>
+                ) : (
+                  <button type="button" className="btn secondary" aria-disabled={busy || undefined} onClick={upload.check}>
+                    查結果
+                  </button>
+                )}
               </p>
             </div>
           )}
@@ -188,7 +211,7 @@ export function PreviewPanel({
                   <b>剛才沒有加入。</b>檔案和欄位都還在，可以再送一次。
                 </p>
               </div>
-              <button type="button" className="btn" aria-disabled={busy || undefined} onClick={() => upload.submit(state.body)}>
+              <button type="button" className="btn" aria-disabled={busy || undefined} onClick={() => !busy && onSubmit(true)}>
                 {busy ? '加入中…' : '再送一次'}
               </button>
             </div>

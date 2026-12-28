@@ -39,7 +39,7 @@ const snapshotOf = (d: SuppressionDetail): Snapshot => ({ list: d.same_person, c
 
 export function LiftDialog({
   row,
-  name = subjectName(row),
+  name: given,
   initial,
   onDone,
   onClose,
@@ -53,6 +53,9 @@ export function LiftDialog({
   /** changed = 紀錄可能變了，呼叫端要重讀 */
   onClose: (changed: boolean) => void
 }) {
+  // 名單可能是舊的：讀到的紀錄才決定這是誰、對到客戶了沒
+  const [subject, setSubject] = useState(row)
+  const name = given ?? subjectName(subject)
   const [snap, setSnap] = useState<Snapshot | null>(initial ?? null)
   const [view, setView] = useState<View>(initial ? { kind: 'form' } : { kind: 'loading' })
   const [reason, setReason] = useState('')
@@ -65,7 +68,8 @@ export function LiftDialog({
   const ids = () => [row.suppression_id, carried.current, ...(snap?.list.map((s) => s.suppression_id) ?? [])]
   const mayHaveSent = () => ids().some((id) => unsureLifts.has(id))
   const close = () => {
-    if (!sending.current) onClose(attempted.current)
+    // 「關閉並更新」的兩種畫面：打開就發現清單是舊的，沒送出過也要重讀
+    if (!sending.current) onClose(attempted.current || view.kind === 'done' || view.kind === 'gone')
   }
 
   async function read(cause: ReadCause) {
@@ -81,6 +85,7 @@ export function LiftDialog({
       else setView({ kind: 'unread', cause, error })
       return
     }
+    setSubject(detail.suppression)
     if (detail.active_count === 0) return setView({ kind: 'done', lifted: detail.suppression })
     const next = snapshotOf(detail)
     const notice = changeNotice(cause, snap, next, mayHaveSent())
@@ -126,7 +131,7 @@ export function LiftDialog({
     })
 
   const unsure = [row.suppression_id, ...(snap?.list.map((x) => x.suppression_id) ?? [])].some((id) => unsureLifts.has(id))
-  const profile = row.profile_id !== null
+  const profile = subject.profile_id !== null
   const count = snap?.count ?? 0
   const added = view.kind === 'form' && view.notice && 'ids' in view.notice.change ? view.notice.change.ids : []
   const reasonField = (
@@ -254,8 +259,8 @@ export function LiftDialog({
             {profile
               ? `他有 ${count} 筆封鎖，會一次全部解除。`
               : count === 1
-                ? `這個 ${identifierLabel(row.target.type)} 還沒對到客戶，只有 1 筆封鎖。`
-                : `這個 ${identifierLabel(row.target.type)} 還沒對到客戶，有 ${count} 筆封鎖，會一次全部解除。`}
+                ? `這個 ${identifierLabel(subject.target.type)} 還沒對到客戶，只有 1 筆封鎖。`
+                : `這個 ${identifierLabel(subject.target.type)} 還沒對到客戶，有 ${count} 筆封鎖，會一次全部解除。`}
           </b>
         </p>
         <ul className="sup-mini" aria-label="他目前的封鎖">
@@ -301,7 +306,7 @@ export function LiftDialog({
     )
   }
 
-  const title = profile ? `解除「${name}」的封鎖？` : `解除 ${identifierText(row.target)} 的封鎖？`
+  const title = profile ? `解除「${name}」的封鎖？` : `解除 ${identifierText(subject.target)} 的封鎖？`
   return (
     <Dialog title={title} onClose={close}>
       <div className="hold-dlg" ref={anchor}>

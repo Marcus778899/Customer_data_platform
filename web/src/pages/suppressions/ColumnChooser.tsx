@@ -50,12 +50,11 @@ export function ColumnChooser({
           })}
         </div>
       </fieldset>
-      {!file.detected && (
-        <label className="check">
-          <input type="checkbox" checked={file.hasHeader} disabled={disabled} onChange={(e) => onHasHeader(e.target.checked)} />
-          第一列是欄名，不要算進去
-        </label>
-      )}
+      {/* 欄名是猜的，一定要能改：猜錯的話第一個人不會被封鎖 */}
+      <label className="check">
+        <input type="checkbox" checked={file.hasHeader} disabled={disabled} onChange={(e) => onHasHeader(e.target.checked)} />
+        第一列是欄名，不要算進去
+      </label>
       <div className="sup-two">
         <div className="field">
           <label htmlFor={`${id}-type`}>這一欄是什麼</label>

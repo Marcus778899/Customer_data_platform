@@ -16,11 +16,18 @@ import { RuleSentence } from './ruleText'
 type View =
   | { kind: 'form'; rejected?: ApiError }
   | { kind: 'unknown'; error: ApiError }
-  | { kind: 'exists'; unsure: boolean }
+  | { kind: 'exists'; unsure: boolean; otherValues?: boolean }
   | { kind: 'gone'; unsure: boolean }
   | { kind: 'forbidden'; unsure: boolean }
 
 const loadFields = () => listFields({ scope: 'PROFILE' })
+/** 不分順序與大小寫；null = 只要有填就算 */
+export function sameValues(a: string[] | null, b: string[] | null) {
+  if (!a || !b) return a === b
+  const key = (v: string[]) => JSON.stringify(v.map((x) => x.toLowerCase()).sort())
+  return key(a) === key(b)
+}
+
 const noChoice: Choice = { mode: null, bool: null, values: [] }
 
 /** null = 還沒選好；values null = 只要有填就算 */
@@ -45,9 +52,8 @@ export function SetRuleDialog({
   const [fieldId, setFieldId] = useState('')
   const [choice, setChoice] = useState<Choice>(noChoice)
   const attempted = useRef(false)
-  const unsure = useRef(false)
+  const [hadUnsure, setHadUnsure] = useState(false)
   const { busy, sending, guarded } = useSending()
-  const anchor = useRefocus(view.kind)
   const selectId = useId()
   const fields = useFetch(loadFields)
   const all = fields.data?.items ?? []
@@ -63,8 +69,22 @@ export function SetRuleDialog({
   )
   const preview = useFetch(load)
   const ready = load ? preview.data : undefined
+  // 算人數被拒絕的原因跟送出時一樣，走同一套畫面
+  const refused = load ? preview.error : undefined
+  const shown: View =
+    view.kind !== 'form' || !refused
+      ? view
+      : refused.code === 'SUPPRESSION_RULE_EXISTS'
+        ? { kind: 'exists', unsure: hadUnsure }
+        : refused.status === 404
+          ? { kind: 'gone', unsure: hadUnsure }
+          : refused.code === 'FORBIDDEN'
+            ? { kind: 'forbidden', unsure: hadUnsure }
+            : view
+  const anchor = useRefocus(shown.kind)
   const close = () => {
-    if (!sending.current) onClose(attempted.current)
+    // 不是表單、也不是查結果，代表清單可能是舊的
+    if (!sending.current) onClose(attempted.current || shown.kind === 'exists' || shown.kind === 'gone' || shown.kind === 'forbidden')
   }
 
   const submit = () =>
@@ -76,11 +96,11 @@ export function SetRuleDialog({
       } catch (e) {
         const error = asApiError(e)
         if (error.status === 401) return
-        if (error.code === 'SUPPRESSION_RULE_EXISTS') setView({ kind: 'exists', unsure: unsure.current })
-        else if (error.status === 404) setView({ kind: 'gone', unsure: unsure.current })
-        else if (error.code === 'FORBIDDEN') setView({ kind: 'forbidden', unsure: unsure.current })
+        if (error.code === 'SUPPRESSION_RULE_EXISTS') setView({ kind: 'exists', unsure: hadUnsure })
+        else if (error.status === 404) setView({ kind: 'gone', unsure: hadUnsure })
+        else if (error.code === 'FORBIDDEN') setView({ kind: 'forbidden', unsure: hadUnsure })
         else if (isUnsure(error)) {
-          unsure.current = true
+          setHadUnsure(true)
           setView({ kind: 'unknown', error })
         } else setView({ kind: 'form', rejected: error })
       }
@@ -91,19 +111,22 @@ export function SetRuleDialog({
       try {
         const now = await listSuppressionRules('ACTIVE')
         const found = now.items.find((r) => r.field_id === fieldId)
-        if (found) onDone(found, ready?.matched ?? found.active_count)
-        else setView({ kind: 'form' })
+        if (!found) setView({ kind: 'form' })
+        else if (chosen && sameValues(found.values, chosen.values)) onDone(found, ready?.matched ?? found.active_count)
+        // 別人用不同的值指定了：生效的不是你選的
+        else setView({ kind: 'exists', unsure: hadUnsure, otherValues: true })
       } catch (e) {
         const error = asApiError(e)
         if (error.status !== 401) setView({ kind: 'unknown', error })
       }
     })
 
-  const prefix = 'unsure' in view && view.unsure ? '' : '沒有指定，'
-  const reread = (message: string, tone: 'warn' | 'error') => (
+  const prefix = 'unsure' in shown && shown.unsure ? '' : '沒有指定，'
+  const reread = (message: string, tone: 'warn' | 'error', detail = '清單可能是舊的。') => (
     <>
       <Note tone={tone}>
-        <b>{message}</b>清單可能是舊的。
+        <b>{message}</b>
+        {detail}
       </Note>
       <div className="dlg-actions">
         <DialogButton label="關閉並更新清單" autofocus onClick={close} />
@@ -113,10 +136,14 @@ export function SetRuleDialog({
   const cancel = <DialogButton label="取消" secondary off={busy} onClick={close} />
 
   let content
-  if (view.kind === 'exists') {
-    content = reread(`${prefix}「${field?.display_name ?? '這個欄位'}」已經是退訂欄位了。`, 'warn')
-  } else if (view.kind === 'gone') content = reread(`${prefix}找不到這個欄位。`, 'error')
-  else if (view.kind === 'forbidden') {
+  if (shown.kind === 'exists') {
+    content = reread(
+      `${prefix}「${field?.display_name ?? '這個欄位'}」已經是退訂欄位了。`,
+      'warn',
+      shown.otherValues ? '指定的值跟你這次選的不一樣。' : undefined,
+    )
+  } else if (shown.kind === 'gone') content = reread(`${prefix}找不到這個欄位。`, 'error')
+  else if (shown.kind === 'forbidden') {
     content = (
       <>
         <Note>
@@ -127,10 +154,10 @@ export function SetRuleDialog({
         </div>
       </>
     )
-  } else if (view.kind === 'unknown') {
+  } else if (shown.kind === 'unknown') {
     content = (
       <>
-        <Note error={view.error}>
+        <Note error={shown.error}>
           <b>連線中斷，不確定有沒有指定。</b>先查現在的狀態，你選的內容會留著。
         </Note>
         <div className="dlg-actions">
@@ -172,7 +199,7 @@ export function SetRuleDialog({
     const count = ready?.matched ?? 0
     return (
       <Dialog title="指定退訂欄位" onClose={close}>
-        {view.rejected && <Note error={view.rejected}>沒有送出，請重新整理再試一次。</Note>}
+        {shown.kind === 'form' && shown.rejected && <Note error={shown.rejected}>沒有送出，請重新整理再試一次。</Note>}
         <div className="sup-set">
           <div>
             <div className="field">

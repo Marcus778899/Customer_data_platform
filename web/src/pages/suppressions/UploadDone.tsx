@@ -18,6 +18,7 @@ export function UploadDone({ done, onAgain }: { done: Done; onAgain: () => void 
           <h2 tabIndex={-1} ref={h2}>
             已加入 {num(batch.added)} {nounOf(batch.type)}
           </h2>
+          {done.stale && <p>查到的是先前送出的那一份，現在選的內容沒有送出。要送請按「再上傳一份」。</p>}
           {result ? (
             <p>
               {num(result.matched)} 個是現在的客戶，從現在起收不到行銷訊息。{num(result.unmatched)}{' '}

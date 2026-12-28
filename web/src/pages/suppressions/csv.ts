@@ -1,4 +1,4 @@
-// 上傳名單：檔案在瀏覽器裡讀、解碼、解析，原值不送出也不寫 log
+// 上傳名單：檔案在瀏覽器裡讀、解碼、解析，只送出選的那一欄，原值不寫 log
 import type { IdentifierType } from '../../api/types'
 
 export const MAX_ROWS = 50_000
@@ -16,8 +16,8 @@ export function detectEncoding(bytes: ArrayBuffer): Encoding {
 }
 export const decode = (bytes: ArrayBuffer, encoding: Encoding) => new TextDecoder(encoding).decode(bytes)
 
-/** 一筆紀錄 = 試算表的一列（引號內的換行不另算）；檔尾的空行不算 */
-export function parseCsv(text: string): string[][] {
+/** 一筆紀錄 = 試算表的一列（引號內的換行不另算）；檔尾的空行不算。引號沒收尾回傳 null：後面的列會併成一格 */
+export function parseCsv(text: string): string[][] | null {
   const rows: string[][] = []
   let row: string[] = []
   let cell = ''
@@ -43,6 +43,7 @@ export function parseCsv(text: string): string[][] {
       endRow()
     } else cell += c
   }
+  if (quoted) return null
   if (cell !== '' || row.length) endRow()
   while (rows.length && rows[rows.length - 1].every((v) => v === '') && rows[rows.length - 1].length === 1) rows.pop()
   return rows

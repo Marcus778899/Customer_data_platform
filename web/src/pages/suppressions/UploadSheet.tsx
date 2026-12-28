@@ -29,6 +29,8 @@ export function UploadSheet({ onAgain }: { onAgain: () => void }) {
   const preview = useFetch(load)
   const upload = useUpload()
   const reset = upload.reset
+  // 結果不明時不能改任何選項：要先查清楚剛才送的那一份
+  const locked = upload.busy || upload.state.kind === 'unknown'
 
   const choose = useCallback(
     (index: number) => {
@@ -51,14 +53,14 @@ export function UploadSheet({ onAgain }: { onAgain: () => void }) {
         {done ? (
           <UploadDone done={done} onAgain={onAgain} />
         ) : (
-          <FilePicker csv={csv} disabled={upload.busy}>
+          <FilePicker csv={csv} disabled={locked}>
             {file && (
               <ColumnChooser
                 file={file}
                 column={column}
                 type={type}
                 note={note}
-                disabled={upload.busy}
+                disabled={locked}
                 onColumn={choose}
                 onHasHeader={(v) => {
                   csv.setHasHeader(v)
@@ -82,11 +84,12 @@ export function UploadSheet({ onAgain }: { onAgain: () => void }) {
           noun={noun}
           columnName={file && column !== null ? (file.hasHeader ? file.rows[0][column] : `第 ${column + 1} 欄`) : ''}
           upload={upload}
-          onSubmit={() =>
-            values &&
-            type &&
-            upload.submit({ type, values, file_name: file!.name.slice(0, 200), note: note.trim() || undefined })
-          }
+          onSubmit={(again) => {
+            if (!values || !type || !ready) return
+            const body = { type, values, file_name: file!.name.slice(0, 200), note: note.trim() || undefined }
+            const send = again ? upload.resend : upload.submit
+            send({ body, preview: ready })
+          }}
         />
         {file && result && result.invalid > 0 && values && <BadRows result={result} values={values} hasHeader={file.hasHeader} />}
       </div>

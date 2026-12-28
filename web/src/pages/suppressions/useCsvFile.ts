@@ -36,15 +36,18 @@ function unreadable(name: string): FileProblem {
 }
 const empty = (name: string): FileProblem => ({ title: '這個檔案沒有內容', detail: `「${name}」是空的，請確認匯出時有選到資料。` })
 
+const tooMany = (count: number): FileProblem => ({ title: `這個檔案有 ${num(count)} 列，一次最多 50,000 列`, detail: '請分成兩個檔案，分次上傳。' })
+
 function parse(name: string, bytes: ArrayBuffer, encoding: Encoding): CsvFile | FileProblem {
   const text = decode(bytes, encoding)
   if (text.includes('\0')) return unreadable(name)
   const rows = parseCsv(text)
+  if (!rows) return { title: '讀不懂這個檔案', detail: `「${name}」裡有引號沒有收尾。請檢查後另存成 CSV，再傳一次。` }
   if (rows.length === 0) return empty(name)
   const detected = looksLikeHeader(rows[0])
   const count = rows.length - (detected ? 1 : 0)
   if (count === 0) return empty(name)
-  if (count > MAX_ROWS) return { title: `這個檔案有 ${num(count)} 列，一次最多 50,000 列`, detail: '請分成兩個檔案，分次上傳。' }
+  if (count > MAX_ROWS) return tooMany(count)
   return { name, bytes, encoding, rows, detected, hasHeader: detected }
 }
 
@@ -81,6 +84,10 @@ export function useCsvFile() {
     problem,
     choose,
     reread: (encoding: Encoding) => file && show(parse(file.name, file.bytes, encoding)),
-    setHasHeader: (hasHeader: boolean) => setFile((f) => f && { ...f, hasHeader }),
+    setHasHeader: (hasHeader: boolean) => {
+      // 取消「第一列是欄名」會多一列
+      if (file && !hasHeader && file.rows.length > MAX_ROWS) show(tooMany(file.rows.length))
+      else setFile((f) => f && { ...f, hasHeader })
+    },
   }
 }

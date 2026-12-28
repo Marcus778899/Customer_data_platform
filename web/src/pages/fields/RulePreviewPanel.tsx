@@ -22,8 +22,10 @@ export function RulePreviewPanel({
 }) {
   const share = preview && values && preview.with_value > 0 ? preview.matched / preview.with_value : null
   const percent = share === null ? '' : (share * 100).toFixed(1)
+  // 400、403（角色以外）再算幾次都一樣
+  const rejected = error && (error.status === 400 || error.status === 403)
   let big
-  if (error) big = <strong className="none">算太久，現在沒有人數</strong>
+  if (error) big = <strong className="none">{rejected ? '現在算不出來' : '算太久，現在沒有人數'}</strong>
   else if (loading) big = <strong className="none">計算中</strong>
   else if (!preview) big = <strong className="none">選好欄位和值，這裡會先算給你看</strong>
   else
@@ -53,11 +55,15 @@ export function RulePreviewPanel({
       </div>
       {error && (
         <p className="ct-note err" role="alert">
-          還沒有封鎖任何人。 <RequestId error={error} />
-          <br />
-          <button type="button" className="btn secondary sm" onClick={onRetry}>
-            再算一次
-          </button>
+          {rejected ? '沒有算出來，請重新整理再試一次。' : '還沒有封鎖任何人。'} <RequestId error={error} />
+          {!rejected && (
+            <>
+              <br />
+              <button type="button" className="btn secondary sm" onClick={onRetry}>
+                再算一次
+              </button>
+            </>
+          )}
         </p>
       )}
       {share !== null && share > 0.5 && (

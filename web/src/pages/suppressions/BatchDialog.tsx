@@ -142,7 +142,9 @@ export function BatchDialog({
   if (view.kind === 'empty') {
     content = stop(
       <>
-        <b>這一批已經全部解除了。</b>可能剛被其他管理員解除。
+        <b>這一批已經全部解除了。</b>
+        {/* 自己那次結果不明時，可能就是那一次做成的 */}
+        {unsure ? '' : '可能剛被其他管理員解除。'}
       </>,
       'warn',
     )

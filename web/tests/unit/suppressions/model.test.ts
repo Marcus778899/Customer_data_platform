@@ -1,7 +1,7 @@
 /** 封鎖名單的純邏輯：重讀比較、整批解除用哪一句、CSV 解析與列號、退訂值 */
 import { describe, expect, it } from 'vitest'
 import type { FieldDefinition, Suppression, SuppressionRule } from '../../../src/api/types'
-import { ruleValues } from '../../../src/pages/fields/SetRuleDialog'
+import { ruleValues, sameValues } from '../../../src/pages/fields/SetRuleDialog'
 import { detectEncoding, fileRow, guessType, looksLikeHeader, parseCsv } from '../../../src/pages/suppressions/csv'
 import { changeNotice, describeChange, fieldNotInUse, hasFieldSentence, type Snapshot } from '../../../src/pages/suppressions/model'
 
@@ -53,6 +53,9 @@ describe('CSV', () => {
   it('引號內的逗號、換行、雙引號；一筆紀錄算一列', () => {
     expect(parseCsv('a,b\r\n"x,y","p\nq"\r\n"he said ""hi""",\r\n')).toEqual([['a', 'b'], ['x,y', 'p\nq'], ['he said "hi"', '']])
   })
+  it('引號沒收尾：讀不懂', () => {
+    expect(parseCsv('a\n"b\nc\n')).toBeNull()
+  })
   it('中間的空白列保留（列號要對得上），檔尾空行不算', () => {
     expect(parseCsv('a\n\nb\n\n\n')).toEqual([['a'], [''], ['b']])
   })
@@ -88,5 +91,14 @@ describe('ruleValues', () => {
     expect(ruleValues(field('NUMBER'), { ...none, mode: 'any' })).toEqual({ values: null })
     expect(ruleValues(field('BOOLEAN'), { ...none, bool: 'false' })).toEqual({ values: ['false'] })
     expect(ruleValues(field('STRING'), { ...none, mode: 'values', values: ['N'] })).toEqual({ values: ['N'] })
+  })
+})
+
+describe('sameValues', () => {
+  it('不分順序與大小寫；null 只跟 null 一樣', () => {
+    expect(sameValues(['退訂', 'N'], ['n', '退訂'])).toBe(true)
+    expect(sameValues(['true'], ['false'])).toBe(false)
+    expect(sameValues(['a'], null)).toBe(false)
+    expect(sameValues(null, null)).toBe(true)
   })
 })
