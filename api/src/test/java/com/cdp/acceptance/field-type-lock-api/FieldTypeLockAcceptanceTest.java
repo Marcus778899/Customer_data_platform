@@ -297,7 +297,7 @@ class FieldTypeLockAcceptanceTest extends FieldTypeLockBase {
         String ev = event();
         List<String> journeys = new ArrayList<>();
         for (int i = 0; i < 6; i++) {
-            Map<String, Object> journey = conditionJourney(ev, segment(seg, true));
+            Map<String, Object> journey = waitJourney(ev, segment(seg, true));
             ok(key("POST", "/api/v1/journeys", journey), 201);
             journeys.add(onLatest(journey, name, 1));
         }
@@ -323,7 +323,7 @@ class FieldTypeLockAcceptanceTest extends FieldTypeLockBase {
         }
         List<String> journeys = new ArrayList<>();
         for (int i = 0; i < 6; i++) {
-            Map<String, Object> journey = conditionJourney(ev, segment(segments.get(0), true));
+            Map<String, Object> journey = waitJourney(ev, segment(segments.get(0), true));
             ok(key("POST", "/api/v1/journeys", journey), 201);
             journeys.add(onLatest(journey, audiences.get(0), 1));
         }
