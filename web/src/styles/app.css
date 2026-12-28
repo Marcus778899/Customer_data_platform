@@ -1310,6 +1310,7 @@ table.sup-list small { display: block; font-size: var(--text-sm); line-height: 1
 .sup-bad code { font-family: var(--font-mono); overflow-wrap: anywhere; }
 .sup-done { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-1) var(--space-4); padding: var(--space-5); border: 1px solid var(--color-border); border-top: 4px solid var(--color-success-fg); border-radius: var(--radius-md); background: var(--color-surface); }
 .sup-done > .lucide { font-size: var(--text-xl); margin-top: var(--space-1); color: var(--color-success-fg); }
+.sup-done.warn { border-top-color: var(--color-warning-fg); } .sup-done.warn > .lucide { color: var(--color-warning-fg); }
 .sup-done h2 { margin: 0; font-size: calc(var(--text-xl) * 1.25); line-height: 1.3; } .sup-done p { margin: var(--space-1) 0 0; max-width: 60ch; text-wrap: pretty; }
 .sup-done .row { margin-top: var(--space-4); }
 

@@ -34,6 +34,7 @@ export function PreviewPanel({
   columnName,
   upload,
   onSubmit,
+  onCheck,
 }: {
   done: Done | null
   result: ImportResult | undefined
@@ -44,8 +45,8 @@ export function PreviewPanel({
   noun: string
   columnName: string
   upload: ReturnType<typeof useUpload>
-  /** again = 查過沒有加入之後的再送 */
-  onSubmit: (again?: boolean) => void
+  onSubmit: () => void
+  onCheck: () => void
 }) {
   if (done) {
     const b = done.batch
@@ -197,7 +198,7 @@ export function PreviewPanel({
                     到上傳紀錄查看
                   </AppLink>
                 ) : (
-                  <button type="button" className="btn secondary" aria-disabled={busy || undefined} onClick={upload.check}>
+                  <button type="button" className="btn secondary" aria-disabled={busy || undefined} onClick={() => !busy && onCheck()}>
                     查結果
                   </button>
                 )}
@@ -211,7 +212,7 @@ export function PreviewPanel({
                   <b>剛才沒有加入。</b>檔案和欄位都還在，可以再送一次。
                 </p>
               </div>
-              <button type="button" className="btn" aria-disabled={busy || undefined} onClick={() => !busy && onSubmit(true)}>
+              <button type="button" className="btn" aria-disabled={busy || undefined} onClick={() => !busy && onSubmit()}>
                 {busy ? '加入中…' : '再送一次'}
               </button>
             </div>

@@ -46,6 +46,11 @@ export function UploadSheet({ onAgain }: { onAgain: () => void }) {
   const ready = values && type ? preview.data : undefined
   const result = done ? done.result : ready
   const noun = type ? nounOf(type) : ''
+  /** 送出與查結果用同一份 */
+  const current =
+    file && values && type && ready
+      ? { body: { type, values, file_name: file.name.slice(0, 200), note: note.trim() || undefined }, preview: ready }
+      : null
 
   return (
     <>
@@ -84,12 +89,8 @@ export function UploadSheet({ onAgain }: { onAgain: () => void }) {
           noun={noun}
           columnName={file && column !== null ? (file.hasHeader ? file.rows[0][column] : `第 ${column + 1} 欄`) : ''}
           upload={upload}
-          onSubmit={(again) => {
-            if (!values || !type || !ready) return
-            const body = { type, values, file_name: file!.name.slice(0, 200), note: note.trim() || undefined }
-            const send = again ? upload.resend : upload.submit
-            send({ body, preview: ready })
-          }}
+          onSubmit={() => current && upload.submit(current)}
+          onCheck={() => current && upload.check(current.body)}
         />
         {file && result && result.invalid > 0 && values && <BadRows result={result} values={values} hasHeader={file.hasHeader} />}
       </div>
