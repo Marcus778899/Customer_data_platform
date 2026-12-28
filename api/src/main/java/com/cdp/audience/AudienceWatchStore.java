@@ -71,7 +71,7 @@ public interface AudienceWatchStore {
 
     // ---------- 成員 ----------
 
-    /** 目前成員記為「已在內」。 */
+    /** 目前成員記為「已在內」；還沒建立的 pending_at 不動。 */
     void recordBaseline(String journeyId, String nodeId, SqlFragment members, Instant suppressUntil);
 
     List<Change> diff(String journeyId, String nodeId, SqlFragment members, Instant now);

@@ -71,10 +71,22 @@ public class AudienceQueries {
     }
 
     public AudienceViews.Estimate estimate(Definition definition, Map<String, Integer> pins, Instant now) {
+        return estimate(definition, pins, now, null);
+    }
+
+    /** alsoExcluded 非 null 時，符合它的人（profile 別名 p）也算排除。 */
+    AudienceViews.Estimate estimate(
+            Definition definition, Map<String, Integer> pins, Instant now, SqlFragment alsoExcluded) {
         AudienceSqlCompiler.Compilation c = compiler.compilation(pins, now);
         String tree = c.tree(definition);
-        String excluded = c.excluded(definition);
-        AudienceStore.Counts counts = limited(() -> store.count(tree, excluded, c.params));
+        String excluded = alsoExcluded == null
+                ? c.excluded(definition)
+                : "(" + c.excluded(definition) + " or " + alsoExcluded.sql() + ")";
+        Map<String, Object> params = new LinkedHashMap<>(c.params);
+        if (alsoExcluded != null) {
+            params.putAll(alsoExcluded.params());
+        }
+        AudienceStore.Counts counts = limited(() -> store.count(tree, excluded, params));
         return new AudienceViews.Estimate(
                 counts.matched() - counts.excluded(), counts.matched(), counts.excluded(), counts.total(), now);
     }

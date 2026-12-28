@@ -91,6 +91,9 @@ public interface AudienceStore {
     /** tree、excluded 是以 {@code profile p} 為外層的述詞。 */
     Counts count(String tree, String excluded, Map<String, Object> params);
 
+    /** 條件片段（profile 別名 p）：在這個旅程入口已觸發或已放行、還沒建立旅程進度。參數名 w_ 開頭。 */
+    SqlFragment pendingEntry(String journeyId, String nodeId);
+
     /**
      * 隨機挑最多 limit 位符合 member 的客戶。每列含 profile_id、attributes（JSON 字串）、id_type、id_value，
      * 以及 columns 指定的式子（鍵同 columns；時間回 Instant）。

@@ -11,12 +11,12 @@ import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.cdp.audience.AudienceMembership;
+import com.cdp.audience.DbErrors;
 import com.cdp.delivery.CancelReason;
 import com.cdp.delivery.OutboxStore;
 import com.cdp.engine.StateStore;
@@ -175,7 +175,6 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
             }
 
             NodeResult result;
-            boolean judging = false;
             try {
                 JourneyNode impl = nodes.get(def.type());
                 NodeConfig nodeConfig = new NodeConfig(def.config());
@@ -194,14 +193,12 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
                     }
                 }
                 Map<String, Boolean> memberships = new LinkedHashMap<>();
-                judging = true;
                 for (String segmentId : requirements.segmentIds()) {
                     memberships.put(
                             segmentId,
                             audiences.isPinnedMember(
                                     segmentId, journey.audienceVersions(), current.profileId(), now));
                 }
-                judging = false;
                 NodeContext context =
                         new NodeContext(
                                 current.enrollmentId(),
@@ -221,15 +218,15 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
                                 journey.audienceVersions());
                 result = impl.execute(context);
             } catch (RuntimeException e) {
-                // 受眾查詢失敗或逾時是暫時的：整批回滾，下一輪重來
-                if (judging && e instanceof DataAccessException) {
+                // 暫時性的資料庫錯誤（例：受眾查詢逾時）：整批回滾，之後重來
+                if (DbErrors.isTransient(e)) {
                     throw e;
                 }
                 log.error(
-                        "node execute failed enrollment_id={} node_id={}",
+                        "node execute failed enrollment_id={} node_id={} error={}",
                         current.enrollmentId(),
                         def.id(),
-                        e);
+                        DbErrors.describe(e));
                 return terminate(
                         current,
                         EnrollmentStatus.FAILED,
