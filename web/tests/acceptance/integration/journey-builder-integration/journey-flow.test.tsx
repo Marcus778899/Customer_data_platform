@@ -5,7 +5,7 @@
  * 路徑、請求內容、CSRF 標頭、revision 傳遞、不可核准自己送的。真後端端到端見 api 端的 journey-builder-integration。
  *
  * 對 worker 的假設：沿用 journey-canvas-ui／journey-review-ui 的畫面規則（新建草稿 `/journeys/new`、
- * 「設定進入事件」、「送審」對話框、旅程頁「核准並發佈」）；沒有任何 mock 路徑（VITE_API_MOCK 等）。
+ * 「做了某件事」、「送審」對話框、旅程頁「核准並發佈」）；沒有任何 mock 路徑（VITE_API_MOCK 等）。
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
@@ -102,7 +102,7 @@ describe('畫布建旅程 → 送審 → 他人核准上線', () => {
     expect(window.location.pathname).toBe(`/journeys/${JID}/edit`)
 
     // 2) 設進入事件 → 手動儲存（不自動 PUT；按「儲存草稿」才送，帶目前 revision）
-    await userEvent.click(await screen.findByRole('button', { name: '設定進入事件' }))
+    await userEvent.click(await screen.findByRole('button', { name: '做了某件事' }))
     const pick = await screen.findByRole('combobox', { name: /哪件事|事件名稱/ })
     await waitFor(() => expect((pick as HTMLSelectElement).options.length).toBeGreaterThan(1))
     await choose(pick, ['cart_item_added', '放入購物車'])

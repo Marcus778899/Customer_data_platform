@@ -117,6 +117,9 @@ export function editorBackend(opts: {
     [`GET /api/v1/journeys/${JID}`]: () => json(journeyDetail({ journey_id: JID, has_draft: true, ...opts.detail })),
     [`POST ${DRAFT_PATH}/validate`]: () => json({ valid: true, errors: [], warnings: [] }),
     ...dictionaryRoutes(opts.dictionary),
+    // journeys.md §4.2、audience.md §2（canvas-audience-ui）：受眾清單與送審前人數；要有內容的測試用 routes 覆寫
+    'GET /api/v1/audiences': () => json({ items: [], next_cursor: null }),
+    [`GET ${DRAFT_PATH}/audience-counts`]: () => json({ items: [], cancelled_holds: [], as_of: '2026-11-02T01:41:00Z' }),
     // journeys.md §4：端點保留到下一版、前端不再使用（canvas-dictionary-ui 有一條測試斷言沒人打它）
     'GET /api/v1/journeys/field-keys': () => json({ profile_attributes: [], event_properties: [], as_of: '2026-11-02T01:41:00Z' }),
     ...opts.routes,

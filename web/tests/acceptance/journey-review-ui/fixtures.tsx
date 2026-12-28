@@ -156,6 +156,7 @@ export function journeyBackend(opts: {
       return json(world.draft)
     },
     [`GET ${API}/versions/3`]: () => json(journeyVersion(3, '等 3 天')),
+    [`GET ${API}/draft/audience-counts`]: () => json({ items: [], cancelled_holds: [], as_of: '2026-11-07T03:00:00Z' }),
     [`GET ${API}/reviews`]: () => json(page(world.reviews)),
     [`POST ${API}/reviews/${RID}/approve`]: (c) => {
       const r = decide('APPROVED', { version: 4 })(c)

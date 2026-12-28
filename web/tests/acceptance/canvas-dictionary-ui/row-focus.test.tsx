@@ -16,7 +16,8 @@ afterEach(() => { cleanup(); teardown() })
 const REMOVE = '移除這個條件'
 const REMOVE_EXIT = '移除這個退出條件'
 const FIELDS_DOWN = { routes: { 'GET /api/v1/fields': () => problem(500, 'INTERNAL_ERROR') } }
-const SEGMENT = { type: 'segment', segment_id: 'seg_1' }
+// 受眾列自 canvas-audience-ui 起可編輯；不支援的條件改用行為葉節點
+const UNSUPPORTED = { type: 'behavior', event: 'order_completed' }
 
 const describeEl = (el: Element | null) =>
   !el || el === document.body
@@ -83,7 +84,7 @@ describe.each([
     await loaded(panel)
     await pressEnterOn(within(rowsIn(panel)[0]).getByRole('button', { name: REMOVE }))
     await waitFor(() => expect(rowsIn(panel).length).toBe(0))
-    await expectFocus(() => within(panel).getByRole('button', { name: surface === 'filter' ? '加入第一個條件' : '加入條件' }))
+    await expectFocus(() => within(panel).getByRole('button', { name: surface === 'filter' ? '加入第一個條件' : /^加入(欄位)?條件$/ }))
   })
 
   it('巢狀群組清空（別處還有條件）→ 同一個群組的「加入條件」', async () => {
@@ -93,7 +94,7 @@ describe.each([
     const nested = () => itemsOf(panel)[1]
     await pressEnterOn(within(nested()).getByRole('button', { name: REMOVE }))
     await waitFor(() => expect(rowsIn(panel).length).toBe(1))
-    await expectFocus(() => within(nested()).getByRole('button', { name: '加入條件' }))
+    await expectFocus(() => within(nested()).getByRole('button', { name: /^加入(欄位)?條件$/ }))
   })
 
   it('移除整個群組（後面還有）→ 遞補上來的那一列', async () => {
@@ -125,7 +126,7 @@ describe.each([
   })
 
   it('遞補的是不支援的條件 → 它的移除鈕', async () => {
-    const panel = await openRows(surface, [three[0], SEGMENT])
+    const panel = await openRows(surface, [three[0], UNSUPPORTED])
     await loaded(panel)
     await waitFor(() => expect(itemsOf(panel).length).toBe(2))
     await pressEnterOn(within(itemsOf(panel)[0]).getByRole('button', { name: REMOVE }))
