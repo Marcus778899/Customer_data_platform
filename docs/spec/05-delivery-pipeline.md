@@ -420,7 +420,7 @@ record VariableSpec(String source, String path, String defaultValue, boolean req
 |---|---|
 | 只發給測試名單 | 租戶預先設定的內部 Profile |
 | **不計入任何統計** | 不寫 `deliveryHistory`、不計頻率上限、不進成效報表 |
-| 不受 Consent | 測試名單視為已同意 |
+| 照樣擋封鎖名單 | 被封鎖的人收不到行銷的測試發送，沒有例外（D-103）。測試發送還沒做，其餘細節做的時候再定 |
 | 內容加標記 | 主旨或開頭加 `[TEST]` |
 | 需權限 | 且測試發送同樣寫稽核 |
 

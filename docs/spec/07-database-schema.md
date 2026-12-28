@@ -625,7 +625,7 @@ DDL 正本為各支 migration；這裡只記語意。全部時間取注入的 `C
 | `suppression` 索引 | `ix_suppression_active (target_type, target_value) WHERE lifted_at IS NULL`；`ix_suppression_list (created_at DESC, suppression_id DESC)`；unique `(target_value) WHERE source = 'MANUAL' AND lifted_at IS NULL`、`(rule_id, target_value) WHERE source = 'FIELD' AND lifted_at IS NULL`、`(import_id, target_value) WHERE source = 'IMPORT'` |
 | 被封鎖的客戶 | 不存旗標，一律查：`target_type = 'PROFILE'` 的 `target_value`，聯集 `suppression` 以 `(target_type, target_value)` 接 `profile_identifier (id_type, id_value)` 的 `profile_id`（都只看 `lifted_at IS NULL`）。先記住、後認到的人因此自動算在內 |
 | `suppression_import` | PK `import_id`；`id_type`、`file_name`、`note`、`total`、`added`、`duplicated`、`invalid`、`created_by`、`created_at`；不可變 |
-| `suppression_rule` | PK `rule_id`；`field_id`、`field_key`、`match_values` JSONB（null = 有值就算）、`status`（`ACTIVE`／`REMOVED`）、`created_by`、`created_at`、`removed_by`、`removed_at`；unique `(field_id) WHERE status = 'ACTIVE'` |
+| `suppression_rule` | PK `rule_id`；`field_id`、`field_key`、`match_values` JSONB（null = 有值就算）、`status`（`ACTIVE`／`REMOVED`）、`created_by`、`created_at`、`removed_by`、`removed_at`；unique `(field_id) WHERE status = 'ACTIVE'`；同一欄位重新指定是新的一列，舊規則留下的封鎖不動（`suppression.md` §5「重新指定」） |
 | 並行（退訂欄位） | `ProfileWriter.upsert` 開頭取交易級 advisory lock 的共享鎖，再讀 `ACTIVE` 規則；指定規則時先取同一把的獨占鎖，再寫規則與補入既有客戶。比對式只有一段 SQL，寫入、預覽、補入共用 |
 | `journey_review.transactional_nodes` | JSONB NOT NULL 預設 `[]`；送審時寫入，之後不改 |
 | 既有發送節點 | `journey_definition.nodes`、`journey.draft` 裡 `SendMessageNode.config` 若有 `message_type` 鍵（以前沒有意義、也沒檢查）就移除，只更新有這個鍵的列：上線前的旅程一律當行銷（D-103） |

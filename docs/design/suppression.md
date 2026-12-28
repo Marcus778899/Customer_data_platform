@@ -21,8 +21,8 @@
 | 客戶不收行銷的意願 | 編輯者把促銷標成交易通知來繞過 | 預設行銷；每次發佈都要另一位管理員核准，畫面列出每個交易通知節點、標出新標與換內容的；審核紀錄留下清單 |
 | 同上 | 編輯者解除封鎖；以大量解除掩蓋 | 解除只有 `ADMIN`；必填原因，逐筆留操作者與時間，不能改、不能刪 |
 | 同上 | 封鎖後訊息仍從佇列、重試送出；查詢失敗被當成沒封鎖 | 送出前再查，重試重查；查詢出錯不送 |
-| 名單裡的識別碼（個資，含非客戶） | 檢視者看名單取得 email、電話；錯誤訊息與 log 外洩 | 一律遮罩、沒有原值出口；`invalid_rows`、錯誤與 log 不含輸入值，log 只記批次 ID 與筆數 |
-| 名單正確性 | 誤傳名單、指定錯退訂值，大量封鎖 | 上傳與指定前先預覽人數；指定退訂欄位只有 `ADMIN`；復原見待決定 1 |
+| 名單裡的識別碼（個資，含非客戶） | 檢視者看名單取得 email、電話；錯誤訊息與 log 外洩 | 依既有遮罩規則（`journey-engine.md` §4.4），本功能不另開原值出口；內建預設全遮，環境把 `email`、`phone` 列進 `CDP_TRACE_PLAIN_KEYS` 時跟客戶頁一樣是明文；`invalid_rows`、錯誤與 log 不含輸入值，log 只記批次 ID 與筆數 |
+| 名單正確性 | 誤傳名單、指定錯退訂值，大量封鎖 | 上傳與指定前先預覽人數；指定退訂欄位只有 `ADMIN`；復原見 D-109 |
 | 服務可用性 | 超大名單、指定欄位掃全部客戶 | 每次 50,000 個；規則最多 10 條；計算逾時就整筆不生效 |
 ## 受影響的既有驗收測試（已 grep `message_type`、`SendMessage`、`skipped`、`transactional`、`profiles/{id}`、導覽項目）
 | 測試檔 | 跟新契約哪裡矛盾 | 交給哪張單改寫 |
@@ -35,22 +35,22 @@
 | task_id（負責） | 負責檔案 | 驗收重點 | 相依／平行／重疊 |
 |---|---|---|---|
 | suppression-ui（designer） | `docs/ui/suppression.md`、`docs/ui/suppression/` | 封鎖名單頁（清單、篩選、上傳紀錄）；上傳（選檔、選欄、預覽、結果與格式錯的列）；解除（同一人的全部、原因、還有別筆）；客戶頁的標記、狀態與歷史；欄位管理的退訂欄位指定與移除；發送節點類型與卡片標示；送審、核准、審核頁的交易通知提示；旅程進度與發送紀錄的略過原因；每頁三種角色、空、錯誤 | 本單合併後；與後端平行 |
-| suppression-core-api（backend） | `V20__suppression.sql`、`J/suppression/**`、`J/persistence/JdbcSuppression*`、`J/profile/{ProfileWriter,ProfileAttributeHook}`、`J/field/**`＋`J/persistence/JdbcFieldStore`（只加退訂欄位的型別鎖）、`J/security/SecurityConfig`、`J/common/web/ErrorCode`、`.coverage-exempt` | `suppression.md` 全部：三種來源；先上傳、後經 `PUT /profiles` 與收件區歸戶都變成被封鎖；退訂欄位的轉變、補入、並行不漏、解除後重送；角色；解除的整批不變與 `still_suppressed`；遮罩；V20 清鍵 | field-type-lock-api 合併後（同改 `J/field/**`）；與 advance-retry-fix 不重疊，可平行 |
-| suppression-send-api（backend） | `J/delivery/**`、`J/engine/node/**`、`J/engine/runtime/DefaultEnrollmentAdvancer`、`J/engine/EffectExecutor`、`J/persistence/{JdbcStateStore,JdbcOutboxStore,JdbcDeliveryTaskStore,JdbcJourneyReviewStore}`、`J/journey/**`、`J/query/PiiMasker`（兩個引擎鍵） | `journeys.md` §4.4 全部：行銷被擋、交易通知照發；排入後才封鎖不送（驗收用停住 relay 或把 `available_at` 往後製造）；`skipped` 有接與沒接；停止優先；升級前的 payload 當行銷；`change` 三種值；金鑰建立也留清單 | suppression-core-api、advance-retry-fix 都合併後（後者同改 `DefaultEnrollmentAdvancer`、`JdbcStateStore`、`J/journey`） |
+| suppression-core-api（backend） | `V20__suppression.sql`、`J/suppression/**`、`J/persistence/JdbcSuppression*`、`J/profile/{ProfileWriter,ProfileAttributeHook}`、`J/field/**`＋`J/persistence/JdbcFieldStore`（只加退訂欄位的型別鎖）、`J/security/SecurityConfig`、`J/common/web/ErrorCode`、`.coverage-exempt` | `suppression.md` 全部：三種來源；先上傳、後經 `PUT /profiles` 與收件區歸戶都變成被封鎖；退訂欄位的轉變、補入、並行不漏、解除後重送（D-110）、重新指定；角色；解除（超過 100 筆也一次解完、`SUPPRESSION_CHANGED` 時一筆不動）；遮罩；V20 清鍵 | field-type-lock-api 合併後（同改 `J/field/**`）；與 advance-retry-fix 不重疊，可平行 |
+| suppression-send-api（backend） | `J/delivery/**`、`J/engine/model/SkipReason`、`J/engine/node/**`、`J/engine/runtime/DefaultEnrollmentAdvancer`、`J/engine/EffectExecutor`、`J/persistence/{JdbcStateStore,JdbcOutboxStore,JdbcDeliveryTaskStore,JdbcJourneyReviewStore}`、`J/journey/**`、`J/query/PiiMasker`（兩個引擎鍵） | `journeys.md` §4.4 全部：行銷被擋、交易通知照發；排入後才封鎖不送（驗收用停住 relay 或把 `available_at` 往後製造）；`skipped` 有接與沒接；停止優先；推進器查封鎖遇暫時性錯誤要往外丟、下一輪再試（比照受眾判斷的 `judging` 區段與 advance-retry-fix 的錯誤分類；區段外的例外會讓進度直接 `FAILED`）；升級前的 payload 當行銷；`change` 三種值；金鑰建立也留清單 | suppression-core-api、advance-retry-fix 都合併後（後者同改 `DefaultEnrollmentAdvancer`、`JdbcStateStore`、`J/journey`） |
 | suppression-list-ui（frontend） | `W/pages/suppressions/**`、`W/pages/CustomerPage.tsx`、`W/pages/fields/**`、`W/{App.tsx,router.ts}`、`W/components/**`、`W/api/{types,client}.ts`、`W/styles/app.css` | 名單頁、上傳、解除、客戶頁、退訂欄位；一次加好本設計全部型別與 client | suppression-ui、entry-hold-ui 合併後（同改 `App.tsx`、`router.ts`、`components/**`、`api/**`、`app.css`）；契約 mock，與後端平行 |
-| canvas-message-type-ui（frontend） | `W/canvas/**`、`W/plain/**`、`W/graph/**`、`W/pages/{review,trace}/**`、`W/styles/app.css` | 發送節點類型、送審與審核頁提示、略過原因文字、沒接 `skipped` 的走過連線 | suppression-list-ui、canvas-audience-ui 合併後（後者同改這些目錄） |
+| canvas-message-type-ui（frontend） | `W/canvas/**`、`W/plain/**`、`W/graph/**`、`W/pages/{review,trace}/**`、`W/pages/JourneyEditorPage.tsx`、`W/styles/app.css` | 發送節點類型、送審與審核頁提示（`SubmitDialog` 目前拿不到驗證結果，由 `JourneyEditorPage` 傳入 `transactional_nodes`）、略過原因文字、沒接 `skipped` 的走過連線 | suppression-list-ui、canvas-audience-ui 合併後（後者同改這些目錄） |
 | suppression-integration（frontend＋qa 寫測試） | `WA/integration/suppression-integration/`、`A/suppression-integration/` | 布告欄驗收條件 4（匯出部分留給下一張）：上傳不認得的 email → 收件區送進該客戶 → 行銷 `SKIPPED`、交易通知 `SENT`；編輯者解除 `403`、管理員解除後收得到 | 以上全部 |
 | 名單匯出設計單（architect） | 由 manager 開單 | D-104、D-105；重用 `SuppressionSql` 與 `memberSql`；migration 從 V21 起 | suppression-core-api 合併後開始最省 |
 ## 自行決定（可逆、在範圍內）
 | 項目 | 決定 |
 |---|---|
 | 略過原因、取消紀錄 | 新增 `SUPPRESSED`，`CONSENT` 留給以後的分類別同意；取消的訊息也寫類型。舊紀錄不回填 |
-| 多筆封鎖、解除單位 | 每個來源各留一筆，紀錄說得出為什麼；解除送「看到的那幾筆」，看完才新加的不會被一起解除 |
+| 多筆封鎖、解除單位 | 每個來源各留一筆，紀錄說得出為什麼；清單最多帶 100 筆，解除以人為單位在伺服器一次做完、不限筆數，用看到的筆數與時間擋掉「看完才新加的」 |
 | 退訂值 | 不分大小寫、去空白的文字比對；日期型只能「有值就算」；欄位停用不停止作用；使用中不能改型別 |
-| 誰看得到名單 | 檢視者以上，識別碼遮罩；客戶頁狀態用獨立端點，`ProfileDetail` 不變 |
+| 重新指定退訂欄位；測試發送 | 新規則各自加一筆、跟舊規則分開算（整批解除依規則，數字才對得起來）；測試發送也擋封鎖名單 |
+| 誰看得到名單 | 檢視者以上，識別碼依既有遮罩；客戶頁狀態用獨立端點，`ProfileDetail` 不變 |
 | 沒接「被略過時」 | 走「送出後」的下一步，不讓既有旅程卡住；節點統計照實計入 `skipped` |
 ## 待甲方決定／需要調查
-- 待決定 1（④解除封鎖）：誤傳名單或指定錯退訂值時，要不要讓管理員一次解除那一批？A 可以：只解除那批自己加的、必填原因、逐筆留紀錄（契約 `suppression.md` §6）；B 不可以：只能逐人解除。建議 A：上限 5 萬筆，逐人解除不可行，另有別筆封鎖的人仍然封鎖。選 B 就刪掉 §6
-- 待決定 2（④解除封鎖）：管理員解除後，來源又送來同一個退訂值怎麼辦？A 不再封鎖，要先變成沒退訂、再退訂才會；B 每次送來都重新封鎖。建議 A：ETL 每天整批重送，選 B 等於管理員的解除隔天就失效；代價是客戶若在來源端再次表達退訂、值卻沒變過，平台看不出來。契約依 A 寫，選 B 只改 `suppression.md` §5 一條
+- 待決定（選項與理由見 `docs/decisions.md`，契約先依建議案 A 寫）：D-109 整批解除，選 B 就刪掉 `suppression.md` §6 與它的兩個端點、錯誤碼；D-110 解除後來源重送同一個退訂值，選 B 改 §5 一條與 `OptOutFieldHook` 的觸發條件
 - 需調查：無。查名單的耗時（10 萬筆封鎖、10 萬客戶、單則發送前的查詢、指定退訂欄位）併入 `audience-perf-test` 量
 ## 風險：還不認得的識別碼會一直留著（個資），客戶要求刪除時目前沒有流程 → 個資刪除功能一起處理，本輪不做；退版會讓封鎖失效 → spec 07「V20」down 的前置動作要寫進部署說明；只有 Mock 通道，v0.6.0 接 LINE 時送出前的檢查點不能移動；金鑰建立版本不經審核（D-061），標成交易通知只留紀錄 → 正式環境可用 `CDP_ADMIN_KEY_JOURNEY_CREATE` 關閉

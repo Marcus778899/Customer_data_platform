@@ -199,7 +199,7 @@
 | `409` | `DEFINITION_EXISTS`／`DISPLAY_NAME_TAKEN`／`FIELD_IN_USE` | v0.5.0：`fields.md` §2 | 顯示 `detail` |
 | `409` | `ENTRY_HOLD_CHANGED`／`ENTRY_HOLD_CLOSED` | v0.5.0：`journeys.md` §4.3 | 重新載入後再決定 |
 | `404` | `SUPPRESSION_NOT_FOUND`／`SUPPRESSION_IMPORT_NOT_FOUND`／`SUPPRESSION_RULE_NOT_FOUND` | v0.5.0：`suppression.md` | 這筆資料不存在 |
-| `409` | `SUPPRESSION_LIFTED`／`SUPPRESSION_RULE_EXISTS`／`SUPPRESSION_RULE_REMOVED`／`SUPPRESSION_RULE_ACTIVE` | v0.5.0：`suppression.md` §3、§5、§6 | 重新載入後再決定 |
+| `409` | `SUPPRESSION_LIFTED`／`SUPPRESSION_CHANGED`／`SUPPRESSION_RULE_EXISTS`／`SUPPRESSION_RULE_REMOVED`／`SUPPRESSION_RULE_ACTIVE` | v0.5.0：`suppression.md` §3、§5、§6 | 重新載入後再決定 |
 | `503` | `AUDIENCE_QUERY_TIMEOUT` | v0.5.0：受眾計算逾時（`audience.md` §2、`journeys.md` §4.2） | 提示稍後再試或簡化條件 |
 | `429` | `LOGIN_RATE_LIMITED` | v0.2.0：登入失敗達上限（`auth.md` §3）；回應帶 `Retry-After` | 顯示稍後再試，不自動重試；`Retry-After` 可直接讀（同源，不受 CORS 暴露標頭限制；dev proxy 與部署的反向代理須原樣轉送） |
 | `405` | `METHOD_NOT_ALLOWED` | 路由存在、方法不符；回應帶 `Allow` 標頭 | — |
