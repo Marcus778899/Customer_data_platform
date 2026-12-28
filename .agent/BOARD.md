@@ -170,6 +170,8 @@
 | export-ui | designer | done | 2 | PR #447 |
 | suppression-list-ui | frontend | done | 2 | PR #451 |
 | export-outbound-api | backend | done | 0 | PR #453 |
+| canvas-message-type-ui | frontend | review | 0 | PR #459；實作 68f5ccf（前端 3701 全過），CI、qa 驗證、architect 審查同時進行 |
+| audience-integration | frontend | done | 1 | PR #458 |
 
 ## 卡住／待甲方決定
 
@@ -312,6 +314,9 @@
 - 開 export-list-ui 時：結果不明的做法照 .agent/reports/suppression-list-ui.review.md（architect APPROVE fc3b7ab）「開單接點」，取代第 2 次審查那張表；重點：找新匯出時讀到第一筆記下的 export_id 就要停，並測受眾有 100 筆以上匯出。下一張動到上傳頁的前端單順手：補翻頁測試（建議 1）。下一張 designer 單：再送被拒絕且有先前那一份時的說法（建議 2）。uat 目視：認不出是哪一份時完成卡佔整欄（375、1440）
 - 2026-12-29 audience-integration 草稿在 .agent/reports/drafts/audience-integration.md，負責檔案（web/tests/unit/）跟 suppression-list-ui 重疊，等 PR #451 合併後開；同時開 canvas-message-type-ui
 - 開 export-list-ui 時：把 suppression-list-ui 第 2 次仲裁的「所有組合」表改寫成匯出版，直接放進驗收條件（送出後沒有回應、再送、被拒絕後再送、超過 100 筆），qa 第一次寫測試就要涵蓋；規模太大先拆（例：名單與下載、出件區分開）。甲方 2026-12-29 詢問 PR 來回輪數，已答覆這樣調整
+- 開 suppression-integration、export-integration、audience-perf-test 時：接點照 .agent/reports/audience-integration.review.md（architect APPROVE 79f34f6）。前端整合流程的旅程要接完（選好受眾後加「結束」節點），假後端的 validate 至少檢查必填出口；後端受眾入口的測試要帶 mode、debounce。uat 要實跑（建議 2）：還沒匯入假客戶的資料庫，先新增欄位、發佈受眾入口的旅程、把 CDP_AUDIENCE_ENTRY_HOLD_THRESHOLD 調低，再 make demo-customers，看大批匯入會不會先暫停
+- 工具摩擦（2026-12-29）：D-076 要 worker 在鎖定後補空 commit 交件，但 guard_bash.py 擋 git commit --allow-empty、ae wt commit 建不了空 commit；整合單 audience-integration 改成整理重複測試後交件。請流程維護者讓 ae wt commit 支援空 commit，或讓只改測試的單不需要 worker commit
+- 開 suppression-integration、export-integration 時：接點先看 .agent/tasks/audience-integration.md 檔尾第 1 次審查，再看 .agent/reports/audience-integration.review.md（第 2 次，61c60a4）的變動：必填出口檢查抄 PORTS、issuesOf，PORTS 要加發送節點的 sent（skipped 選填不列）；受眾要選「等於」以外的比較用 stringField；「沒啟用的選不到」一律比對整份清單，不可比代碼
 
 ## 注意事項（踩過的坑）
 
