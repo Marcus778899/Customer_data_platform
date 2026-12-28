@@ -166,8 +166,9 @@
 | suppression-send-api | backend | done | 0 | PR #438 |
 | export-design | architect | done | 0 | PR #437 |
 | entry-hold-ui | frontend | done | 1 | PR #444 |
-| export-core-api | backend | in-progress | 0 | Issue #445；驗收測試已鎖定（5d2419e），backend 實作中；100 萬人上限測試會拉長 CI，第一次跑完要看耗時 |
-| export-ui | designer | review | 0 | PR #447；視覺評審第 1 輪退回（4 項要改、7 項順手改，方向不變），等 qa 與 architect 審查結果一起修 |
+| export-core-api | backend | review | 0 | PR #449；qa、architect、CI（9ed50c5）全過，尚未合併：gh 作用中帳號又變回 marcuslin-starco（只有讀取權限），待甲方切換 |
+| export-ui | designer | review | 2 | PR #447；照仲裁改完（c2b4786），第 3 輪 qa、視覺評審、architect 審查同時進行 |
+| suppression-list-ui | frontend | in-progress | 0 | Issue #448；驗收測試已鎖定（57509e5），frontend 實作中 |
 
 ## 卡住／待甲方決定
 
@@ -299,6 +300,8 @@
 - 開 suppression-list-ui、canvas-message-type-ui、export-list-ui 時：接點照 .agent/reports/entry-hold-ui.review.md（architect APPROVE d91935c）。建議 1、2、6（403 原因說錯、「變多了」說錯、重讀邏輯抽成純函式）併入 suppression-list-ui；建議 3、4、5（停止後導覽數字沒更新、送審對話框讀失敗時沒說明、放行成功提示換頁後又出現）併入下一張改旅程頁的前端單。導覽有變動的單，驗收測試都要列 web/tests/acceptance/shell/。下一張 designer 單另評估：結果不明後遇到 404 的說法、略過失敗變 0 人後又有人等時換成放行、送出加查結果最長約 60 秒不能關對話框
 - 開 export-list-ui 時：接點照 .agent/reports/export-ui.review.md（architect APPROVE 098b250；之後會被下一輪覆寫，追加後看 .agent/tasks/export-ui.md 檔尾）；驗收測試要列 web/tests/acceptance/ 的 shell、field-registry-ui、audience-builder-ui（模擬後有 4 個既有測試會失敗）。下張 architect 單順手：export.md 補「預覽逾時時可帶受眾頁讀到的版本號」、design/export.md 受影響測試那句過時。uat 要實測：下載失敗時留在原頁
 - 下一張改旅程頁的前端單順手（entry-hold-ui 第 2 輪 qa 建議 1～3）：放行成功的提示跟 A／B 旅程頁共用一格會互相蓋掉、經旅程列表離開再回來就沒有提示；/entry-holds 送出中離開再回來，清單要按重新整理才移掉那張卡。下一張 designer 單：0 人恢復入口結果不明時的「查結果」文案（沒有人在等，不可寫這批客戶）
+- 開 export-outbound-api、audience-perf-test 時：接點照 .agent/reports/export-core-api.review.md（architect APPROVE 9d1bfa3）。建議 1～5 併入 export-outbound-api，負責檔案加 ApiExceptionHandler、J/common/web/、SuppressionSql。audience-perf-test 必量 100 萬人的預覽：上限是 CDP_AUDIENCE_QUERY_TIMEOUT（預設 10 秒），PGlite 量到 9.6 秒，很接近。v0.5.0 部署注意：甲方 .env 的 CDP_SCHEDULER_POOL_SIZE 改成 8（取代前面寫的 7），三個 CDP_EXPORT_* 可不填，ae check-env 可能列為缺少
+- 開 export-outbound-api 時一併處理（export-core-api qa 建議 1～3，.agent/reports/export-core-api.qa.md）：補行為條件、排除清單的受眾與已刪除受眾的匯出測試；期限設定沒帶單位時會被當毫秒（604800 變成 10 分鐘），要擋或寫明；欄名去重後仍可能重複。開 export-list-ui 時：接點以 .agent/reports/export-ui.review.md（c2b4786）的 5 點與 .agent/reports/export-ui.ruling.md 第 7 節優先，其餘照 .agent/tasks/export-ui.md 檔尾
 
 ## 注意事項（踩過的坑）
 

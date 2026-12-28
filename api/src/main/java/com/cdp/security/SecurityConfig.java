@@ -153,6 +153,16 @@ public class SecurityConfig {
                         .requestMatchers(V1 + "/users", V1 + "/users/**").access(admin)
                         // 帳號稽核紀錄（auth.md §4.1）：ADMIN（含管理金鑰），只讀
                         .requestMatchers(HttpMethod.GET, V1 + "/user-audit").access(admin)
+                        // 名單匯出（export.md §3）：只有 ADMIN；預覽、建立、下載、放到出件區、收回只收 session
+                        .requestMatchers(HttpMethod.POST, V1 + "/exports", V1 + "/exports/preview")
+                        .access(adminSession)
+                        // 不限方法：HEAD 也要擋在這裡
+                        .requestMatchers(V1 + "/exports/*/csv").access(adminSession)
+                        .requestMatchers(HttpMethod.PUT, V1 + "/exports/*/readers/*").access(adminSession)
+                        .requestMatchers(HttpMethod.DELETE, V1 + "/exports/*/readers/*").access(adminSession)
+                        .requestMatchers(HttpMethod.GET,
+                                V1 + "/exports", V1 + "/exports/**", V1 + "/outbound-readers")
+                        .access(admin)
                         // 預設拒絕：契約未列的路徑只有 ADMIN 放行（落到 MVC 回 404／405）；其他角色 403、未認證 401
                         .anyRequest().access(admin))
                 .exceptionHandling(e -> e

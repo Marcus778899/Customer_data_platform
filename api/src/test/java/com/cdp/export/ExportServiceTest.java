@@ -1,0 +1,144 @@
+package com.cdp.export;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
+
+import com.cdp.audience.AudienceQueries;
+import com.cdp.audience.AudienceStore;
+import com.cdp.audience.AudienceVersions;
+import com.cdp.common.IdGenerator;
+import com.cdp.common.web.ApiException;
+import com.cdp.common.web.ErrorCode;
+import com.cdp.common.web.FieldError;
+import com.cdp.field.DataType;
+import com.cdp.field.DefinitionStatus;
+import com.cdp.field.FieldDefinition;
+import com.cdp.field.FieldScope;
+import com.cdp.field.FieldStore;
+import com.cdp.field.Sensitivity;
+import com.cdp.journey.Caller;
+
+import tools.jackson.databind.json.JsonMapper;
+
+class ExportServiceTest {
+
+    private static final Instant NOW = Instant.parse("2026-06-15T00:00:00Z");
+
+    private final ExportStore store = mock(ExportStore.class);
+    private final AudienceStore audiences = mock(AudienceStore.class);
+    private final AudienceVersions versions = mock(AudienceVersions.class);
+    private final FieldStore fields = mock(FieldStore.class);
+    private final IdGenerator ids = () -> "NEWID";
+    private final ExportService service = new ExportService(
+            store, audiences, versions, mock(AudienceQueries.class), fields, ids, Clock.fixed(NOW, ZoneOffset.UTC));
+
+    private static ExportStore.Record ready(int exported, Instant csvExpires, Instant expires) {
+        return new ExportStore.Record(
+                "E1", "S1", "受眾", 1, Map.of(),
+                List.of(
+                        new ExportColumn("IDENTIFIER", "EMAIL", "Email", null, null, null),
+                        new ExportColumn("ATTRIBUTE", "tags", "=標籤", "F1", "ARRAY", "PUBLIC")),
+                ExportStatus.READY, null, 1,
+                new ExportViews.Counts(exported, 0, 0, exported, 0, List.of()),
+                null, NOW, NOW, csvExpires, expires, null);
+    }
+
+    private static ExportStore.SnapshotRow row(int no, boolean suppressed) {
+        return new ExportStore.SnapshotRow(
+                no, suppressed, java.util.Arrays.asList("u" + no + "@x.com", "[\"a\", \"b\"]"), List.of(false, true));
+    }
+
+    private String write(ExportStore.Record record) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        service.writeCsv(record, out);
+        return out.toString(StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void writesAllPages_skipsSuppressed_andStopsAtTheSnapshotCount() throws IOException {
+        ExportStore.Record record = ready(3, NOW.plusSeconds(1), NOW.plusSeconds(2));
+        when(store.page(eq("E1"), any(), eq(0), anyInt())).thenReturn(List.of(row(1, false), row(2, true)));
+        when(store.page(eq("E1"), any(), eq(2), anyInt())).thenReturn(List.of(row(3, false)));
+
+        assertThat(write(record))
+                .isEqualTo("\uFEFF\"Email\",\"'=標籤\"\r\n"
+                        + "\"u1@x.com\",\"[\"\"a\"\",\"\"b\"\"]\"\r\n"
+                        + "\"u3@x.com\",\"[\"\"a\"\",\"\"b\"\"]\"\r\n");
+        verify(store, never()).page(eq("E1"), any(), eq(3), anyInt());
+    }
+
+    @Test
+    void abortsWhenRowsAreMissingOrExpired() {
+        when(store.page(eq("E1"), any(), eq(0), anyInt())).thenReturn(List.of(row(1, false)));
+        when(store.page(eq("E1"), any(), eq(1), anyInt())).thenReturn(List.of());
+        assertThatThrownBy(() -> write(ready(2, NOW.plusSeconds(1), NOW.plusSeconds(2))))
+                .isInstanceOf(DownloadAbortedException.class)
+                .hasMessageContaining("mismatch");
+        assertThatThrownBy(() -> write(ready(2, NOW, NOW)))
+                .isInstanceOf(DownloadAbortedException.class)
+                .hasMessageContaining("expired");
+    }
+
+    @Test
+    void downloadIsRefusedAtTheCsvDeadline_andNotRecorded() {
+        when(store.find("E1")).thenReturn(Optional.of(ready(1, NOW, NOW.plusSeconds(5))));
+        assertThatThrownBy(() -> service.startDownload("E1", new Caller("U1", true)))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code())
+                        .isEqualTo(ErrorCode.EXPORT_CSV_EXPIRED));
+        verify(store, never()).insertDownload(any(), any(), any(), any());
+    }
+
+    @Test
+    void databaseErrorsDoNotCarryTheirMessageOut() {
+        when(store.find("E1")).thenReturn(Optional.of(ready(1, NOW.plusSeconds(1), NOW.plusSeconds(2))));
+        org.mockito.Mockito.doThrow(new DataIntegrityViolationException("secret-value"))
+                .when(store)
+                .insertDownload(any(), any(), any(), any());
+        assertThatThrownBy(() -> service.startDownload("E1", new Caller("U1", true)))
+                .isInstanceOfSatisfying(ApiException.class, e -> {
+                    assertThat(e.code()).isEqualTo(ErrorCode.INTERNAL_ERROR);
+                    assertThat(e.getMessage()).doesNotContain("secret");
+                    assertThat(e.getCause()).isNull();
+                });
+    }
+
+    private void createFails(String attributes, String path) {
+        String body = "{\"segment_id\":\"S1\",\"segment_version\":1,\"identifiers\":[\"EMAIL\"],\"attributes\":"
+                + attributes + "}";
+        assertThatThrownBy(() -> service.create(new JsonMapper().readTree(body), new Caller("U1", true)))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.errors())
+                        .extracting(x -> ((FieldError) x).field())
+                        .containsExactly(path));
+    }
+
+    @Test
+    void createRejectsUnknownRestrictedAndDuplicateAttributes() {
+        when(fields.findById("F1")).thenReturn(Optional.of(new FieldDefinition(
+                "F1", FieldScope.PROFILE, null, "pid", "身分證字號", DataType.STRING, Sensitivity.RESTRICTED, null, null,
+                DefinitionStatus.ACTIVE, false, null, null, null, null)));
+        createFails("[\"F1\"]", "attributes[0]");
+        createFails("[\"F2\"]", "attributes[0]");
+        createFails("\"F1\"", "attributes");
+        verify(store, never()).insert(any());
+    }
+}

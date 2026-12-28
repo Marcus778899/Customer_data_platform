@@ -95,7 +95,17 @@ class RoleMatrixAcceptanceTest {
             new Api("POST", "/api/v1/suppression-rules/preview", "{}", List.of("ADMIN_KEY", "ADMIN")),
             new Api("POST", "/api/v1/suppression-rules", "{}", List.of("ADMIN_KEY", "ADMIN")),
             new Api("POST", "/api/v1/suppression-rules/" + ID + "/remove", null, List.of("ADMIN_KEY", "ADMIN")),
-            new Api("POST", "/api/v1/suppression-rules/" + ID + "/lift", "{}", List.of("ADMIN_KEY", "ADMIN")));
+            new Api("POST", "/api/v1/suppression-rules/" + ID + "/lift", "{}", List.of("ADMIN_KEY", "ADMIN")),
+            // v0.5.0 名單匯出（export.md §3）：全部只有 ADMIN；預覽、建立、下載、放到出件區、收回只收 session
+            new Api("GET", "/api/v1/exports", null, List.of("ADMIN_KEY", "ADMIN")),
+            new Api("GET", "/api/v1/exports/" + ID, null, List.of("ADMIN_KEY", "ADMIN")),
+            new Api("GET", "/api/v1/exports/" + ID + "/events", null, List.of("ADMIN_KEY", "ADMIN")),
+            new Api("GET", "/api/v1/outbound-readers", null, List.of("ADMIN_KEY", "ADMIN")),
+            new Api("POST", "/api/v1/exports/preview", "{}", List.of("ADMIN")),
+            new Api("POST", "/api/v1/exports", "{}", List.of("ADMIN")),
+            new Api("GET", "/api/v1/exports/" + ID + "/csv", null, List.of("ADMIN")),
+            new Api("PUT", "/api/v1/exports/" + ID + "/readers/agency_a", null, List.of("ADMIN")),
+            new Api("DELETE", "/api/v1/exports/" + ID + "/readers/agency_a", null, List.of("ADMIN")));
 
     private String cookie(String role) throws Exception {
         synchronized (COOKIES) {

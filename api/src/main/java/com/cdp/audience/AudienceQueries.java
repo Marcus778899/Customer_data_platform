@@ -110,6 +110,19 @@ public class AudienceQueries {
                 now);
     }
 
+    /**
+     * 固定版本的受眾成員 SQL。pins 要含這個受眾與它間接引用的全部版本，缺任何一個就丟
+     * {@link MissingAudienceVersionException}（不退回最新版）。
+     */
+    public SqlFragment pinnedMemberSql(String segmentId, Map<String, Integer> pins, Instant now) {
+        Integer version = pins.get(segmentId);
+        String stored = version == null ? null : store.definition(segmentId, version).orElse(null);
+        if (stored == null) {
+            throw new MissingAudienceVersionException(segmentId);
+        }
+        return compiler.pinnedMemberSql(DefinitionParser.parse(json.readTree(stored)).definition(), pins, now);
+    }
+
     /** 一個樣本欄：attribute 非 null 取屬性原值，否則取 behavior 的彙總式。 */
     private record Source(
             AudienceViews.Column column, String attribute, Definition.Behavior behavior, boolean masked) {}
@@ -215,7 +228,8 @@ public class AudienceQueries {
         return value;
     }
 
-    private <T> T limited(Supplier<T> query) {
+    /** 匯出的預覽與「之後被封鎖幾人」也走這裡：同一組併發上限與逾時（export.md §3）。 */
+    public <T> T limited(Supplier<T> query) {
         boolean acquired;
         try {
             acquired = permits.tryAcquire(properties.timeout().toMillis(), TimeUnit.MILLISECONDS);
@@ -241,7 +255,8 @@ public class AudienceQueries {
         }
     }
 
-    static boolean canceled(Throwable e) {
+    /** statement_timeout 取消的查詢（SQLSTATE 57014）。 */
+    public static boolean canceled(Throwable e) {
         for (Throwable t = e; t != null; t = t.getCause()) {
             if (t instanceof SQLException sql && QUERY_CANCELED.equals(sql.getSQLState())) {
                 return true;
