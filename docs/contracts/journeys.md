@@ -19,9 +19,9 @@
 | | `updated_at` | time | |
 | | `published_at` | time \| null | 最新版本的發佈時間 |
 | | `latest_review` | `ReviewBrief` \| null | 第二版：`review_status` 不為 `null` 時帶出那一筆審核的摘要（待審清單顯示送審者與等待時間，等待時間由前端以 `submitted_at` 計算）；其他為 `null`。第一版一律 `null` |
+| | `has_entry_hold` | bool | v0.5.0：有受眾入口暫停中（§4.3 的 `OPEN`）。一定有值、不為 `null`；沒有受眾入口、`DRAFT`、`ABORTED` 都是 `false`。列表與明細都帶，`VIEWER` 以上都看得到，編輯者據此找管理員；人數只有 `ADMIN` 查得到（§4.3） |
 | `JourneyDetail` | （`JourneySummary` 全部欄位）＋`description` | string \| null | |
 | | `versions` | `{ version, published_at }[]` | 新到舊 |
-| | `has_entry_hold` | bool | v0.5.0：有受眾入口暫停中（§4.3）；所有角色都看得到，編輯者據此找管理員 |
 | | `stopped_at` `stop_reason` | time \| null、string \| null | 僅 `ABORTED` 有值 |
 | | `stopped_by` | `UserRef` \| null | 僅 `ABORTED` 有值；金鑰呼叫為 `null` |
 | `JourneyVersion` | `journey_id` `name` | string | |
@@ -228,15 +228,15 @@ journey-engine §3.1 `POST /api/v1/journeys` 第二版仍可用（金鑰、demo-
 | 1 | 核准（或金鑰建立版本）當下已在受眾內的人記為「已在內」，不建旅程進度；這一步與建立版本同一交易，計算逾時 → `503` `AUDIENCE_QUERY_TIMEOUT`，版本不建立、審核維持 `PENDING` |
 | 2 | 之後每 `CDP_AUDIENCE_SCAN_INTERVAL` 重算一次，從不在變成在的人各建一筆旅程進度，綁定當下最新版本（單次人數超過門檻時先暫停，§4.3）；兩次重算之間進出的人不算 |
 | 3 | 抖動抑制：距上次進入觸發（或第 1 條記為「已在內」的時間）未滿 `debounce` 又進入 → 不觸發，也不補；要再離開、於期滿後再進入才觸發。之後仍套用 `settings.reentry` |
-| 4 | 已觸發但還沒建立旅程進度前就離開受眾的人照常建立；重試不會重複建立 |
-| 5 | 發新版：同一節點 `id`、受眾與固定版本都沒變 → 延續原本的進出紀錄；任一改變 → 以核准當下重新套用第 1 條 |
-| 6 | 停止旅程 → 不再重算、尚未建立的不再建立 |
+| 4 | 已觸發（含管理員已放行，§4.3）、還沒建立旅程進度的人照常建立，之後離開受眾也一樣（仍套用 `settings.reentry`；例外只有第 6 條）；建立失敗會一直重試，不會重複建立。還沒建立前又觸發一次 → 併成一筆 |
+| 5 | 發新版：同一節點 `id`、受眾與固定版本都沒變 → 延續原本的進出紀錄；任一改變 → 以核准當下重新套用第 1 條。兩種情況下，第 4 條的人都照常建立並綁定最新版本，不論在不在新的受眾內；在新受眾內的同時記為「已在內」，建立後不會因為這次發佈再觸發 |
+| 6 | 停止旅程，或新版本移除這個入口（節點）→ 不再重算、尚未建立的不再建立；之後把同一個入口加回來也不補，以加回那次核准當下重新套用第 1 條 |
 | 7 | 軌跡：`trigger_snapshot` 的 `source_type` = `AUDIENCE`、`event_name` = `audience_entered`、`event_id` = 後端產生的 ULID、`occurred_at` = 重算時間、`properties` = `{}`；第一筆 `evaluated` 含 `segment_id`、`segment_version`（明文） |
 | 8 | 不能搭配 `settings.reentry` 的 `DEDUP_KEY`、`DEDUP_KEY_WITH_COOLDOWN`（沒有事件屬性可去重）→ 驗證錯誤；可與 `EventSourceNode` 並存於 `StartNode.next` |
 
 **固定版本**：送審時記下這份草稿用到的受眾（含間接引用）當下的最新版本，核准時用同一份建立版本；之後受眾再改，已上線與送審中的旅程都不變，要套用須重新送審。金鑰建立版本以建立當下為準。用到的受眾已刪除 → 驗證錯誤。
 
-**送審前人數** `GET /api/v1/journeys/{journey_id}/draft/audience-counts`（角色同 §2）→ `200` `{ "items": [ { "node_id", "segment_id", "name", "version", "count" } ], "cancelled_holds", "as_of" }`（`cancelled_holds` 見 §4.3）：每個 `AudienceSourceNode` 一筆 = 現在已在受眾內、不會進入的人數；草稿送審中用固定的版本，否則用最新版本；沒有這種節點 = `[]`；錯誤 `404` `JOURNEY_NOT_FOUND`／`DRAFT_NOT_FOUND`、`503` `AUDIENCE_QUERY_TIMEOUT`。節點還沒選受眾或受眾已刪除的略過。
+**送審前人數** `GET /api/v1/journeys/{journey_id}/draft/audience-counts`（角色同 §2）→ `200` `{ "items": [ { "node_id", "segment_id", "name", "version", "count" } ], "cancelled_holds", "as_of" }`（`cancelled_holds` 見 §4.3）：每個 `AudienceSourceNode` 一筆 = 現在已在受眾內、不會進入的人數：這個入口已觸發或已放行、還沒建立的人（上表第 4 條）會進入，所以**不算**；等待放行的人照算，發佈會不會取消他們看 `cancelled_holds`；草稿送審中用固定的版本，否則用最新版本；沒有這種節點 = `[]`；錯誤 `404` `JOURNEY_NOT_FOUND`／`DRAFT_NOT_FOUND`、`503` `AUDIENCE_QUERY_TIMEOUT`。節點還沒選受眾或受眾已刪除的略過。
 
 **字典檢查**（`validate`、送審、核准；存草稿不擋；金鑰建立版本不查，D-061）
 
@@ -258,7 +258,7 @@ journey-engine §3.1 `POST /api/v1/journeys` 第二版仍可用（金鑰、demo-
 | 暫停期間新進入受眾的人 | 不論多少都併入等待名單，不自動進旅程 |
 | 暫停期間離開受眾的人 | 移出等待名單，不算觸發過（不受抖動抑制）；再進入就再併入 |
 | 多次超過門檻 | 同一入口最多一筆暫停，人數隨每次重算更新；名單變少（含 0）也維持暫停，等管理員處理 |
-| 放行 | 等待名單的人全部建旅程進度（不再比門檻），綁定當下最新版本；抖動抑制從放行時起算；仍套用 `settings.reentry` |
+| 放行 | 等待名單的人全部建旅程進度（不再比門檻），綁定建立當下的最新版本；還沒建完就發新版或停止，依 §4.2 第 4～6 條；抖動抑制從放行時起算；仍套用 `settings.reentry` |
 | 略過 | 等待名單的人改記為「已在內」，不建旅程進度，抖動抑制從略過時起算；之後離開、期滿再進入才會觸發 |
 | 放行或略過之後 | 入口恢復，下次重算重新比門檻 |
 | 發新版 | §4.2 第 5 條「延續」的入口：暫停與等待名單照舊；重新起算、或節點被移除的：暫停轉 `CANCELLED`，等待名單的人依第 1 條處理，不進旅程 |
@@ -285,7 +285,7 @@ journey-engine §3.1 `POST /api/v1/journeys` 第二版仍可用（金鑰、demo-
 
 - `waiting_count` 為整數 ≥ 0；放行與略過都接受 0。目前人數 ≤ `waiting_count` 就成功，處理的是當下的等待名單，回應的 `waiting_count` 為實際人數。目前人數為 0 時照樣轉 `RELEASED`／`SKIPPED`、入口恢復，不建任何旅程進度；帶 0 但目前已有人 → `409` `ENTRY_HOLD_CHANGED`
 - 四個端點都只有 `ADMIN`（含管理金鑰）。紀錄不提供刪除；已刪除的旅程不列出、以 `hold_id` 查為 `404`
-- 管理員從哪裡知道：`open_count` 供導覽或旅程列表顯示待處理數（前端在載入頁面時查，沒有推播或寄信）；旅程頁看 `has_entry_hold`，再以 `journey_id` 查明細。開始暫停時後端另記 `log.warn`（只含 ID 與人數）
+- 管理員從哪裡知道：`open_count` 供導覽或旅程列表顯示待處理數（前端在載入頁面時查，沒有推播或寄信）；旅程列表與旅程頁看 `has_entry_hold`（§1），旅程頁再以 `journey_id` 查明細。開始暫停時後端另記 `log.warn`（只含 ID 與人數）
 - 送審前人數（§4.2）的回應另帶 `cancelled_holds`：`{ "node_id", "waiting_count" }[]`，發佈這份草稿會取消的暫停與人數（沒有為 `[]`），讓送審與核准的人知道這些人不會進旅程
 
 ## §5 節點統計（第二版） `GET /api/v1/journeys/{journey_id}/versions/{version}/node-stats`

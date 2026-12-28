@@ -87,7 +87,7 @@ record EventDefinition(
 ```
 
 `op`：`AND` / `OR` / `NOT`
-巢狀無深度限制（實務上建議 UI 限制 5 層）。
+群組最多 5 層、葉節點最多 50 個；算法見 `docs/contracts/audience.md` §1。
 
 葉節點是三種條件之一：`attribute`、`behavior`、`segment`。
 
