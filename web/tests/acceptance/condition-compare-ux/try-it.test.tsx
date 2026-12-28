@@ -134,7 +134,7 @@ describe('試試看區', () => {
   })
 
   it('有 segment 葉節點：可以試算，不顯示不支援（樣本與判斷見 canvas-audience-ui）', async () => {
-    const { panel } = await openCond(andOf({ type: 'segment', segment_id: 'seg_1', is_member: true }))
+    const { panel } = await openCond(andOf(cartLeaf('GT', 500), { type: 'segment', segment_id: 'seg_1', is_member: true }))
     const box = tryBox(panel)
     expect(box.textContent).not.toContain('不支援')
     await waitFor(() => expect(within(box).getAllByRole('combobox').length).toBeGreaterThan(0))
