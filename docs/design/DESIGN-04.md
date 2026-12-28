@@ -2,6 +2,7 @@
 
 - 依據：D-037、D-051、D-052、D-053、D-055、D-058、D-059、D-063（皆已定案）；spec README「識別碼」「租戶」；spec 01 §3～§7、§9；spec 06 §7～§8；spec 07 §2、§6、§11、§12；DESIGN-03 做法 #1、#4、#5，`profiles.md` §1～§2、`auth.md` §2；研究 `docs/research/line-and-vendors.md`（下稱「研究」）
 - 現況：唯一入口 `POST /v1/events` → `EventValidator.validate` → `EventIngestionService.ingest` → `EventStore.insertIfAbsent` → `EventDispatcher` 輪詢扇出；沒有出口
+- 後續：收件區（v0.4.0）、名單出口 ①②（v0.5.0）已各自設計，細節以 `landing.md`、`export.md`（契約與設計）為準；本檔保留方案比較與還沒做的部分（轉接器、LINE 推送）
 - 標記：「推論」= 研究或本文推得、官方文件未寫；「查無，需確認」= 官方文件找不到
 
 ## 摘要（給甲方）
@@ -40,7 +41,7 @@
 | 7 | 與事件 API 的關係 | 同一條路：事件列轉成 `EventRequest`（`source_type = EXTERNAL_SYSTEM`）→ `EventValidator.validate` → `EventStore.insertIfAbsent` → `EventDispatcher`；客戶列 → `ProfileWriter`（DESIGN-03 做法 #4 寫入的唯一實作）。不另寫一套規則 |
 | 8 | `event_id` | `external_key` 必填（來源的自然鍵，例 `order_id`、廠商事件 ID）；核心以 SHA-256(`source_id`, `external_key`) 取 128 位元編成 ULID 格式；`occurred_at` 改了重跑仍判為重複（spec 01 §7「穩定 id」） |
 | 9 | 回填 | `backfill = true` → 寫入但不建 Enrollment（仍可喚醒既有等待，同 spec 01 §6 遲到規則）；未標但遲到 > 24h 已由現有 `LATE` 處理 |
-| 10 | 回報與清理 | view `landing.batch_summary`（每個 `batch_id` 各狀態筆數、`occurred_at` 範圍）給送件方判斷成敗；`APPLIED`／`DUPLICATE` 列超過保留期由核心刪除，`REJECTED`／`CONFLICT` 保留到重送 |
+| 10 | 回報與清理 | view `landing.batch_summary`（每個 `batch_id` 各狀態筆數、`occurred_at` 範圍）給送件方判斷成敗；處理完的列超過保留期由核心刪除（D-096） |
 | 11 | schema 演進 | 收件區只加可為 null 的欄位；要破壞相容時開新表（`event_import_v2`）並行一段期間；客戶自訂屬性都在 JSONB，不需改表 |
 | 12 | 不帶 `tenant_id` | 全系統不帶 `tenant_id`（D-063，DESIGN-03 做法 #1）：收件區的表、§4 的 `outbound` view 與匯出表、由收件區產生的核心實體（`event`、`profile`、`profile_identifier`）都沒有這欄，送件方也不必知道租戶。回到多租戶時須先加回欄位並回填（D-063），再讓每個送件帳號屬於一個租戶（由 `source_id` 推導）、吸收時補租戶值、出件 view 依讀取帳號的租戶過濾 |
 
@@ -70,7 +71,7 @@
 | 2 | 目的地 | 核心表 `destination`：`destination_id`、`kind`（`CSV`／`LINE_AUDIENCE`／之後各廠商）、`id_types`（依優先序）、`format`（例：手機輸出 `+886…` 或 `09…`）；憑證不進表，只在環境變數 |
 | 3 | 狀態 | `PENDING` → `READY`（快照完成）→ `PUSHING` → `DONE`／`FAILED`；推送走既有 outbox → RabbitMQ → 冪等 consumer（D-006、spec 05），以 `export_id`＋分段序號冪等，失敗重試同 D-024 |
 | 4 | 對應不到 | 客戶沒有目的地要的任何識別碼 → `match = UNMATCHED`，畫面與匯出摘要顯示對應率；不猜、不用其他識別碼替代 |
-| 5 | 個資 | 匯出含明文個資，不套畫面遮罩（D-014、D-021 只管畫面）；權限、留存、稽核與行銷同意排除到該版設計時再問（D-059） |
+| 5 | 個資 | 匯出含明文個資，不套畫面遮罩（D-014、D-021 只管畫面）；權限、留存、稽核與行銷同意已定案，見「待甲方決定」 |
 | 6 | LINE 限制（研究 §2、§3） | 官方：上傳只收 userId 或 IFA（IFA 限企業申請）；手機號碼（含雜湊）查無，需確認；userId 每個 provider 不同；只有日本、泰國、台灣建立的官方帳號可建受眾；JSON 每次 ≤ 1 萬、上傳檔 ≤ 150 萬；每 channel ≤ 1,000 個受眾、保留 ≤ 180 天；long-lived token 每 channel 1 個、stateless 不限數量；module channel 不可用 long-lived。推論：推送的 userId 須與目的地官方帳號同 provider（官方未寫）→ 只輸出 `id_scope` 相符者；同一受眾＋目的地重用同一個 LINE 受眾；用 stateless token 不重發 long-lived（重發可能讓客戶現有廠商斷線） |
 
 識別碼對應：
@@ -106,7 +107,17 @@
 
 ## 待甲方決定／需要調查
 
-- 待決定：已提 D-058（方向 A、不提供 B、匯入事件預設可觸發旅程、轉接器走收件區）、D-059（版本順序）。其餘依 D-059 建議到該版設計時再問：收件區成功列保留期（變數 `CDP_LANDING_RETENTION`）；事件等客戶的重試上限與間隔（建議同 D-027 採團隊值）；受眾之前是否先用屬性條件圈名單匯出（建議不提早）；誰能匯出明文名單與匯出檔期限（建議僅 `ADMIN`、留稽核；變數 `CDP_EXPORT_LINK_TTL`）；匯出是否一律排除不同意行銷者（建議排除）；LINE 推送授權方式（建議客戶自己的 channel＋stateless token）
+- 待決定：只剩 LINE 推送授權方式（建議客戶自己的 channel＋stateless token），v0.6.0 設計時再問（D-059）。其餘已定案：
+
+| 當時要決定的 | 定案 |
+|---|---|
+| 收件區方向、版本順序 | D-058、D-059 |
+| 收件區處理完的資料保留多久 | D-096 |
+| 事件等客戶等多久、隔多久再試 | 不屬甲方決策；`contracts/landing.md` §3、§4 |
+| 受眾之前是否先用屬性條件圈名單匯出 | 不需要，受眾與匯出同在 v0.5.0（D-099） |
+| 誰能匯出明文名單、匯出檔期限、哪些欄位不能給 | D-104、D-111（期限的設定見 `contracts/export.md` §5） |
+| 匯出是否排除不同意行銷的人 | D-102、D-104、D-112 |
+
 - 需調查：1 目標客戶 ETL 工具與寫入方式（`COPY`／`INSERT`、批量、頻率）；2 dbt-postgres 寫入既有、非自己擁有的表的做法與權限，欄位級 INSERT 是否足夠；3 代管雲端 PostgreSQL 給外部連線的方式（白名單、TLS、連線數、PgBouncer）；4 百萬筆回填吸收時間（併入 D-038 壓測）；5 客戶 LINE Webhook URL 是否已被現有平台佔用（每 channel 僅一組，研究 §1）、各廠商轉發 Webhook 的驗簽方式與事件 ID；6 各代理平台名單匯入格式與 API（MAAC Open API、Omnichat、Super 8），需向廠商索取；7 廠商匯出檔交付方式（SFTP、物件儲存）與格式；8 LINE：手機號碼（含雜湊）能否上傳、推送 userId 是否須同 provider、module 與官方帳號 provider 是否須一致、既有受眾能否覆寫或移除成員（研究查無）；9 目標客戶官方帳號的建立地區（非日、泰、台不能建受眾）；10 IFA 申請條件；11 代管受託範圍與名單外送的契約約定（個資法第 4、20-1 條，法務）
 
 ## 風險
@@ -117,4 +128,4 @@
 | 送件方把匯入時間填成 `occurred_at`（spec 01 §6） | 文件與 `batch_summary` 顯示 `occurred_at` 範圍供自檢 |
 | 事件列先到、客戶列遲遲不來，`PENDING` 堆積 | 重試上限後 `REJECTED` 並告警；`batch_summary` 顯示等待中筆數 |
 | 推送的 LINE userId 與目的地 provider 不符（推論會失效） | 只輸出 `id_scope` 相符者，不符計入 `UNMATCHED`；需調查 8 確認 |
-| 明文名單外洩 | 權限與期限到該版設計時定（D-059）；匯出檔過期即刪，不長存 |
+| 明文名單外洩 | 權限與期限依 D-104、D-111；到期即刪，不長存 |

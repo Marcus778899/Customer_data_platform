@@ -57,7 +57,7 @@
 | Method | Path | Request | 成功 | 錯誤 |
 |---|---|---|---|---|
 | POST | `/api/v1/exports/preview` | `segment_id`、`identifiers`（`IdentifierType[]`，0–5 個） | `200` `{ "segment_version", "counts": ExportCounts, "as_of" }`；最新版本，不寫入。`identifiers` 為 `[]` 時 `exported` = 0 | `400`、`404` `AUDIENCE_NOT_FOUND`、`503` `AUDIENCE_QUERY_TIMEOUT` |
-| POST | `/api/v1/exports` | `segment_id`、`segment_version`（預覽拿到的）、`identifiers`（1–5 個）、`attributes`（`field_id[]`，0–50 個，必填、可為 `[]`） | `201` `Export`（`PREPARING`），背景製作 | 依序檢查：`400` → `404` `AUDIENCE_NOT_FOUND` → `409` `AUDIENCE_CONFLICT`（版本不是最新）→ `409` `EXPORT_IN_PROGRESS`（同一人對同一受眾還有一份在製作） |
+| POST | `/api/v1/exports` | `segment_id`、`segment_version`（預覽拿到的；預覽逾時的話見下）、`identifiers`（1–5 個）、`attributes`（`field_id[]`，0–50 個，必填、可為 `[]`） | `201` `Export`（`PREPARING`），背景製作 | 依序檢查：`400` → `404` `AUDIENCE_NOT_FOUND` → `409` `AUDIENCE_CONFLICT`（版本不是最新）→ `409` `EXPORT_IN_PROGRESS`（同一人對同一受眾還有一份在製作） |
 | GET | `/api/v1/exports` | 皆選填：`segment_id`、`status`（逗號分隔）、`cursor`、`limit`（1–100，預設 20） | `200` `Page<Export>`，依 `created_at` 新到舊 | `400` |
 | GET | `/api/v1/exports/{export_id}` | — | `200` `{ "export": Export, "suppressed_since": int \| null }`：快照裡現在被封鎖的人數；不是 `READY`、或排隊、查詢逾時（各自以 `CDP_AUDIENCE_QUERY_TIMEOUT` 為限）為 `null`，其他欄位照回。現在會輸出的列數 = `exported` − `suppressed_since` | `404` `EXPORT_NOT_FOUND` |
 | GET | `/api/v1/exports/{export_id}/events` | `cursor`、`limit`（同上） | `200` `Page<ExportEvent>`，依 `at` 新到舊 | `400`、`404` |
@@ -66,8 +66,9 @@
 | PUT | `/api/v1/exports/{export_id}/readers/{name}` | — | `200` `Export`；已經放給這個帳號 → 不變、不另記一筆。同名那筆是 `MISSING` → 換成現在這個帳號（`shared_by`、`shared_at` 更新），記一筆 `SHARED` | 依序檢查：`404` `EXPORT_NOT_FOUND` → `409` `EXPORT_NOT_READY`／`EXPORT_EXPIRED` → `404` `OUTBOUND_READER_NOT_FOUND` → `409` `OUTBOUND_READER_REVOKED`（放過之後才撤銷的也是） |
 | DELETE | `/api/v1/exports/{export_id}/readers/{name}` | — | `200` `Export`；移除這個 `name` 的那一筆（`MISSING`、`REVOKED` 也可以），記一筆 `UNSHARED`。`readers` 裡沒有這個 `name`（含 `EXPIRED`）→ 不變、不另記一筆 | `404` `EXPORT_NOT_FOUND` |
 
+- **預覽逾時（`503` `AUDIENCE_QUERY_TIMEOUT`）也可以建立**：`segment_version` 改帶同一頁讀到的受眾 `version`（`GET /audiences/{segment_id}`，跟預覽回的是同一個數字）。人數等做好後看 `counts`；讀到之後有人改過受眾，一樣回 `409` `AUDIENCE_CONFLICT`，重讀受眾再送
 - `attributes` 只收 `ACTIVE`、`scope` = `PROFILE` 的欄位；`identifiers`、`attributes` 不可重複。不符 → `400`，`errors[].field` 如 `attributes[2]`
-- **高度敏感（`RESTRICTED`）欄位不能匯出**（D-111）→ `400`，`message`「「身分證字號」是高度敏感欄位，不能匯出」。受眾條件用到高度敏感欄位不影響匯出。名單做好後才改成高度敏感的欄位，已做好的名單不變
+- **高度敏感（`RESTRICTED`）欄位不能匯出**（D-111）→ `400`，`message`「「身分證字號」是高度敏感欄位，不能匯出」。受眾條件用到高度敏感欄位不影響匯出。看的是建立當下的等級，之後才改成高度敏感的，這份名單不變
 - 屬性預設不勾、個資欄位的提醒由前端做；API 只看送來的清單
 - 製作：前面沒有別份在做時，數秒內開始；最多做 3 次。`FAILED` 不留任何名單內容；要重來就再建一份
 
@@ -130,21 +131,36 @@
 - 連線：核心同一個 PostgreSQL 資料庫，schema `outbound`；每個讀取方一個帳號，是群組角色 `cdp_outbound_reader` 的成員，名稱符合 `^[a-z][a-z0-9_]{2,62}$`。一律 `sslmode=verify-full`
 - 只看得到管理員在 §3 放給**這個帳號**的名單；以 `session_user` 判斷，`SET ROLE` 改不了
 - 到期、收回、撤銷帳號、之後被封鎖（§1），對**之後開始的每一個查詢**生效；到期以查詢開始當下的資料庫時鐘判斷，到期前就開著的交易也一樣讀不到
-- 唯一的例外：已經開始的查詢與已開的 cursor（含宣告了還沒取的）會照開始時的資料讀完，等同已讀走；cursor 最長到連線結束（`WITH HOLD` 在交易提交後還能取）。已開的 cursor 只有一種會是 0 列：不是 `WITH HOLD`、從沒取過、到期後才第一次取。撤銷會中斷連線，跟著結束；收回與到期不會中斷連線
-- 兩個 view 只接受 `READ COMMITTED` 交易（`READ UNCOMMITTED` 在 PostgreSQL 等同它，也接受），這是 PostgreSQL 的預設。固定快照的層級（`REPEATABLE READ`、`SERIALIZABLE`）看不到交易開始後的收回與封鎖，一律報錯：`SQLSTATE` `0A000`，訊息寫出目前層級、`HINT` 寫改法；有沒有名單都一樣報錯，不會回空的
+- 唯一的例外：已經開始的查詢與已開的 cursor（含宣告了還沒取的）會照開始時的資料讀完，等同已讀走；cursor 最長到連線結束（`WITH HOLD` 在交易提交後還能取）。已開的 cursor 只有一種情況會是 0 列：一次都沒取過，到期後資料庫才第一次算它的結果。一般 cursor 是到期後才第一次取；`WITH HOLD` 是到期後才提交（提交時算出整份結果）。撤銷會中斷連線，跟著結束；收回與到期不會中斷連線
+- 兩個 view 只接受 `READ COMMITTED` 交易（`READ UNCOMMITTED` 在 PostgreSQL 等同它，也接受），這是 PostgreSQL 的預設。固定快照的層級（`REPEATABLE READ`、`SERIALIZABLE`）看不到交易開始後的收回與封鎖，一律報錯：`SQLSTATE` `0A000`，訊息寫出目前層級、`HINT` 寫改法；有沒有名單都一樣報錯，不會回空的。例外：本來就不可能回列的查詢（例：`LIMIT 0`、`WHERE false`），資料庫不必讀 view，直接回空、不報錯。所以這種查詢不能用來確認層級設對了，要用 `SELECT count(*) FROM outbound.list`
 - 讀取工具有交易層級設定的要設成 `READ COMMITTED`；`postgres_fdw` 固定用 `REPEATABLE READ` 以上、改不掉，不能直接接，要用一般連線查詢後再匯入
 
 | view | 欄位 | 說明 |
 |---|---|---|
 | `outbound.list` | `list_id` text、`name` text、`taken_at` `shared_at` `expires_at` timestamptz、`columns` jsonb | `list_id` = `export_id`，`name` = `segment_name`，`taken_at` = `snapshot_at`；`columns` = `ExportColumn[]`（只有 `kind` `key` `header` `data_type`） |
-| `outbound.list_member` | `list_id` text、`row_no` int、`identifiers` jsonb、`attributes` jsonb | 一人一列，只有匯出時勾選的識別碼與屬性。`identifiers` 以 `IdentifierType` 為鍵，`attributes` 以屬性鍵為鍵、保留 JSON 型別；沒有值的鍵不出現。不加 `'`（§4 只管 CSV）。`row_no` 在同一份名單內唯一、可用來分批讀，順序沒有意義、可能跳號 |
+| `outbound.list_member` | `list_id` text、`row_no` int、`identifiers` jsonb、`attributes` jsonb | 一人一列，只有匯出時勾選的識別碼與屬性。`identifiers` 以 `IdentifierType` 為鍵，`attributes` 以屬性鍵為鍵、保留 JSON 型別；沒有值的鍵不出現。不加 `'`（§4 只管 CSV）。`row_no` 是正整數，在同一份名單內唯一，可用來分批讀（見下「怎麼讀才完整」）；順序沒有意義，可能跳號 |
 
 | 出件區帳號做 | 結果 |
 |---|---|
-| 讀別的帳號的名單 | 0 列（不報錯，也看不出有沒有） |
-| 讀 `public`、`landing` 的任何表與 view | `permission denied`（PostgreSQL 系統目錄裡的資料表與帳號**名稱**看得到，內容看不到） |
-| 在 `REPEATABLE READ`、`SERIALIZABLE` 交易裡讀任一 view（含自己改 `default_transaction_isolation`） | 報錯 `0A000` |
+| 讀別的帳號的名單 | 0 列、不報錯，跟讀不存在的名單一樣。例外：查詢計畫（`EXPLAIN`）看得到底表的列數，推得出平台有幾份名單、某個 `list_id` 存不存在；看不到內容 |
+| 讀 `public`、`landing` 的任何表與 view | `permission denied`（PostgreSQL 系統目錄裡的資料表名稱與大約列數、帳號名稱看得到，內容看不到） |
+| 在 `REPEATABLE READ`、`SERIALIZABLE` 交易裡讀任一 view（含自己改 `default_transaction_isolation`） | 報錯 `0A000`（例外見上） |
 | 對兩個 view `INSERT`、`UPDATE`、`DELETE`；建表、建暫存表 | 失敗 |
+
+**怎麼讀才完整**（SQL 見 §7；連線與工具設定見 `tools/outbound/README.md`）
+
+0 列不代表讀完，也不代表沒有人：名單到期或被收回之後，查詢不報錯，只回 0 列。
+
+| 讀法（依建議順序） | 適合 | 怎樣算讀完整 |
+|---|---|---|
+| 1. 一個查詢讀完整份 | 一般情況都先用這個 | 查詢沒有報錯。讀到一半才到期、收回或有人被封鎖，都不影響這一次 |
+| 2. cursor：同一個交易裡分次 `FETCH` | 名單太大，讀取方的記憶體放不下，或一個查詢會超過帳號的時間限制（見下表「建立」） | 宣告後馬上取第一批，一直取到沒有列，中間沒有報錯 |
+| 3. `row_no` 區間：拆成很多個查詢 | 工具不能用 cursor，或不能讓交易一直開著 | 開始前與讀完後各查一次 `outbound.list`：兩次都查得到這份名單，而且 `shared_at` 相同 |
+
+- 讀法 1、2 一列都沒讀到時，也查一次 `outbound.list`：查得到 = 現在沒有可以給的人；查不到 = 已到期、被收回，或沒放給這個帳號
+- 讀法 3 要先取 `max(row_no)`，再每次讀一段號碼，直到超過它；某一段是 0 列不代表讀完。讀到一半到期或被收回，後面幾段都是 0 列、不報錯；收回後又重新放，只有中間幾段是 0 列，所以要比 `shared_at`。每一段各自拿掉當下被封鎖的人
+- 沒讀完整（報錯、斷線、`shared_at` 對不上）：丟掉已讀的，整份重讀
+- 讀法 3 每一段都要重新判斷封鎖，通常比前兩種慢。不要改用 `ORDER BY row_no LIMIT n` 往後翻：每次都要處理後面所有的列，名單越大越慢。這裡只比較快慢，不保證要花多久
 
 | 帳號動作（代管方維運，D-105；不提供 API 或畫面） | 做法 | 效果 |
 |---|---|---|
@@ -186,8 +202,25 @@
 以出件區帳號 `agency_a` 連線：
 
 ```sql
-SELECT list_id, name, expires_at FROM outbound.list;
+-- 有哪些名單
+SELECT list_id, name, shared_at, expires_at FROM outbound.list;
+
+-- 讀法 1：一個查詢讀完整份
 SELECT identifiers ->> 'EMAIL' AS email, attributes ->> 'member_tier' AS tier
-FROM outbound.list_member WHERE list_id = '01JG1EXP0RT000000000000001' ORDER BY row_no;
+FROM outbound.list_member WHERE list_id = '01JG1EXP0RT000000000000001';
+
+-- 讀法 2：cursor，重複 FETCH 到沒有列
+BEGIN;
+DECLARE c CURSOR FOR
+  SELECT identifiers, attributes FROM outbound.list_member WHERE list_id = '01JG1EXP0RT000000000000001';
+FETCH 5000 FROM c;
+COMMIT;
+
+-- 讀法 3：row_no 區間；第一句在開始前、讀完後各跑一次，比 shared_at
+SELECT shared_at FROM outbound.list WHERE list_id = '01JG1EXP0RT000000000000001';
+SELECT max(row_no) FROM outbound.list_member WHERE list_id = '01JG1EXP0RT000000000000001';
+SELECT identifiers, attributes FROM outbound.list_member
+WHERE list_id = '01JG1EXP0RT000000000000001' AND row_no > 0 AND row_no <= 5000;  -- 下一段 5000～10000
+
 SELECT 1 FROM public.profile;  -- ERROR: permission denied for table profile
 ```
