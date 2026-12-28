@@ -41,6 +41,22 @@ describe('外框：導覽與帳號區', () => {
     for (const h of document.querySelectorAll('header, aside')) expect(within(h as HTMLElement).queryByRole('combobox')).toBeNull()
   })
 
+  it('管理員：「旅程」下面固定多「等待放行」（寬、窄兩份導覽）', async () => {
+    await shell('ADMIN', '林大明')
+    for (const n of screen.getAllByRole('navigation', { name: /主要導覽/ })) {
+      // 待處理數是連結裡的數字，比項目名稱前先拿掉
+      const items = within(n).getAllByRole('link').map((a) => a.textContent?.replace(/[\d,]/g, '').trim())
+      expect(items).toEqual(['旅程', '等待放行', '客戶', '受眾', '欄位管理'])
+    }
+  })
+
+  it.each(['VIEWER', 'EDITOR'] as const)('%s：沒有「等待放行」，也不查待處理數', async (role) => {
+    const api = await shell(role)
+    expect(screen.queryByRole('link', { name: /等待放行/ })).toBeNull()
+    await waitFor(() => expect(api.count('GET', '/api/v1/journeys').length).toBeGreaterThan(0))
+    expect(api.calls.filter((c) => c.path.startsWith('/api/v1/entry-holds'))).toEqual([])
+  })
+
   it('回歸（D-015）：`/enrollments` 沒有 ?q= 時仍有「狀態」篩選下拉（含全部狀態選項）', async () => {
     await shell(undefined, undefined, '/enrollments')
     expect(window.location.search).toBe('')

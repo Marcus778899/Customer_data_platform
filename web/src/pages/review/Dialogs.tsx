@@ -142,13 +142,15 @@ export function ApproveDialog({
   journeyId,
   version,
   publishedVersion,
+  hasHold,
   run,
   ...c
-}: Common & { journeyId: string; version: number; publishedVersion: number | null; run: (note: string) => Promise<unknown> }) {
+}: Common & { journeyId: string; version: number; publishedVersion: number | null; hasHold: boolean; run: (note: string) => Promise<unknown> }) {
   const [note, setNote] = useState('')
   const [timedOut, setTimedOut] = useState(false)
   const r = useRun(c.onDone)
-  const { entries, nameOf } = useDraftEntries(journeyId)
+  const draft = useDraftEntries(journeyId)
+  const { entries, nameOf } = draft
   const approve = () =>
     void r.run(async () => {
       try {
@@ -178,7 +180,12 @@ export function ApproveDialog({
   }
   return (
     <Dialog title={`核准並發佈 v${version}？`} onClose={c.onClose}>
-      <ApproveCounts journeyId={journeyId} entries={entries} nameOf={nameOf} />
+      <ApproveCounts
+        journeyId={journeyId}
+        draft={draft}
+        known={{ has_entry_hold: hasHold, latest_version: publishedVersion }}
+        onLeave={c.onClose}
+      />
       <ul className="dlg-list">
         <li>新進入的客戶從 v{version} 開始走</li>
         {publishedVersion !== null && <li>已在 v{publishedVersion} 等待中的客戶，照 v{publishedVersion} 走完，不受影響</li>}
@@ -257,9 +264,10 @@ export function WithdrawDialog({ run, ...c }: Common & { run: (reason: string) =
 export function StopDialog({
   journeyName,
   hasPending,
+  holdNote,
   run,
   ...c
-}: Common & { journeyName: string; hasPending: boolean; run: (reason: string) => Promise<unknown> }) {
+}: Common & { journeyName: string; hasPending: boolean; holdNote?: string | null; run: (reason: string) => Promise<unknown> }) {
   const [reason, setReason] = useState('')
   const [typed, setTyped] = useState('')
   const r = useRun(c.onDone)
@@ -273,6 +281,11 @@ export function StopDialog({
       </div>
       <ul className="dlg-list">
         <li>立即不再接受新客戶</li>
+        {holdNote && (
+          <li>
+            <b>{holdNote}</b>
+          </li>
+        )}
         <li>還沒送出的訊息全部取消，不會再發出</li>
         <li>進行中的客戶會陸續轉為「已中止」，可能需要幾分鐘</li>
         {hasPending && <li>審核中的草稿會一併撤回</li>}

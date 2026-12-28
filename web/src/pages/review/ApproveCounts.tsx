@@ -1,9 +1,9 @@
-// 核准對話框的人數：先讀送審中的草稿找出受眾入口，沒有就不查
+// 核准對話框的人數：先讀送審中的草稿找出受眾入口
 import { useMemo } from 'react'
 import { getDraft } from '../../api/client'
 import { useFetch } from '../../useFetch'
 import { audienceEntries, type EntryRef } from './audienceRefs'
-import { DraftCounts } from './DraftCounts'
+import { PublishCounts, type KnownJourney } from './PublishCounts'
 import { useAudienceInfo } from './useAudienceInfo'
 
 /** 送審中草稿的受眾入口與名稱 */
@@ -12,9 +12,40 @@ export function useDraftEntries(journeyId: string) {
   const draft = useFetch(load)
   const entries: EntryRef[] = audienceEntries(draft.data?.definition?.nodes)
   const info = useAudienceInfo(entries.map((e) => e.segmentId))
-  return { entries, nameOf: (id: string) => info.get(id)?.name }
+  return {
+    entries,
+    nameOf: (id: string) => info.get(id)?.name,
+    loaded: !!draft.data,
+    failed: !!draft.error,
+    reload: draft.reload,
+  }
 }
 
-export function ApproveCounts({ journeyId, entries, nameOf }: { journeyId: string; entries: readonly EntryRef[]; nameOf: (id: string) => string | undefined }) {
-  return <DraftCounts journeyId={journeyId} entries={entries} nameOf={nameOf} action="核准" />
+export function ApproveCounts({
+  journeyId,
+  draft,
+  known,
+  onLeave,
+}: {
+  journeyId: string
+  draft: ReturnType<typeof useDraftEntries>
+  known: KnownJourney
+  onLeave: () => void
+}) {
+  // 讀不到草稿就不知道有哪些入口
+  if (draft.failed)
+    return (
+      <div className="wont fail" role="alert">
+        <p>
+          <b>現在查不到人數</b>核准時已經在受眾裡的人，一樣不會進入。
+        </p>
+        <button type="button" className="btn secondary sm" onClick={draft.reload}>
+          再算一次
+        </button>
+      </div>
+    )
+  if (!draft.loaded) return null
+  return (
+    <PublishCounts journeyId={journeyId} entries={draft.entries} nameOf={draft.nameOf} action="核准" known={known} onLeave={onLeave} />
+  )
 }
