@@ -110,6 +110,8 @@ export function mockApi(opts: { me?: CurrentUser | null; routes?: Record<string,
       c.headers['x-xsrf-token'] && c.headers['x-xsrf-token'] === cookie('XSRF-TOKEN')
         ? noContent()
         : problem(403, 'CSRF_INVALID'),
+    // journeys.md §4.3（entry-hold-ui）：管理員的導覽會查待處理數；回應多一個 open_count
+    'GET /api/v1/entry-holds': () => (api.me ? json({ items: [], next_cursor: null, open_count: 0 }) : problem(401, 'UNAUTHENTICATED')),
     ...opts.routes,
   }
   vi.stubGlobal(
