@@ -81,15 +81,15 @@ import tools.jackson.databind.json.JsonMapper;
 @ActiveProfiles("test")
 @Import(ExportBase.Config.class)
 @Timeout(value = 120, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
-abstract class ExportBase {
+public abstract class ExportBase {
 
     /** 台北時間已是 6/16、UTC 還是 6/15：檔名日期用錯時區會失敗。 */
     protected static final Instant NOW = Instant.parse("2026-06-15T17:30:00Z");
 
-    static final class TestClock extends Clock {
+    public static final class TestClock extends Clock {
         private volatile Instant now = NOW;
 
-        void set(Instant at) {
+        public void set(Instant at) {
             now = at;
         }
 
@@ -138,7 +138,7 @@ abstract class ExportBase {
     private String admin;
 
     @BeforeEach
-    void resetData() throws Exception {
+    protected void resetData() throws Exception {
         clock.set(NOW);
         admin = null;
         dropInjectedTriggers();
@@ -154,7 +154,7 @@ abstract class ExportBase {
     }
 
     @AfterEach
-    void dropInjectedTriggers() {
+    protected void dropInjectedTriggers() {
         for (String table : List.of("audience_export_member", "audience_export_event")) {
             if (jdbc.queryForObject("select to_regclass(?) is not null", Boolean.class, table)) {
                 jdbc.execute("drop trigger if exists qa_fault on " + table);
@@ -427,7 +427,7 @@ abstract class ExportBase {
     protected final class Held implements AutoCloseable {
         private final Connection c;
 
-        Held(String sql, Object... args) throws SQLException {
+        protected Held(String sql, Object... args) throws SQLException {
             c = DriverManager.getConnection(
                     env.getProperty("spring.datasource.url"),
                     env.getProperty("spring.datasource.username"),

@@ -150,6 +150,15 @@ class ExportSettingsAcceptanceTest {
                 "--" + CSV + "=P2D", "--" + KEEP + "=P3D", "--" + TIMEOUT + "=PT1H");
     }
 
+    /** 沒帶單位的數字不是期間格式（§5）：不可默默當成毫秒。 */
+    @Test
+    void numbersWithoutUnit_refuseToStart_andNameTheVariable() {
+        assertRefused(List.of(
+                new String[] {CSV, "604800"},
+                new String[] {KEEP, "15552000"},
+                new String[] {TIMEOUT, "300000"}));
+    }
+
     @Test
     void valuesOutOfRange_refuseToStart_andNameTheVariable() {
         List<String[]> cases = List.of(
@@ -163,6 +172,10 @@ class ExportSettingsAcceptanceTest {
                 new String[] {TIMEOUT, "PT0S"},
                 new String[] {TIMEOUT, "PT1H1S"},
                 new String[] {TIMEOUT, "5m please"});
+        assertRefused(cases);
+    }
+
+    private static void assertRefused(List<String[]> cases) {
         for (String[] c : cases) {
             ConfigurableApplicationContext[] started = new ConfigurableApplicationContext[1];
             try {
