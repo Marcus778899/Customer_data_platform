@@ -151,8 +151,9 @@
 | canvas-card-ui | frontend | done | 2 | PR #413 |
 | entry-baseline-design | architect | done | 0 | PR #416 |
 | canvas-audience-ui | frontend | blocked | 0 | 驗收測試已寫好（fc6ae71），lock 被派工單追加段的兩行說明擋下，等甲方刪除（同 D-088） |
-| advance-retry-fix | backend | qa | 0 | PR #420；qa B 與 CI 中 |
-| suppression-design | architect | qa | 0 | PR #419；qa B 中，待甲方決定 D-109、D-110 後送核可 |
+| advance-retry-fix | backend | done | 0 | PR #420 |
+| suppression-design | architect | review | 1 | PR #419；第 2 輪 qa PASS；等甲方決定 D-109、D-110 後送核可 |
+| field-type-lock-api | backend | qa | 0 | PR #422；qa B 與 CI 中 |
 
 ## 卡住／待甲方決定
 
@@ -258,6 +259,9 @@
 - entry-baseline-design qa 建議：開 field-type-lock-api 時背景寫明間接引用或多個固定受眾時 detail 要寫哪一個受眾、並留意 DictionarySetup.enableField 可能拿到 409（建議 3、5）；下一張 designer 單評估暫停延續時「不會進入」人數多算的文案、FIELD_IN_USE 較長 detail 的版面（建議 2、4）；見 .agent/reports/entry-baseline-design.qa.md
 - entry-baseline-design review：開 field-type-lock-api 時背景寫明 detail 寫條件裡直接用到該欄位的固定受眾與版本（同旅程多個依名稱取第一個）、查旅程加 deleted_at IS NULL；發版前 security 確認 EventReactor、EventDispatcher 的資料庫錯誤 log 與事件失敗紀錄會不會帶出條件的值（建議 6）；見 .agent/reports/entry-baseline-design.review.md
 - 注意：ae task amend 的「驗收測試」「負責檔案」欄位後面接的說明行也會被當成同一欄位，行內反引號文字全被當路徑（canvas-audience-ui、D-088 各撞一次）；追加時路徑欄位放最後，說明寫在前面且不用反引號
+- 開 audience-perf-test 時加量：單一旅程進度很多時，管理員改欄位型別的耗時（field-type-lock-api 回報）
+- #408 先不關（advance-retry-fix review 建議 1，讀碼推得）：同一個慢受眾有 N 人同時到期時，其他進度約晚 N × 10～20 秒（100 人約 17～33 分鐘、1,000 人約 3～6 小時）；開 audience-perf-test 時量這項與 LOCK_DUE_EXCLUDING_SQL 在 1,000／10,000 筆的耗時，發版前依結果決定要不要再改，再關 #408。開 suppression-send-api 時寫明：查封鎖名單用 savepoint 包住（同 AudienceMembership.isPinnedMember），暫時性錯誤往外丟
+- 開名單匯出設計單時順手改 docs/design/audience.md：第 6、53 行的 suppression-export-design 與「V20 起」已過時；advance-retry-fix 那列改成永久性 SQLSTATE 類別才轉 FAILED、其他一律重試（清單見 DbErrors），並補「寫入失敗一律退避重試、不放棄」。開 suppression-core-api 時寫明帶的那筆已解除時先回 SUPPRESSION_LIFTED；開 suppression-ui 時寫明按人解除不會剩別筆，畫面要補 SUPPRESSION_CHANGED 重讀再確認
 
 ## 注意事項（踩過的坑）
 
