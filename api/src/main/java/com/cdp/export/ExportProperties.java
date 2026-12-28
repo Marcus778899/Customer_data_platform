@@ -1,6 +1,7 @@
 package com.cdp.export;
 
 import java.time.Duration;
+import java.util.regex.Pattern;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.convert.DurationStyle;
@@ -19,6 +20,7 @@ public record ExportProperties(String csvRetention, String retention, String tim
     private static final Duration DEFAULT_TIMEOUT = Duration.ofMinutes(5);
     private static final Duration MAX_TIMEOUT = Duration.ofHours(1);
     private static final Duration MIN = Duration.ofSeconds(1);
+    private static final Pattern BARE_NUMBER = Pattern.compile("[+-]?[0-9]+");
 
     public ExportProperties {
         Duration csv = within(csvRetention, MAX_CSV, MIN, MAX_CSV, CSV);
@@ -44,6 +46,10 @@ public record ExportProperties(String csvRetention, String retention, String tim
     private static Duration within(String raw, Duration fallback, Duration min, Duration max, String variable) {
         Duration value = fallback;
         if (raw != null && !raw.isBlank()) {
+            // Spring 會把沒帶單位的數字當毫秒：604800 會靜默變成 10 分鐘
+            if (BARE_NUMBER.matcher(raw.trim()).matches()) {
+                throw new IllegalArgumentException(variable + " is not a duration (a unit is required)");
+            }
             try {
                 value = DurationStyle.detectAndParse(raw.trim());
             } catch (IllegalArgumentException e) {

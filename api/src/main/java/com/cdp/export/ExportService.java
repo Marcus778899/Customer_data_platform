@@ -23,6 +23,8 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.cdp.audience.AudienceQueries;
 import com.cdp.audience.AudienceStore;
@@ -30,6 +32,7 @@ import com.cdp.audience.AudienceVersions;
 import com.cdp.audience.DbErrors;
 import com.cdp.common.IdGenerator;
 import com.cdp.common.web.ApiException;
+import com.cdp.common.web.DownloadAbortedException;
 import com.cdp.common.web.ErrorCode;
 import com.cdp.common.web.FieldError;
 import com.cdp.field.DefinitionStatus;
@@ -44,7 +47,7 @@ import com.cdp.query.PageCursor;
 
 import tools.jackson.databind.JsonNode;
 
-/** export.md §1～§4：預覽、建立、查詢、下載。角色由 SecurityConfig 把關。 */
+/** export.md §1～§4：預覽、建立、查詢、下載、放到出件區與收回。角色由 SecurityConfig 把關。 */
 @Service
 public class ExportService {
 
@@ -69,6 +72,7 @@ public class ExportService {
     private final FieldStore fields;
     private final IdGenerator ids;
     private final Clock clock;
+    private final TransactionTemplate tx;
 
     public ExportService(
             ExportStore store,
@@ -77,7 +81,8 @@ public class ExportService {
             AudienceQueries queries,
             FieldStore fields,
             IdGenerator ids,
-            Clock clock) {
+            Clock clock,
+            PlatformTransactionManager transactions) {
         this.store = store;
         this.audiences = audiences;
         this.versions = versions;
@@ -85,6 +90,7 @@ public class ExportService {
         this.fields = fields;
         this.ids = ids;
         this.clock = clock;
+        this.tx = new TransactionTemplate(transactions);
     }
 
     // ---------- 預覽與建立 ----------
@@ -163,7 +169,13 @@ public class ExportService {
             ExportStore.Record last = rows.get(size - 1);
             next = new PageCursor(last.createdAt(), last.exportId()).encode();
         }
-        return new Page<>(rows.stream().map(r -> view(r, now)).toList(), next);
+        Map<String, List<ExportViews.Reader>> readers =
+                store.readers(rows.stream().map(ExportStore.Record::exportId).toList());
+        return new Page<>(
+                rows.stream()
+                        .map(r -> view(r, now, readers.getOrDefault(r.exportId(), List.of())))
+                        .toList(),
+                next);
     }
 
     public ExportViews.Detail get(String exportId) {
@@ -197,6 +209,57 @@ public class ExportService {
             next = new PageCursor(last.event().at(), Long.toString(last.seq())).encode();
         }
         return new Page<>(rows.stream().map(ExportStore.EventRow::event).toList(), next);
+    }
+
+    // ---------- 出件區 ----------
+
+    public List<ExportViews.OutboundReader> outboundReaders() {
+        return store.accounts().stream()
+                .map(a -> new ExportViews.OutboundReader(a.name(), a.canLogin() ? "ACTIVE" : "REVOKED"))
+                .toList();
+    }
+
+    /** export.md §3 的檢查順序：匯出存在、狀態、帳號存在、帳號沒撤銷。 */
+    public ExportViews.Export share(String exportId, String reader, Caller caller) {
+        return withoutValues(() -> tx.execute(status -> {
+            ExportStore.Record record = lock(exportId);
+            if (record.status() != ExportStatus.READY) {
+                throw new ApiException(ErrorCode.EXPORT_NOT_READY, "名單還沒做好或製作失敗。");
+            }
+            // 拿到鎖之後才看時間：等鎖的期間可能已經到期
+            Instant now = now();
+            if (!now.isBefore(record.expiresAt())) {
+                throw new ApiException(ErrorCode.EXPORT_EXPIRED, "名單已到期。");
+            }
+            ExportStore.Account account = store.account(reader)
+                    .orElseThrow(() -> new ApiException(ErrorCode.OUTBOUND_READER_NOT_FOUND, "找不到這個出件區帳號。"));
+            if (!account.canLogin()) {
+                throw new ApiException(ErrorCode.OUTBOUND_READER_REVOKED, "這個出件區帳號已撤銷。");
+            }
+            if (store.share(exportId, account, caller.userId(), now)) {
+                store.insertReaderEvent(ids.newId(), exportId, caller.userId(), now, "SHARED", account.name());
+            }
+            return view(record, now);
+        }));
+    }
+
+    public ExportViews.Export unshare(String exportId, String reader, Caller caller) {
+        return withoutValues(() -> tx.execute(status -> {
+            ExportStore.Record record = lock(exportId);
+            Instant now = now();
+            // EXPIRED 的 readers 視為空：不動、不記
+            boolean expired = record.status() == ExportStatus.READY && !now.isBefore(record.expiresAt());
+            if (!expired && store.unshare(exportId, reader)) {
+                store.insertReaderEvent(ids.newId(), exportId, caller.userId(), now, "UNSHARED", reader);
+            }
+            return view(record, now);
+        }));
+    }
+
+    private ExportStore.Record lock(String exportId) {
+        Optional<ExportStore.Record> found =
+                ID.matcher(exportId).matches() ? store.lockExport(exportId) : Optional.empty();
+        return found.orElseThrow(ExportService::exportNotFound);
     }
 
     // ---------- 下載 ----------
@@ -236,13 +299,12 @@ public class ExportService {
             if (rows.isEmpty() || read + rows.size() > total) {
                 throw new DownloadAbortedException(record.exportId(), "row count mismatch");
             }
-            StringBuilder page = new StringBuilder();
+            // 逐列寫：不另外組一份整頁的字串與 bytes
             for (ExportStore.SnapshotRow row : rows) {
                 if (!row.suppressed()) {
-                    page.append(CsvWriter.line(cells(row)));
+                    write(out, CsvWriter.line(cells(row)));
                 }
             }
-            write(out, page.toString());
             read += rows.size();
             after = rows.get(rows.size() - 1).rowNo();
         }
@@ -266,10 +328,19 @@ public class ExportService {
 
     private ExportStore.Record find(String exportId) {
         Optional<ExportStore.Record> found = ID.matcher(exportId).matches() ? store.find(exportId) : Optional.empty();
-        return found.orElseThrow(() -> new ApiException(ErrorCode.EXPORT_NOT_FOUND, "找不到這份匯出。"));
+        return found.orElseThrow(ExportService::exportNotFound);
     }
 
-    private static ExportViews.Export view(ExportStore.Record r, Instant now) {
+    private static ApiException exportNotFound() {
+        return new ApiException(ErrorCode.EXPORT_NOT_FOUND, "找不到這份匯出。");
+    }
+
+    private ExportViews.Export view(ExportStore.Record r, Instant now) {
+        return view(r, now, store.readers(List.of(r.exportId())).getOrDefault(r.exportId(), List.of()));
+    }
+
+    private static ExportViews.Export view(
+            ExportStore.Record r, Instant now, List<ExportViews.Reader> readers) {
         boolean ready = r.status() == ExportStatus.READY;
         boolean expired = ready && !now.isBefore(r.expiresAt());
         return new ExportViews.Export(
@@ -287,7 +358,7 @@ public class ExportService {
                 r.csvExpiresAt(),
                 r.expiresAt(),
                 ready && !expired && now.isBefore(r.csvExpiresAt()),
-                List.of(),
+                expired ? List.of() : readers,
                 r.purgedAt());
     }
 
@@ -319,9 +390,9 @@ public class ExportService {
             if (field.sensitivity() == Sensitivity.RESTRICTED) {
                 throw invalid(path, "「" + header + "」是高度敏感欄位，不能匯出");
             }
-            if (!headers.add(header.toLowerCase(Locale.ROOT))) {
+            // 加上代碼後仍可能撞到別的欄位的顯示名稱：加到不重複為止
+            while (!headers.add(header.toLowerCase(Locale.ROOT))) {
                 header = header + "（" + field.key() + "）";
-                headers.add(header.toLowerCase(Locale.ROOT));
             }
             out.add(new ExportColumn(
                     ExportColumn.ATTRIBUTE,
