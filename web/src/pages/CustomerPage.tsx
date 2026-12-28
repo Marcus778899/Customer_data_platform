@@ -9,6 +9,7 @@ import { customerLabel, formatPlainTime, identifierLabel } from '../format'
 import { usePagedList } from '../hooks'
 import { useFetch } from '../useFetch'
 import { StatusBadge, stepText } from './EnrollmentBrowsePage'
+import { CustomerBlock } from './suppressions/CustomerBlock'
 
 interface NavState {
   profileId?: string
@@ -82,6 +83,7 @@ export function CustomerPage({ id }: { id: string }) {
               <AppLink to="/customers">重新搜尋</AppLink>
             </p>
           )}
+          <CustomerBlock key={id} profileId={id} name={title} />
           <div className="cols two cust">
             <Basic p={data} />
             <Enrollments id={id} />

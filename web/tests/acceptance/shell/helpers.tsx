@@ -128,6 +128,11 @@ export function mockApi(opts: { me?: CurrentUser | null; routes?: Record<string,
       api.calls.push(call)
       const h = routes[`${method} ${url.pathname}`]
       if (h) return h(call)
+      // suppression.md §3、§5（suppression-list-ui）：客戶頁會查封鎖狀態、欄位管理會查退訂欄位；沒指定時 = 沒被封鎖、沒有退訂欄位
+      if (method === 'GET' && api.me && /^\/api\/v1\/profiles\/(?!search\/)[^/]+\/suppression$/.test(url.pathname)) {
+        return json({ suppressed: false, active_count: 0, active: [], lifted: [], as_of: '2026-12-28T02:00:00Z' })
+      }
+      if (method === 'GET' && api.me && url.pathname === '/api/v1/suppression-rules') return json({ items: [] })
       if (method === 'GET' && url.pathname.startsWith('/api/v1/')) {
         return api.me ? json({ items: [], next_cursor: null }) : problem(401, 'UNAUTHENTICATED')
       }

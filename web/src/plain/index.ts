@@ -1,4 +1,5 @@
-import { formatLocal } from '../format'
+import type { SuppressionSource } from '../api/types'
+import { formatLocal, identifierLabel } from '../format'
 
 /** 白話術語對照（D-079～D-081；plain.html#glossary）。未知值一律退回原值，不丟例外。 */
 const lookup = (map: Record<string, string>) => (key: string) => map[key] ?? key
@@ -122,4 +123,22 @@ export function foldStopped<T extends StopTraceRow>(trace: readonly T[], status:
   const stopRow = status === 'ABORTED' ? [...rows].reverse().find((t) => folded.has(t.seq)) : undefined
   const stopAt = status === 'FAILED' || status === 'ABORTED' ? (stopRow ?? open ?? rows[rows.length - 1]) : undefined
   return { trace: rows, stopAt, folded }
+}
+
+// ---------- 封鎖名單（docs/ui/suppression.md） ----------
+export const SOURCE_LABEL: Record<SuppressionSource, string> = {
+  MANUAL: '在客戶頁標記',
+  IMPORT: '上傳名單',
+  FIELD: '退訂欄位',
+}
+
+/** 整個被遮的值寫「手機（已遮罩）」，不顯示星號 */
+export function identifierText(i: { type: string; value: string }): string {
+  const label = identifierLabel(i.type)
+  return /^\*+$/.test(i.value) ? `${label}（已遮罩）` : `${label} ${i.value}`
+}
+
+/** created_by 為 null：退訂欄位是資料寫入觸發的，其他是管理金鑰 */
+export function addedBy(s: { created_by: { display_name: string } | null; source?: SuppressionSource }): string {
+  return s.created_by?.display_name ?? (s.source === 'FIELD' ? '系統自動' : '管理金鑰')
 }

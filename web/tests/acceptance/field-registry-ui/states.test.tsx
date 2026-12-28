@@ -21,9 +21,10 @@ describe('導覽', () => {
       const nav = screen.getByRole('navigation', { name })
       expect(nav.textContent).toContain('資料設定')
       expect(within(nav).getByRole('link', { name: '欄位管理' }).getAttribute('aria-current')).toBe('page')
-      expect(nav.textContent).not.toMatch(/封鎖名單|匯出|退訂/)
+      expect(within(nav).getByRole('link', { name: '封鎖名單' }).getAttribute('aria-current')).toBeNull()
+      expect(nav.textContent).not.toMatch(/匯出/)
     }
-    expect(main()).not.toMatch(/封鎖名單|匯出名單|退訂/)
+    expect(main()).not.toMatch(/封鎖名單|匯出名單/)
   })
 
   it('事件屬性頁的導覽仍標在欄位管理', async () => {
@@ -39,12 +40,13 @@ describe('導覽', () => {
     expect(link.querySelector('svg')).not.toBeNull()
   })
 
-  it.each(['EDITOR', 'VIEWER'] as Role[])('%s：導覽不列「欄位管理」與「資料設定」', async (role) => {
+  it.each(['EDITOR', 'VIEWER'] as Role[])('%s：「資料設定」只有「封鎖名單」，不列「欄位管理」', async (role) => {
     mockApi({ role })
     start('/account/password')
     await sideNav()
     expect(screen.queryByRole('link', { name: '欄位管理' })).toBeNull()
-    expect(document.body.textContent).not.toContain('資料設定')
+    expect(document.body.textContent).toContain('資料設定')
+    expect(screen.getAllByRole('link', { name: '封鎖名單' }).length).toBeGreaterThan(0)
   })
 })
 

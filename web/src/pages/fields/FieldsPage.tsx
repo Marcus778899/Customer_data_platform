@@ -13,6 +13,7 @@ import { EventTable } from './EventTable'
 import { FieldTable } from './FieldTable'
 import { parseFilter, pendingEventCount } from './model'
 import { NoAccess } from './NoAccess'
+import { OptOutTab } from './OptOutTab'
 import { PageHead } from './PageHead'
 import { listPath, type FieldsTab } from './paths'
 import { pendingFields } from './pendingFields'
@@ -28,7 +29,8 @@ export function FieldsPage({ loc }: { loc: Loc }) {
 
 function FieldsList({ loc }: { loc: Loc }) {
   const query = new URLSearchParams(loc.search)
-  const tab: FieldsTab = query.get('tab') === 'events' ? 'events' : 'profile'
+  const requested = query.get('tab')
+  const tab: FieldsTab = requested === 'events' || requested === 'opt-out' ? requested : 'profile'
   const filter = parseFilter(query.get('status'))
   const dict = useDictionary()
   const actions = useActions(dict.reload)
@@ -39,6 +41,23 @@ function FieldsList({ loc }: { loc: Loc }) {
   const eventPending = events && fields ? pendingEventCount(events, fields) : 0
   const addField = () => actions.setOpen({ kind: 'field', target: { mode: 'new', scope: 'PROFILE' } })
   const addEvent = () => actions.setOpen({ kind: 'event', event: null })
+
+  const tabs = (
+    <nav className="fm-tabs" aria-label="欄位管理分頁">
+      <AppLink to={listPath('profile')} aria-current={tab === 'profile' ? 'page' : undefined}>
+        客戶欄位
+        {profilePending > 0 && <Badge tone="warning">{profilePending} 待確認</Badge>}
+      </AppLink>
+      <AppLink to={listPath('events')} aria-current={tab === 'events' ? 'page' : undefined}>
+        事件
+        {eventPending > 0 && <Badge tone="warning">{eventPending} 待確認</Badge>}
+      </AppLink>
+      <AppLink to={listPath('opt-out')} aria-current={tab === 'opt-out' ? 'page' : undefined}>
+        退訂欄位
+      </AppLink>
+    </nav>
+  )
+  if (tab === 'opt-out') return <OptOutTab tabs={tabs} />
 
   let body: ReactNode
   if (tab === 'profile') {
@@ -109,16 +128,7 @@ function FieldsList({ loc }: { loc: Loc }) {
         addLabel={tab === 'events' ? '新增事件' : '新增欄位'}
         onAdd={tab === 'events' ? addEvent : addField}
       />
-      <nav className="fm-tabs" aria-label="欄位管理分頁">
-        <AppLink to={listPath('profile')} aria-current={tab === 'profile' ? 'page' : undefined}>
-          客戶欄位
-          {profilePending > 0 && <Badge tone="warning">{profilePending} 待確認</Badge>}
-        </AppLink>
-        <AppLink to={listPath('events')} aria-current={tab === 'events' ? 'page' : undefined}>
-          事件
-          {eventPending > 0 && <Badge tone="warning">{eventPending} 待確認</Badge>}
-        </AppLink>
-      </nav>
+      {tabs}
       {actions.failed && <ErrorBox title="沒有儲存成功。" error={actions.failed.error} onRetry={actions.failed.retry} />}
       {body}
       <Dialogs actions={actions} fields={fields ?? []} />
