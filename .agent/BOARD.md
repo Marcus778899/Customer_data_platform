@@ -144,11 +144,11 @@
 | audience-builder-ui | frontend | done | 2 | PR #397 |
 | audience-contract-clarify | architect | done | 0 | PR #395 |
 | landing-row-error-flaky-fix | backend | done | 0 | PR #401 |
-| suppression-export-design | architect | blocked | 0 | 設計途中回應被安全分類器中止，待甲方決定是否重派 |
+| suppression-export-design | architect | blocked | 0 | 已作廢（甲方 2026-12-28 決定拆成兩張重開） |
 | journey-audience-api | backend | done | 1 | PR #405 |
 | canvas-dictionary-ui | frontend | done | 2 | PR #406 |
 | audience-entry-engine | backend | done | 0 | PR #412 |
-| canvas-card-ui | frontend | qa | 0 | PR #413；qa B 與 CI 中 |
+| canvas-card-ui | frontend | done | 2 | PR #413 |
 
 ## 卡住／待甲方決定
 
@@ -248,6 +248,8 @@
 - v0.5.0 發版前必做：advance-retry-fix（backend，等 entry-baseline-design 合併）＝#408＋.agent/reports/audience-entry-engine.review.md 建議 1、2、3；#408 做法見 .agent/reports/journey-audience-api.review.md；排在 audience-integration 之前，entry-hold-ui 也要等它（旅程列表的 has_entry_hold）
 - 開 audience-perf-test 時加量 audience-entry-engine review 建議 5；發版前 security 確認重算失敗的 log 會不會帶出條件的值（建議 6）
 - 2026-12-27 v0.5.0 進度：進入受眾就觸發後端（PR #412，V19）已合併。進行中：canvas-card-ui（PR #413 驗證中）、entry-baseline-design（architect，小型 docs 單）。suppression-export-design（#399）停住待甲方決定。接著：advance-retry-fix；canvas-audience-ui → entry-hold-ui；audience-integration；audience-perf-test；#390 fast（發版前做完）；uat 要接真後端實跑欄位管理並目視全站下拉箭頭；#355 uat 確認後關閉
+- 2026-12-27 entry-baseline-design 開單被擋：負責檔案（契約、spec、設計）被停住的 suppression-export-design（#399）占住；草稿在 .agent/reports/drafts/entry-baseline-design.md。等甲方決定 #399（A 拆兩張、B 原樣重派、C 擱置）後才能開，advance-retry-fix 與 entry-hold-ui 跟著等
+- 2026-12-28 甲方決定 #399 走 A：suppression-export-design 已作廢，改開兩張設計單，等 entry-baseline-design 合併後依序開（都改 docs/contracts、docs/spec，不能同時）：先封鎖名單＋發送節點訊息類型（D-102、D-103），再名單匯出＋出件區（D-104、D-105）；內容從 .agent/tasks/suppression-export-design.md 拆。再被安全分類器中止就停下來回報甲方，不重試。canvas-audience-ui 與 entry-baseline-design 平行開工
 
 ## 注意事項（踩過的坑）
 
