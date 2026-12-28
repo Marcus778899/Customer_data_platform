@@ -168,7 +168,7 @@
 | entry-hold-ui | frontend | done | 1 | PR #444 |
 | export-core-api | backend | done | 0 | PR #449 |
 | export-ui | designer | done | 2 | PR #447 |
-| suppression-list-ui | frontend | review | 2 | PR #451；architect APPROVE（fc3b7ab，必修 0），等第 3 輪 qa 與 CI |
+| suppression-list-ui | frontend | done | 2 | PR #451 |
 | export-outbound-api | backend | done | 0 | PR #453 |
 
 ## 卡住／待甲方決定
@@ -310,6 +310,8 @@
 - 開 export-list-ui 時：結果不明的判斷抄 suppression-list-ui 改好後的 judge()，把「排在 before 前面」換成「不在記下的那組 export_id 裡」，規則見 .agent/tasks/suppression-list-ui.md 檔尾追加的第 2 次仲裁。下一張 designer 單追認：上傳查結果 B、C、D 三種文案與 warn 樣式、「只有欄名，沒有名單」；評估上傳結果不明時離開頁面再回來要不要提醒。uat 目視：warn 樣式
 - v0.5.0 部署注意（出件區，qa 建議）：建立或換密碼腳本沒顯示密碼時，代表訊息等級設成 warning，要調回 notice 再換一次密碼；README 收回 PUBLIC 函式的區塊要用超級使用者跑，看到 no privileges could be revoked 代表沒生效。下張 architect 單：export.md §6 註明不可能回列的查詢（LIMIT 0）不會報 0A000
 - 開 export-list-ui 時：結果不明的做法照 .agent/reports/suppression-list-ui.review.md（architect APPROVE fc3b7ab）「開單接點」，取代第 2 次審查那張表；重點：找新匯出時讀到第一筆記下的 export_id 就要停，並測受眾有 100 筆以上匯出。下一張動到上傳頁的前端單順手：補翻頁測試（建議 1）。下一張 designer 單：再送被拒絕且有先前那一份時的說法（建議 2）。uat 目視：認不出是哪一份時完成卡佔整欄（375、1440）
+- 2026-12-29 audience-integration 草稿在 .agent/reports/drafts/audience-integration.md，負責檔案（web/tests/unit/）跟 suppression-list-ui 重疊，等 PR #451 合併後開；同時開 canvas-message-type-ui
+- 開 export-list-ui 時：把 suppression-list-ui 第 2 次仲裁的「所有組合」表改寫成匯出版，直接放進驗收條件（送出後沒有回應、再送、被拒絕後再送、超過 100 筆），qa 第一次寫測試就要涵蓋；規模太大先拆（例：名單與下載、出件區分開）。甲方 2026-12-29 詢問 PR 來回輪數，已答覆這樣調整
 
 ## 注意事項（踩過的坑）
 
