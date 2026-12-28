@@ -116,6 +116,8 @@ export interface JourneySummary {
   review_status: 'PENDING' | 'REJECTED' | null
   updated_at: string
   published_at: string | null
+  /** 有受眾入口暫停中（journeys.md §1）；舊回應可能沒有，當成 false */
+  has_entry_hold?: boolean
   /** review_status 不為 null 時帶出那一筆審核的摘要（契約 §1）；舊資料可能沒有此欄 */
   latest_review?: ReviewBrief | null
 }
@@ -445,3 +447,25 @@ export interface AudienceCounts {
   cancelled_holds: { node_id: string; waiting_count: number }[]
   as_of: string
 }
+
+// ---------- 等待放行（journeys.md §4.3） ----------
+export type EntryHoldStatus = 'OPEN' | 'RELEASED' | 'SKIPPED' | 'CANCELLED'
+export interface EntryHold {
+  hold_id: string
+  journey_id: string
+  journey_name: string
+  node_id: string
+  node_name: string | null
+  segment_id: string
+  segment_name: string
+  segment_version: number
+  status: EntryHoldStatus
+  waiting_count: number
+  threshold: number
+  held_at: string
+  updated_at: string
+  resolved_by: UserRef | null
+  resolved_at: string | null
+  note: string | null
+}
+export type EntryHoldPage = Page<EntryHold> & { open_count: number }
