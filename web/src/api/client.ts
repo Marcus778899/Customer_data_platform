@@ -37,6 +37,16 @@ import type {
   Review,
   ProfileDetail,
   ProfileSummary,
+  IdentifierType,
+  ImportResult,
+  NewImportBody,
+  ProfileSuppression,
+  RulePreview,
+  Suppression,
+  SuppressionDetail,
+  SuppressionImport,
+  SuppressionPage,
+  SuppressionRule,
 } from './types'
 
 export class ApiError extends Error {
@@ -305,3 +315,49 @@ export const resolveEntryHold = (id: string, action: 'release' | 'skip', waiting
     ...holdOptions,
     body: note ? { waiting_count, note } : { waiting_count },
   })
+
+// ---------- 封鎖名單（suppression.md）；逾時、斷線 = ApiError 狀態 0，錯誤交給畫面自己顯示 ----------
+const SUPPRESSION_TIMEOUT_MS = 30_000
+const supOptions: Options = { pageOn403: false, timeoutMs: SUPPRESSION_TIMEOUT_MS }
+const supPost = (body?: unknown): Options => ({ ...supOptions, body })
+const supPath = '/api/v1/suppressions'
+const importPath = '/api/v1/suppression-imports'
+const rulePath = '/api/v1/suppression-rules'
+
+export const getProfileSuppression = (profileId: string) =>
+  request<ProfileSuppression>('GET', `/api/v1/profiles/${enc(profileId)}/suppression`, supOptions)
+export const listSuppressions = (p: {
+  status?: string
+  source?: string
+  matched?: string
+  import_id?: string
+  rule_id?: string
+  q?: string
+  cursor?: string
+  limit?: number
+}) => request<SuppressionPage>('GET', `${supPath}${qs(p)}`, supOptions)
+export const getSuppression = (id: string) => request<SuppressionDetail>('GET', `${supPath}/${enc(id)}`, supOptions)
+export const createSuppression = (profile_id: string, note?: string) =>
+  request<Suppression>('POST', supPath, supPost(note ? { profile_id, note } : { profile_id }))
+export const liftSuppression = (id: string, body: { active_count: number; as_of: string; reason: string }) =>
+  request<{ lifted_count: number }>('POST', `${supPath}/${enc(id)}/lift`, supPost(body))
+
+export const previewSuppressionImport = (type: IdentifierType, values: string[]) =>
+  request<ImportResult>('POST', `${importPath}/preview`, supPost({ type, values }))
+export const createSuppressionImport = (body: NewImportBody) =>
+  request<{ import: SuppressionImport; result: ImportResult }>('POST', importPath, supPost(body))
+export const listSuppressionImports = (p: { cursor?: string; limit?: number } = {}) =>
+  request<Page<SuppressionImport>>('GET', `${importPath}${qs(p)}`, supOptions)
+export const liftSuppressionImport = (id: string, reason: string) =>
+  request<{ lifted_count: number }>('POST', `${importPath}/${enc(id)}/lift`, supPost({ reason }))
+
+export const listSuppressionRules = (status: 'ACTIVE' | 'REMOVED' = 'ACTIVE') =>
+  request<{ items: SuppressionRule[] }>('GET', `${rulePath}?status=${status}`, supOptions)
+export const previewSuppressionRule = (field_id: string, values: string[] | null) =>
+  request<RulePreview>('POST', `${rulePath}/preview`, supPost({ field_id, values }))
+export const createSuppressionRule = (field_id: string, values: string[] | null) =>
+  request<SuppressionRule>('POST', rulePath, supPost({ field_id, values }))
+export const removeSuppressionRule = (id: string) =>
+  request<SuppressionRule>('POST', `${rulePath}/${enc(id)}/remove`, supPost())
+export const liftSuppressionRule = (id: string, reason: string) =>
+  request<{ lifted_count: number }>('POST', `${rulePath}/${enc(id)}/lift`, supPost({ reason }))

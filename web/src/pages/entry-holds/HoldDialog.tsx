@@ -6,30 +6,18 @@ import { useHolds } from '../../components/holds'
 import type { EntryHold } from '../../api/types'
 import { friendlyTime } from '../../canvas/Banners'
 import { Dialog, TextField } from '../review/Dialog'
-import { countMatches, num, resolverName, type HoldMode, type Resolved } from './model'
-
-type Notice =
-  | { type: 'changed'; previous: number }
-  /** action = 剛才送的是哪一個；重讀後畫面可能已換成恢復入口 */
-  | { type: 'failed'; requestId: string | null; action: string }
-  | { type: 'rejected'; requestId: string | null }
-
-type View =
-  | { kind: 'form'; notice?: Notice }
-  /** 人數變多，但讀不到新的 */
-  | { kind: 'unread' }
-  /** 不知道有沒有送成 */
-  | { kind: 'unknown' }
-  /** 已經不是 OPEN；notSent = 確定是別人先處理的 */
-  | { kind: 'closed'; hold: EntryHold; notSent: boolean }
-  /** 已經不是 OPEN，但讀不到細節 */
-  | { kind: 'stale'; unsure: boolean }
-  | { kind: 'gone' }
-  /** unsure = 不能斷言剛才那次沒有送成 */
-  | { kind: 'forbidden'; unsure: boolean }
-
-/** 重讀的原因：人數變多、已結束、沒有回應 */
-type Cause = 'changed' | 'closed' | 'failed'
+import {
+  actionName,
+  afterReread,
+  countMatches,
+  num,
+  resolverName,
+  type Cause,
+  type HoldMode,
+  type Reread,
+  type Resolved,
+  type View,
+} from './model'
 
 const CLOSED_TITLE: Record<string, string> = {
   RELEASED: '這批客戶已經放行了',
@@ -43,12 +31,12 @@ function RequestNo({ id }: { id: string | null }) {
 
 function Summary({ hold, previous }: { hold: EntryHold; previous?: number }) {
   return (
-    <div className={`hold-sum${previous !== undefined ? ' up' : ''}`}>
+    <div className={`hold-sum${previous !== undefined && hold.waiting_count > previous ? ' up' : ''}`}>
       <div className="hold-cnt">
         <strong>
           {num(hold.waiting_count)} <small>人</small>
         </strong>
-        {previous !== undefined && <span>剛才是 {num(previous)} 人</span>}
+        {previous !== undefined && previous !== hold.waiting_count && <span>剛才是 {num(previous)} 人</span>}
       </div>
       <p>
         <b>進入「{hold.journey_name}」</b>
@@ -122,46 +110,38 @@ export function HoldDialog({
     target?.focus()
   }, [view, mode])
 
-  const verb = mode === 'skip' ? '略過' : mode === 'restore' ? '恢復' : '放行'
+  const verb = actionName(mode)
   const matches = mode !== 'release' || countMatches(typed, hold.waiting_count)
   const close = () => {
     if (!sending.current) onClose(attempted.current)
   }
 
   async function reread(cause: Cause, submitted: number, requestId: string | null) {
-    let now: EntryHold
+    let result: Reread['result']
     try {
-      now = await getEntryHold(hold.hold_id)
+      result = { hold: await getEntryHold(hold.hold_id) }
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) return
-      if (e instanceof ApiError && e.status === 404) setView({ kind: 'gone' })
-      else if (e instanceof ApiError && e.status === 403) setView({ kind: 'forbidden', unsure: true })
-      else if (cause === 'closed') setView({ kind: 'stale', unsure: mayHaveSent() })
-      else setView({ kind: cause === 'changed' ? 'unread' : 'unknown' })
-      return
+      const status = e instanceof ApiError ? e.status : 0
+      if (status === 401) return
+      result = { status }
     }
-    if (now.status !== 'OPEN') {
-      // 關掉對話框前那次結果不明、現在又是自己名下：可能就是那次送成的
-      const ownEarlier = unsureSends.has(now.hold_id) && now.resolved_by?.user_id === user.user_id
-      setView({ kind: 'closed', hold: now, notSent: !unsure.current && !ownEarlier })
-      return
-    }
-    setHold(now)
-    const action = mode === 'skip' ? '略過' : mode === 'restore' ? '恢復' : '放行'
-    const failure: Notice = { type: 'failed', requestId, action }
-    if (now.waiting_count === 0) {
-      // 沒有人可以放行或略過，只剩恢復入口
-      setMode('restore')
-      setView({ kind: 'form', notice: failure })
-    } else if (cause === 'changed' || now.waiting_count > submitted) {
+    const next = afterReread({
+      cause,
+      mode,
+      submitted,
+      requestId,
+      result,
+      unsureHere: unsure.current,
+      unsureBefore: unsureSends.has(hold.hold_id),
+      userId: user.user_id,
+    })
+    if (next.hold) setHold(next.hold)
+    if (next.retype) {
       setTyped('')
       setLeft(false)
-      // 恢復入口時又有人在等：改走放行，要重打人數
-      if (mode === 'restore') setMode('release')
-      setView({ kind: 'form', notice: { type: 'changed', previous: submitted } })
-    } else {
-      setView({ kind: 'form', notice: failure })
     }
+    setMode(next.mode)
+    setView(next.view)
   }
 
   async function guarded(work: () => Promise<void>) {
@@ -194,8 +174,9 @@ export function HoldDialog({
         if (err.code === 'ENTRY_HOLD_CHANGED') await reread('changed', submitted, err.requestId)
         else if (err.code === 'ENTRY_HOLD_CLOSED') await reread('closed', submitted, err.requestId)
         else if (err.status === 404) setView({ kind: 'gone' })
-        else if (err.status === 403) setView({ kind: 'forbidden', unsure: mayHaveSent() })
-        else if (err.status === 400) setView({ kind: 'form', notice: { type: 'rejected', requestId: err.requestId } })
+        else if (err.code === 'FORBIDDEN') setView({ kind: 'forbidden', unsure: mayHaveSent() })
+        // 其他 403（例如 CSRF_INVALID）跟 400 一樣：這次沒有送出
+        else if (err.status === 400 || err.status === 403) setView({ kind: 'form', notice: { type: 'rejected', requestId: err.requestId } })
         else {
           unsure.current = true
           await reread('failed', submitted, err.requestId)
@@ -310,7 +291,8 @@ export function HoldDialog({
         {notice?.type === 'changed' && (
           <div className="msg warn" role="alert">
             <p>
-              <b>還沒有{mode === 'skip' ? '略過' : '放行'}。</b>你確認的時候，等待的人變多了。
+              <b>還沒有{mode === 'skip' ? '略過' : '放行'}。</b>你確認的時候，
+              {notice.increased ? '等待的人變多了' : '等待的人數有變動'}。
             </p>
           </div>
         )}

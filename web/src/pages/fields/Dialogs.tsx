@@ -5,6 +5,7 @@ import { DisableDialog } from './DisableDialog'
 import { EventDialog } from './EventDialog'
 import { FieldDialog } from './FieldDialog'
 import { nameOfEvent, nameOfField } from './model'
+import { OptOutNote } from './OptOutNote'
 import { RenameDialog } from './RenameDialog'
 import { enabledFlash, type Actions } from './useActions'
 
@@ -37,6 +38,7 @@ export function Dialogs({ actions, fields }: { actions: Actions; fields: FieldDe
         <DisableDialog
           name={nameOfField(open.field)}
           kind="欄位"
+          extra={open.field.scope === 'PROFILE' && <OptOutNote fieldId={open.field.field_id} />}
           usedBy={open.field.used_by_count}
           onClose={close}
           onDisable={async () => {

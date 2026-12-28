@@ -62,7 +62,7 @@ export interface Delivery {
   template_id: string
   channel_id: string
   channel_type: string
-  message_type: 'TRANSACTIONAL' | 'MARKETING' | null
+  message_type: MessageType | null
   status: DeliveryStatus
   skip_reason: string | null
   /** CANCELLED 時的取消原因；舊紀錄或舊後端為 null／缺欄位 */
@@ -202,6 +202,8 @@ export interface Review extends ReviewBrief {
   base_version: number | null
   note: string | null
   version: number | null
+  /** v0.5.0；舊回應可能沒有 */
+  transactional_nodes?: TransactionalNode[]
 }
 export interface Draft {
   journey_id: string
@@ -223,6 +225,8 @@ export interface ValidationReport {
   valid: boolean
   errors: Issue[]
   warnings: Issue[]
+  /** v0.5.0；舊回應可能沒有 */
+  transactional_nodes?: TransactionalNode[]
 }
 // docs/contracts/journeys.md §5
 export interface NodeStat {
@@ -469,3 +473,100 @@ export interface EntryHold {
   note: string | null
 }
 export type EntryHoldPage = Page<EntryHold> & { open_count: number }
+
+// ---------- 訊息類型與略過原因（journeys.md §4.4） ----------
+export type MessageType = 'MARKETING' | 'TRANSACTIONAL'
+/** skip_reason 目前已知的值；SUPPRESSED = 客戶在封鎖名單上 */
+export type SkipReason = 'SUPPRESSED'
+export interface TransactionalNode {
+  node_id: string
+  node_name: string | null
+  template_id: string
+  channel_id: string
+  change: 'NEW' | 'CHANGED' | 'UNCHANGED'
+}
+
+// ---------- 封鎖名單（suppression.md §2～§6） ----------
+export type IdentifierType = 'EMAIL' | 'PHONE' | 'MEMBER_ID' | 'LINE_USER_ID' | 'DEVICE_ID'
+export type SuppressionSource = 'MANUAL' | 'IMPORT' | 'FIELD'
+export type SuppressionStatus = 'ACTIVE' | 'LIFTED'
+export interface Suppression {
+  suppression_id: string
+  target: Identifier
+  profile_id: string | null
+  profile_name: string | null
+  profile_identifier: Identifier | null
+  source: SuppressionSource
+  import_id: string | null
+  rule_id: string | null
+  source_name: string | null
+  note: string | null
+  status: SuppressionStatus
+  created_by: UserRef | null
+  created_at: string
+  lifted_by: UserRef | null
+  lifted_at: string | null
+  lift_reason: string | null
+}
+export type SuppressionPage = Page<Suppression> & { suppressed_customers: number; unmatched_identifiers: number }
+export interface SuppressionDetail {
+  suppression: Suppression
+  same_person: Suppression[]
+  active_count: number
+  as_of: string
+}
+export interface ProfileSuppression {
+  suppressed: boolean
+  active_count: number
+  active: Suppression[]
+  lifted: Suppression[]
+  as_of: string
+}
+export interface ImportResult {
+  total: number
+  added: number
+  duplicated: number
+  invalid: number
+  matched: number
+  unmatched: number
+  already_suppressed: number
+  invalid_rows: { row: number; message: string }[]
+}
+export interface SuppressionImport {
+  import_id: string
+  type: IdentifierType
+  file_name: string | null
+  note: string | null
+  total: number
+  added: number
+  duplicated: number
+  invalid: number
+  active_count: number
+  created_by: UserRef | null
+  created_at: string
+}
+export interface NewImportBody {
+  type: IdentifierType
+  values: string[]
+  file_name?: string
+  note?: string
+}
+export interface SuppressionRule {
+  rule_id: string
+  field_id: string
+  key: string
+  display_name: string
+  values: string[] | null
+  status: 'ACTIVE' | 'REMOVED'
+  active_count: number
+  created_by: UserRef | null
+  created_at: string
+  removed_by: UserRef | null
+  removed_at: string | null
+}
+export interface RulePreview {
+  matched: number
+  already_suppressed: number
+  with_value: number
+  as_of: string
+}

@@ -21,6 +21,8 @@ import { JourneyPage } from './pages/JourneyPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { PasswordPage } from './pages/PasswordPage'
+import { SuppressionsPage } from './pages/suppressions/SuppressionsPage'
+import { UploadPage } from './pages/suppressions/UploadPage'
 import { TracePage } from './pages/TracePage'
 import { NewDraftPage } from './canvas/NewDraftPage'
 import { JourneyEditorPage } from './pages/JourneyEditorPage'
@@ -42,6 +44,7 @@ function currentNav(pathname: string): NavKey {
   if (pathname === '/customers' || pathname.startsWith('/customers/') || pathname.startsWith('/enrollments/'))
     return 'customers'
   if (pathname === '/audience' || pathname.startsWith('/audience/')) return 'audience'
+  if (pathname === '/suppressions' || pathname.startsWith('/suppressions/')) return 'suppressions'
   if (pathname === '/fields' || pathname.startsWith('/fields/')) return 'fields'
   return null
 }
@@ -214,6 +217,8 @@ export function App() {
   else if (audienceVersion) page = <AudienceVersionPage key={here} id={decodeURIComponent(audienceVersion[1])} version={Number(audienceVersion[2])} />
   else if (audienceEdit) page = <AudienceEditPage key={audienceEdit[1]} id={decodeURIComponent(audienceEdit[1])} />
   else if (audience) page = <AudienceViewPage key={audience[1]} id={decodeURIComponent(audience[1])} />
+  else if (pathname === '/suppressions') page = <SuppressionsPage loc={loc} />
+  else if (pathname === '/suppressions/import') page = <UploadPage />
   else if (pathname === '/fields') page = <FieldsPage loc={loc} />
   else if (eventProps) page = <FieldPropsPage key={eventProps[1]} eventName={decodeURIComponent(eventProps[1])} loc={loc} />
   else if (pathname === '/account/password') page = <PasswordPage />

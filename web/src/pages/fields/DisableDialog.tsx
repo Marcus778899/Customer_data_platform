@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { UsedByCount } from '../../api/types'
 import { Dialog } from '../review/Dialog'
 import { DialogActions } from './DialogActions'
@@ -10,12 +10,14 @@ export function DisableDialog({
   name,
   kind,
   usedBy,
+  extra,
   onDisable,
   onClose,
 }: {
   name: string
   kind: '欄位' | '事件'
   usedBy: UsedByCount
+  extra?: ReactNode
   onDisable: () => Promise<void>
   onClose: () => void
 }) {
@@ -41,6 +43,7 @@ export function DisableDialog({
       <p className="muted">
         之後可以在「已停用」裡重新啟用{kind === '事件' ? '，屬性會恢復原本的狀態' : ''}。
       </p>
+      {extra}
       <FieldError message={error} />
       <DialogActions label={error ? '重試' : `停用${kind}`} busy={busy} onClose={onClose} onConfirm={run} />
     </Dialog>
