@@ -1,6 +1,5 @@
 package com.cdp.audience;
 
-import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -94,20 +93,31 @@ public class AudienceEntryLoop implements SchedulingConfigurer {
             try {
                 n = runOnce();
             } catch (RuntimeException e) {
-                log.error("audience entry loop failed", e);
+                log.error("audience entry loop failed error={}", DbErrors.describe(e));
                 return;
             }
         } while (n >= engine.batchSize() && System.nanoTime() < deadline);
     }
 
-    /** 重算到期的入口、建立待建立的旅程進度（各最多一批），回傳成功處理的筆數（測試可直接呼叫）。 */
+    /**
+     * 重算到期的入口、建立待建立的旅程進度（各最多一批、各以 CDP_LOOP_MAX_DRAIN 為限但至少一筆），回傳成功處理的筆數
+     * （測試可直接呼叫）。
+     */
     public int runOnce() {
         int done = 0;
+        long deadline = System.nanoTime() + loop.maxDrain().toNanos();
         for (AudienceWatchStore.WatchKey key : watches.dueWatches(now(), engine.batchSize())) {
             done += scan(key);
+            if (System.nanoTime() >= deadline) {
+                break;
+            }
         }
+        deadline = System.nanoTime() + loop.maxDrain().toNanos();
         for (AudienceWatchStore.MemberKey key : watches.duePending(now(), engine.batchSize())) {
             done += create(key);
+            if (System.nanoTime() >= deadline) {
+                break;
+            }
         }
         tx.executeWithoutResult(status -> watches.cleanup(engine.batchSize()));
         return done;
@@ -125,9 +135,13 @@ public class AudienceEntryLoop implements SchedulingConfigurer {
                     })
                     .orElse(0));
         } catch (RuntimeException e) {
-            log.error("audience scan failed journey_id={} node_id={}", key.journeyId(), key.nodeId(), e);
+            log.error(
+                    "audience scan failed journey_id={} node_id={} error={}",
+                    key.journeyId(),
+                    key.nodeId(),
+                    DbErrors.describe(e));
             tx.executeWithoutResult(status -> watches.markScanFailed(
-                    key.journeyId(), key.nodeId(), now.plus(properties.interval()), describe(e)));
+                    key.journeyId(), key.nodeId(), now.plus(properties.interval()), DbErrors.describe(e)));
             return 0;
         }
     }
@@ -211,7 +225,11 @@ public class AudienceEntryLoop implements SchedulingConfigurer {
                 return 1;
             });
         } catch (RuntimeException e) {
-            log.error("audience entry failed journey_id={} profile_id={}", key.journeyId(), key.profileId(), e);
+            log.error(
+                    "audience entry failed journey_id={} profile_id={} error={}",
+                    key.journeyId(),
+                    key.profileId(),
+                    DbErrors.describe(e));
             Duration backoff = properties.interval().multipliedBy(1L << Math.min(attempts[0], 10));
             Instant next = now.plus(backoff.compareTo(MAX_BACKOFF) > 0 ? MAX_BACKOFF : backoff);
             tx.executeWithoutResult(status -> watches.postpone(key, next));
@@ -232,16 +250,6 @@ public class AudienceEntryLoop implements SchedulingConfigurer {
                 key.profileId(),
                 new TriggerSnapshot(eventId, "audience_entered", pending.pendingAt(), "AUDIENCE", Map.of(), Map.of()),
                 null);
-    }
-
-    /** 只留例外類別與 SQLSTATE：訊息可能帶條件的值。 */
-    private static String describe(Throwable e) {
-        for (Throwable t = e; t != null; t = t.getCause()) {
-            if (t instanceof SQLException sql) {
-                return e.getClass().getSimpleName() + " SQLSTATE " + sql.getSQLState();
-            }
-        }
-        return e.getClass().getSimpleName();
     }
 
     /** PostgreSQL 只存到微秒。 */
