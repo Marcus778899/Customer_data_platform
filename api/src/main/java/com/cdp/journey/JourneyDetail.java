@@ -14,9 +14,9 @@ public record JourneyDetail(
         Instant updatedAt,
         Instant publishedAt,
         ReviewBrief latestReview,
+        boolean hasEntryHold,
         String description,
         List<JourneyVersionRef> versions,
         Instant stoppedAt,
         String stopReason,
-        UserRef stoppedBy,
-        boolean hasEntryHold) {}
+        UserRef stoppedBy) {}

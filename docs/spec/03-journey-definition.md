@@ -351,6 +351,7 @@
 "config": {
   "template_id": "01JCXYZTEMPLATE00000001",
   "channel_id":  "01JCXYZCHANNEL000000001",
+  "message_type": "MARKETING",
   "variables":   { "discount_code": "$.variables.coupon_code" },
   "on_skip":     "CONTINUE"
 }
@@ -360,14 +361,16 @@
 | 項目 | 說明 |
 |---|---|
 | `channel_type` | **不在此指定**，由 `channel_id` 推導 |
-| `message_type` | **不在此指定**，綁在 `template_id` 上（G9，見 README 裁決 1） |
+| `message_type` | `MARKETING`（省略時的預設）／`TRANSACTIONAL`（G9，README 裁決 1、D-103）；規則見 `docs/contracts/journeys.md` §4.4 |
 | `on_skip` | `CONTINUE`（走 `skipped` 出口）／`RETRY_NEXT_DAY`／`EXIT`。**省略時預設為 `CONTINUE`** |
 | `skipped` 出口 | `on_skip = CONTINUE` 時**必填**（含省略而套用預設值的情況） |
 
 > **預設值為什麼是 `CONTINUE`**：被守門擋下的人不該被當成「已觸達」，否則成效報表的分母是錯的。
 > 預設走 `skipped` 出口，等於強迫旅程設計者面對「這批人怎麼辦」——這是三個選項中唯一不會靜默失真的。
 
-> 訊息類型不放在節點上，是為了讓「把促銷標成交易型來繞過退訂」這件事必須經過模板審核流程。
+> 訊息類型放在節點上，「把促銷標成交易型來繞過退訂」由旅程審核擋：審核畫面列出每個交易通知節點。範本庫上線後再評估要不要改綁模板（D-103）。
+>
+> 落地（v0.5.0）：`on_skip` 還沒做，一律當 `CONTINUE`；`skipped` 出口選填，沒接線就走 `sent` 的下一步。
 
 ---
 

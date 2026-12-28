@@ -179,7 +179,7 @@ public class JdbcAudienceWatchStore implements AudienceWatchStore {
                         "insert into audience_watch_member (journey_id, node_id, profile_id, is_member,"
                                 + " suppress_until) select :w_journey, :w_node, c.profile_id, true, :w_until from ("
                                 + members.sql() + ") c" + UPSERT
-                                + ", suppress_until = excluded.suppress_until, pending_at = null",
+                                + ", suppress_until = excluded.suppress_until",
                         journeyId,
                         nodeId)
                 .params(members.params())

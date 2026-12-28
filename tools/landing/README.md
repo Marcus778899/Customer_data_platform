@@ -33,11 +33,25 @@ local     all        +cdp_landing_sender             reject
 ## 升級（V15）前確認
 
 **執行帳號**：執行 Flyway 的帳號須為核心資料庫擁有者（或其成員、超級使用者），否則收不回 `TEMPORARY`，
-V15 中止、核心起不來。整支在一個交易內，資料不變，換對帳號重新啟動即可。
+V15 中止、核心起不來。整支在一個交易內，資料不變。帳號不是擁有者時，也可以先由擁有者收回 `TEMPORARY`
+（見下方做法 1）。
+
+Flyway 帳號不是資料庫擁有者時，**不要換成另一個非超級使用者的擁有者**：收件區的表屬於原帳號，
+V15 仍會失敗（`permission denied for schema landing`，一樣回滾）。可行做法擇一：
+
+1. **帳號不變（建議）**：資料庫擁有者先執行下列指令，再重新啟動核心。
+
+   ```sql
+   REVOKE TEMPORARY ON DATABASE <資料庫> FROM PUBLIC;
+   ```
+
+2. **改用超級使用者（不得已才用）**：核心與 Flyway 共用同一組帳號（`POSTGRES_USER`），核心服務會以超級使用者
+   執行。同一次啟動中 V15 之後的版本建立的表會屬於超級使用者，之後換回原帳號會沒有這些表的權限；
+   從 v0.3.0 以前直接升級時，V12～V14 建的表也一樣。
 
 **極大的 jsonb 列**：V15 會把收件區既有的 jsonb 欄位轉成文字量大小；某一列轉出來超過 PostgreSQL 單值
 1 GB 上限（例：大量 `1e131071` 這類數字，只有惡意資料會發生）時，整支升級回滾，資料不會損壞。
-用下列區塊找出該列（以資料庫擁有者執行），刪掉後再升級：
+用下列區塊找出該列（以收件區表的擁有者，即執行 Flyway 的帳號，或超級使用者執行），刪掉後再升級：
 
 ```sql
 DO $$
@@ -63,6 +77,40 @@ BEGIN
     END LOOP;
 END
 $$;
+```
+
+刪除前先用 NOTICE 給的表名與 `seq` 確認是哪一列（不要選 jsonb 欄位，轉出來會再出錯）。兩張表的 `seq` 各自編號，
+只執行 NOTICE 指到的那張表。
+
+`landing.event_import` 確認：
+
+```sql
+SELECT seq, source_id, batch_id, submitted_at, status, left(external_key, 100) AS external_key
+FROM landing.event_import WHERE seq = <seq>;
+```
+
+`landing.profile_upsert` 確認：
+
+```sql
+SELECT seq, source_id, batch_id, submitted_at, status
+FROM landing.profile_upsert WHERE seq = <seq>;
+```
+
+`status` 是 `PENDING` 的列還沒吸收，刪掉就沒了：刪除前先記下 `source_id`（送件帳號）、`batch_id`、送件時間
+（事件另記 `external_key`），通知送件方修正內容後重送。
+
+看過上面的結果、確認是這一列後，才執行對應的刪除。
+
+`landing.event_import` 刪除：
+
+```sql
+DELETE FROM landing.event_import WHERE seq = <seq>;
+```
+
+`landing.profile_upsert` 刪除：
+
+```sql
+DELETE FROM landing.profile_upsert WHERE seq = <seq>;
 ```
 
 ## 暫存表權限與既有帳號

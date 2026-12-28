@@ -239,6 +239,14 @@ public class JdbcAudienceStore implements AudienceStore {
     }
 
     @Override
+    public SqlFragment pendingEntry(String journeyId, String nodeId) {
+        return new SqlFragment(
+                "exists (select 1 from audience_watch_member w where w.journey_id = :w_journey"
+                        + " and w.node_id = :w_node and w.profile_id = p.profile_id and w.pending_at is not null)",
+                Map.of("w_journey", journeyId, "w_node", nodeId));
+    }
+
+    @Override
     public Counts count(String tree, String excluded, Map<String, Object> params) {
         return jdbc.sql(
                         "select count(*) as total, count(*) filter (where t.m) as matched,"

@@ -27,6 +27,7 @@
 | `field_definition`、`event_definition` | 資料字典 | `docs/contracts/fields.md`、本檔 §12「V16」 | V16 | v0.5.0 |
 | `audience`、`audience_version` | 受眾與版本 | `docs/contracts/audience.md`、本檔 §12「V17」 | V17 | v0.5.0 |
 | `audience_watch`、`audience_watch_member`、`audience_entry_hold` | 「進入受眾就觸發」的進出紀錄 | `docs/contracts/journeys.md` §4.2、本檔 §12「V19」 | V19 | v0.5.0 |
+| `suppression`、`suppression_import`、`suppression_rule` | 封鎖名單、上傳批次、退訂欄位 | `docs/contracts/suppression.md`、本檔 §12「V20」 | V20 | v0.5.0 |
 
 ### ⚠️ 客戶資料不在這張清單裡
 
@@ -370,6 +371,7 @@ PRIMARY KEY (event_id)
 | V17 | `V17__audience.sql` | §12「V17」：`audience`、`audience_version`、`ix_event_profile_name_time`（v0.5.0，audience-core-api） |
 | V18 | `V18__journey_audience_versions.sql` | §12「V18」：`journey_definition`、`journey_review` 的 `audience_versions`（v0.5.0，journey-audience-api） |
 | V19 | `V19__audience_watch.sql` | §12「V19」：`audience_watch`、`audience_watch_member`、`audience_entry_hold`（v0.5.0，audience-entry-engine） |
+| V20 | `V20__suppression.sql` | §12「V20」：`suppression`、`suppression_import`、`suppression_rule`、`journey_review.transactional_nodes`；清掉既有發送節點的 `message_type`（v0.5.0，suppression-core-api） |
 
 ### 鐵則
 
@@ -408,7 +410,7 @@ DDL 正本為 `api/src/main/resources/db/migration/V2__engine_pipeline.sql`；�
 | `delivery_task` | 每個 SendMessage 一列，consumer 冪等依據（已 `SENT` 即丟棄重投）；`status` = `PENDING`／`SENT`／`SKIPPED`／`FAILED`／`CANCELLED`，`SKIPPED` 必帶 `skip_reason`（CHECK）；`visit_seq` = `node_trace.seq` | PK `idempotency_key`；`ix_delivery_task_enrollment (enrollment_id, attempted_at DESC, idempotency_key DESC)` |
 | `mock_channel_message` | Mock 通道「已送出」的訊息，與 `delivery_task` 同一交易寫入；驗收「恰好一則」數這張表 | PK `idempotency_key` |
 
-`enrollment_record.delivery_history` 只由 consumer 以單一 `UPDATE` 追加並修剪到 50 筆；`StateStore.save` 不寫這個欄位，兩者不互相覆蓋。
+`enrollment_record.delivery_history` 只以單一 `UPDATE` 追加並修剪到 50 筆，不整欄覆寫：consumer 寫送出與略過；v0.5.0 起 `StateStore.save` 遇 `Effect.RecordSkippedMessage` 時也用同一個追加方法（同交易），其他情況不碰這個欄位。
 
 ### `effect_outbox.effect_type` 與 `payload`
 
@@ -416,11 +418,12 @@ DDL 正本為 `api/src/main/resources/db/migration/V2__engine_pipeline.sql`；�
 
 | `effect_type` | 來源 | `payload` 鍵 | routing key → queue | 消費者 |
 |---|---|---|---|---|
-| `SendMessage` | `Effect.SendMessage`（`04` §5） | `idempotency_key` string（= 列 PK）、`template_id` string、`channel_id` string、`variables` object（v0.1.0 一律 `{}`） | `send-message` → `cdp.effects.send-message`（`RabbitTopology`） | `DeliveryConsumer` → `ChannelEffectExecutor` |
+| `SendMessage` | `Effect.SendMessage`（`04` §5） | `idempotency_key` string（= 列 PK）、`template_id` string、`channel_id` string、`variables` object（v0.1.0 一律 `{}`）、`message_type` string（v0.5.0 起；缺鍵 = `MARKETING`，升級前已入列的照這樣算） | `send-message` → `cdp.effects.send-message`（`RabbitTopology`） | `DeliveryConsumer` → `ChannelEffectExecutor` |
 
+- `Effect.RecordSkippedMessage`（v0.5.0）不進 outbox：`StateStore.save` 直接插入一列 `delivery_task`（`SKIPPED`、`skip_reason`，`attempted_at` = 狀態更新時間，`ON CONFLICT DO NOTHING`）並追加 `delivery_history`
 - v0.1.0 只會出現 `SendMessage`；`04` §5 其他 Effect 在用到的那期加一列本表。relay 遇未列的 `effect_type`：不發佈、記錯誤日誌、留 `PENDING` 並延後 `available_at`（同上表），不阻塞同批其他列
 - MQ 訊息 body 只有 `idempotency_key`（DESIGN-01 做法 #4）；consumer 以 `OutboxStore.find` 讀回整列。`payload` 缺鍵或型別不符 = 無法解析 → DLQ
-- 路由與歸屬資訊從**欄位**讀，不從 `payload` 讀：`delivery_task` 的 `enrollment_id` `journey_id` `journey_version` `node_id` `visit_seq` 取同名欄位；`template_id` `channel_id` 取 `payload`；`channel_type` = `ChannelAdapter.channelType()`（v0.1.0 只有 `MockChannelAdapter` = `MOCK`）、`message_type` = `NULL`（v0.1.0）
+- 路由與歸屬資訊從**欄位**讀，不從 `payload` 讀：`delivery_task` 的 `enrollment_id` `journey_id` `journey_version` `node_id` `visit_seq` 取同名欄位；`template_id` `channel_id` 取 `payload`；`channel_type` = `ChannelAdapter.channelType()`（v0.1.0 只有 `MockChannelAdapter` = `MOCK`）、`message_type` = `NULL`（v0.5.0 起取 `payload`，缺鍵 = `MARKETING`；舊列不回填）
 - `delivery_history` 追加的 `DeliveryRecord.traceSeq` = `visit_seq`；`attempted_at` 取注入的 `Clock`
 
 ---
@@ -452,7 +455,7 @@ DDL 正本為 `api/src/main/resources/db/migration/` 的 V3、V4；實作：FIX-
 
 ---
 
-## 12. v0.2.0 起新增（V5～V19；設計見 `docs/design/DESIGN-03.md`、`DESIGN-05.md`、`landing.md`、`user-audit.md`、`audience.md`）
+## 12. v0.2.0 起新增（V5～V20；設計見 `docs/design/DESIGN-03.md`、`DESIGN-05.md`、`landing.md`、`user-audit.md`、`audience.md`、`suppression.md`）
 
 DDL 正本為各支 migration；這裡只記語意。全部時間取注入的 `Clock`。
 
@@ -516,7 +519,7 @@ DDL 正本為各支 migration；這裡只記語意。全部時間取注入的 `C
 |---|---|
 | 欄位 | `delivery_task.cancel_reason` TEXT，可 null；expand，只加欄不回填、不加索引 |
 | 約束 | `ck_delivery_task_cancel_reason`：`cancel_reason IS NULL OR (status = 'CANCELLED' AND cancel_reason IN ('JOURNEY_STOPPED', 'ENROLLMENT_ENDED'))` |
-| 寫入 | 取消 outbox 時同一敘述插入（下「relay」取消列）：`attempted_at` = `created_at` = `updated_at` = 取消時間，`message_type`／`skip_reason`／`delivery_id` 為 null，`ON CONFLICT (idempotency_key) DO NOTHING`；consumer 因 KillSwitch 擋下時寫 `JOURNEY_STOPPED`；V10 前已取消、沒有 `delivery_task` 的列由 consumer 補寫 `CANCELLED`、原因 null |
+| 寫入 | 取消 outbox 時同一敘述插入（下「relay」取消列）：`attempted_at` = `created_at` = `updated_at` = 取消時間，`skip_reason`／`delivery_id` 為 null，`message_type` 原為 null、v0.5.0 起取 `payload`（缺鍵 = `MARKETING`），`ON CONFLICT (idempotency_key) DO NOTHING`；consumer 因 KillSwitch 擋下時寫 `JOURNEY_STOPPED`；V10 前已取消、沒有 `delivery_task` 的列由 consumer 補寫 `CANCELLED`、原因 null |
 | down | `ALTER TABLE delivery_task DROP CONSTRAINT ck_delivery_task_cancel_reason; ALTER TABLE delivery_task DROP COLUMN cancel_reason;`（寫在 migration 檔頭；舊版程式不讀此欄，可並存） |
 
 ### V11：刪除未發佈的旅程（`journeys.md` §3.6；設計 `docs/design/journey-delete.md`）
@@ -607,12 +610,26 @@ DDL 正本為各支 migration；這裡只記語意。全部時間取注入的 `C
 | `audience_watch` | PK `(journey_id, node_id)`；`journey_version`、`segment_id`、`audience_versions` JSONB、`debounce_seconds` BIGINT、`active` BOOLEAN、`next_scan_at`、`scan_failures` INT、`last_scan_error`；`ix_audience_watch_due (next_scan_at) WHERE active` |
 | `audience_watch_member` | PK `(journey_id, node_id, profile_id)`；`is_member` BOOLEAN、`suppress_until`（抖動抑制到期時間）、`entry_no` INT、`pending_at`（待建立旅程進度，null = 無）、`held` BOOLEAN 預設 false（在等待名單；與 `pending_at` 不同時成立）、`attempts` INT、`next_attempt_at`；`ix_audience_watch_member_pending (pending_at) WHERE pending_at IS NOT NULL` |
 | `audience_entry_hold`（D-108） | `hold_id` PK、`journey_id`、`node_id`、`node_name`、`segment_id`、`segment_version`、`status`、`threshold`、`waiting_count`、`held_at`、`updated_at`、`resolved_by`、`resolved_at`、`note`；partial unique `(journey_id, node_id) WHERE status = 'OPEN'`；`ix_audience_entry_hold_list (held_at DESC, hold_id DESC)`；結束後的列保留、不改 |
-| 重算（每個 watch 一個交易，`FOR UPDATE SKIP LOCKED`） | 一次算出目前成員後與表比對：離開 → `is_member = false`；進入 → `is_member = true`，`suppress_until` 為 null 或 ≤ now 時另設 `pending_at = now`、`suppress_until = now + debounce`、`entry_no + 1`。這批人數大於門檻、或已有 `OPEN` 暫停 → 改設 `held = true`（不設 `pending_at`、`suppress_until`、不加 `entry_no`），建立或更新暫停；離開者同時清 `held` |
+| 重算（每個 watch 一個交易，`FOR UPDATE SKIP LOCKED`） | 一次算出目前成員後與表比對：離開 → `is_member = false`；進入 → `is_member = true`，`suppress_until` 為 null 或 ≤ now 時另設 `pending_at = now`、`suppress_until = now + debounce`、`entry_no + 1`。這批人數大於門檻、或已有 `OPEN` 暫停 → 改設 `held = true`（不設 `pending_at`、`suppress_until`、不加 `entry_no`；`pending_at` 還有值的人不設 `held`，那次已經觸發），建立或更新暫停；離開者同時清 `held` |
 | 放行、略過（一個交易，先鎖 watch 列再鎖暫停列，與重算、停止、核准同順序） | 放行：`held` 的人改成上列的進入（`pending_at` 等）；略過：`held = false`、`suppress_until = now + debounce`。停止、重新起算、移除節點：清 `held`，`OPEN` 轉 `CANCELLED`（寫 `resolved_at`、`note`，`resolved_by` 為 null；內容見 journeys.md §4.3） |
-| 建立（每人一個交易） | 取 `pending_at` 到期列 → `JourneyRuntime.start` → 清 `pending_at`；`event_id` 由 `(journey_id, node_id, profile_id, entry_no)` 的 SHA-256 前 16 位元組編成 ULID（同 `landing.md` §4 的編碼），靠 `uq_enrollment_trigger` 防重複 |
-| 基準 | 核准交易內 `INSERT … SELECT` 目前成員：`is_member = true`、`pending_at` null、`suppress_until = now + debounce` |
-| 清理 | 旅程停止或節點移除 → `active = false`、清 `pending_at`；`active = false` 的成員列由迴圈分批刪除 |
+| 建立（每人一個交易） | 取 `pending_at` 到期列 → 以 `audience_watch` 當下的 `journey_version`（最新版本）`JourneyRuntime.start` → 清 `pending_at`；`active = false` 或旅程已停止 → 只清 `pending_at`、不建立；`event_id` 由 `(journey_id, node_id, profile_id, entry_no)` 的 SHA-256 前 16 位元組編成 ULID（同 `landing.md` §4 的編碼），靠 `uq_enrollment_trigger` 防重複 |
+| 基準（新入口，或受眾、固定版本有變而重新起算） | 核准交易內先把該入口既有的列設 `is_member = false`、`held = false`、`suppress_until` null，再 `INSERT … SELECT` 目前成員：`is_member = true`、`suppress_until = now + debounce`。`pending_at`、`entry_no` 都不動：已觸發或已放行、還沒建立的人（不論在不在新受眾內）由「建立」照常處理；`attempts`、`next_attempt_at` 歸零，發佈後立刻重試 |
+| 清理 | 旅程停止或節點移除 → `active = false`、清 `held` 與 `pending_at`。`active = false` 的成員列由迴圈分批刪除：`entry_no = 0` 的直接刪；`entry_no > 0` 的留到旅程停止（`ABORTED`）才刪，因為同 `id` 的入口可能在下一版加回來，`entry_no` 從頭算會推得舊的 `event_id`、撞 `uq_enrollment_trigger` 而不觸發。`audience_watch` 列不刪 |
 | 相容與 down | expand；`DROP TABLE audience_entry_hold, audience_watch_member, audience_watch;`（舊版程式不會觸發受眾入口） |
+
+### V20：封鎖名單與訊息類型（`docs/contracts/suppression.md`、`journeys.md` §4.4；設計 `docs/design/suppression.md`）
+
+| 項目 | 規則 |
+|---|---|
+| `suppression` | PK `suppression_id`；`target_type`（`PROFILE` 或五種 `IdentifierType`）、`target_value`（客戶 ID，或已正規化的識別碼）、`source`、`import_id`、`rule_id`、`note`、`created_by`、`created_at`、`lifted_by`、`lifted_at`、`lift_reason`；加入後只會更新 `lifted_*`，不刪列。CHECK：`IMPORT` 是識別碼且有 `import_id`；`FIELD` 是 `PROFILE` 且有 `rule_id`；`MANUAL` 是 `PROFILE`、兩者皆 null；`lifted_at` 與 `lift_reason` 同時有或同時無；識別碼的正規化檢查同 `ck_profile_identifier_norm` |
+| `suppression` 索引 | `ix_suppression_active (target_type, target_value) WHERE lifted_at IS NULL`；`ix_suppression_list (created_at DESC, suppression_id DESC)`；unique `(target_value) WHERE source = 'MANUAL' AND lifted_at IS NULL`、`(rule_id, target_value) WHERE source = 'FIELD' AND lifted_at IS NULL`、`(import_id, target_value) WHERE source = 'IMPORT'` |
+| 被封鎖的客戶 | 不存旗標，一律查：`target_type = 'PROFILE'` 的 `target_value`，聯集 `suppression` 以 `(target_type, target_value)` 接 `profile_identifier (id_type, id_value)` 的 `profile_id`（都只看 `lifted_at IS NULL`）。先記住、後認到的人因此自動算在內 |
+| `suppression_import` | PK `import_id`；`id_type`、`file_name`、`note`、`total`、`added`、`duplicated`、`invalid`、`created_by`、`created_at`；不可變 |
+| `suppression_rule` | PK `rule_id`；`field_id`、`field_key`、`match_values` JSONB（null = 有值就算）、`status`（`ACTIVE`／`REMOVED`）、`created_by`、`created_at`、`removed_by`、`removed_at`；unique `(field_id) WHERE status = 'ACTIVE'`；同一欄位重新指定是新的一列，舊規則留下的封鎖不動（`suppression.md` §5「重新指定」） |
+| 並行（退訂欄位） | `ProfileWriter.upsert` 開頭取交易級 advisory lock 的共享鎖，再讀 `ACTIVE` 規則；指定規則時先取同一把的獨占鎖，再寫規則與補入既有客戶。比對式只有一段 SQL，寫入、預覽、補入共用 |
+| `journey_review.transactional_nodes` | JSONB NOT NULL 預設 `[]`；送審時寫入，之後不改 |
+| 既有發送節點 | `journey_definition.nodes`、`journey.draft` 裡 `SendMessageNode.config` 若有 `message_type` 鍵（以前沒有意義、也沒檢查）就移除，只更新有這個鍵的列：上線前的旅程一律當行銷（D-103） |
+| 相容與 down | expand，舊版程式不讀新表與新欄；`DROP TABLE suppression, suppression_import, suppression_rule; ALTER TABLE journey_review DROP COLUMN transactional_nodes;`。退版後封鎖不再生效、名單消失，退版前要先停止含行銷訊息的旅程並匯出這三張表 |
 
 ### relay（`effect_outbox`，不需 migration）
 

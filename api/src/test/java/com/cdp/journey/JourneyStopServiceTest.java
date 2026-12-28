@@ -39,7 +39,7 @@ class JourneyStopServiceTest {
 
     private static JourneyDetail detail() {
         return new JourneyDetail(
-                "j1", "n", JourneyStatus.ABORTED, 1, false, null, NOW, NOW, null, null, List.of(), NOW, "r", null, false);
+                "j1", "n", JourneyStatus.ABORTED, 1, false, null, NOW, NOW, null, false, null, List.of(), NOW, "r", null);
     }
 
     @Test

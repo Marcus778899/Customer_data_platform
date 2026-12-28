@@ -98,6 +98,34 @@ class FieldServiceTest {
     }
 
     @Test
+    void changingTheTypeOfAFieldPinnedByJourneys_isRejectedWithOneSentence() {
+        given(field(DefinitionStatus.ACTIVE, DataType.STRING, Sensitivity.PUBLIC, "n"));
+        when(store.journeyPinsUsingField("F1", 5))
+                .thenReturn(List.of(
+                        new FieldStore.JourneyPin("j1", FieldStore.PinKind.LATEST, "a1", 2),
+                        new FieldStore.JourneyPin("j2", FieldStore.PinKind.IN_REVIEW, "a2", 1),
+                        new FieldStore.JourneyPin("j3", FieldStore.PinKind.OLD_VERSION, "a3", 3)));
+        String journeys = "j1（固定用受眾「a1」第 2 版）、j2（送審中，固定用受眾「a2」第 1 版）、"
+                + "j3（舊版本還有客戶在進行，固定用受眾「a3」第 3 版）";
+
+        assertThatThrownBy(() -> service.updateField("F1", body("{\"data_type\":\"NUMBER\"}"), "U1"))
+                .hasMessage("旅程正在使用這個欄位，不能改型別：" + journeys);
+
+        when(store.audienceNamesUsingField("F1")).thenReturn(List.of("x", "y"));
+        assertThatThrownBy(() -> service.updateField("F1", body("{\"data_type\":\"NUMBER\"}"), "U1"))
+                .hasMessage("受眾和旅程正在使用這個欄位，不能改型別。受眾：x、y。旅程：" + journeys);
+    }
+
+    @Test
+    void changingTheTypeOfAnUnusedField_isSaved() {
+        given(field(DefinitionStatus.ACTIVE, DataType.STRING, Sensitivity.PUBLIC, "n"));
+
+        service.updateField("F1", body("{\"data_type\":\"NUMBER\"}"), "U1");
+
+        assertThat(saved().dataType()).isEqualTo(DataType.NUMBER);
+    }
+
+    @Test
     void activatingAnUnconfirmedField_needsNameTypeAndSensitivity() {
         given(field(DefinitionStatus.PENDING, DataType.STRING, Sensitivity.PII, null));
         for (String json : List.of(

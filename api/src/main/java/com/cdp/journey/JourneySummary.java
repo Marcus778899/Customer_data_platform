@@ -12,4 +12,5 @@ public record JourneySummary(
         String reviewStatus,
         Instant updatedAt,
         Instant publishedAt,
-        ReviewBrief latestReview) {}
+        ReviewBrief latestReview,
+        boolean hasEntryHold) {}

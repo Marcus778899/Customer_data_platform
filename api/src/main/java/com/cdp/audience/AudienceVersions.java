@@ -81,16 +81,21 @@ public class AudienceVersions {
     }
 
     /**
-     * pins 固定版本下現在的成員數；pins 沒有這個受眾時回空。查詢在自己的唯讀交易裡，呼叫端不可在交易內呼叫。
+     * pins 固定版本下現在的成員數，不含這個旅程入口已觸發或已放行、還沒建立的人（他們會進入）；pins 沒有這個受眾時回空。
+     * 查詢在自己的唯讀交易裡，呼叫端不可在交易內呼叫。
      */
-    public OptionalLong count(String segmentId, Map<String, Integer> pins, Instant now) {
+    public OptionalLong count(
+            String segmentId, Map<String, Integer> pins, Instant now, String journeyId, String nodeId) {
         Integer version = pins.get(segmentId);
         if (version == null) {
             return OptionalLong.empty();
         }
         return store.definition(segmentId, version)
                 .map(stored -> OptionalLong.of(queries.estimate(
-                                DefinitionParser.parse(json.readTree(stored)).definition(), pins, now)
+                                DefinitionParser.parse(json.readTree(stored)).definition(),
+                                pins,
+                                now,
+                                store.pendingEntry(journeyId, nodeId))
                         .count()))
                 .orElse(OptionalLong.empty());
     }

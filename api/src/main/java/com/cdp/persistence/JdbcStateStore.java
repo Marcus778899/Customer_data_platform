@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -50,6 +51,15 @@ public class JdbcStateStore implements StateStore, EngineJourneyRuntime.ReentryS
                     + " where status = 'WAITING' and next_wake_at is not null"
                     + " and next_wake_at <= :now order by next_wake_at, enrollment_id"
                     + " limit :limit for update skip locked";
+
+    /** 同 LOCK_DUE_SQL，另排除 :excluded（[{id, wake_at}]）。 */
+    private static final String LOCK_DUE_EXCLUDING_SQL =
+            "select " + ENROLLMENT_COLUMNS + " from enrollment_record e"
+                    + " where status = 'WAITING' and next_wake_at is not null"
+                    + " and next_wake_at <= :now and not exists (select 1 from"
+                    + " jsonb_to_recordset(cast(:excluded as jsonb)) as x(id text, wake_at timestamptz)"
+                    + " where x.id = e.enrollment_id and x.wake_at = e.next_wake_at)"
+                    + " order by next_wake_at, enrollment_id limit :limit for update skip locked";
 
     private final JdbcClient jdbc;
     private final JsonMapper json;
@@ -189,6 +199,44 @@ public class JdbcStateStore implements StateStore, EngineJourneyRuntime.ReentryS
                 .param("limit", limit)
                 .query((rs, n) -> map(rs))
                 .list();
+    }
+
+    @Override
+    public List<EnrollmentState> lockDueExcluding(Instant now, int limit, Collection<WaitKey> excluded) {
+        List<Map<String, String>> rows =
+                excluded.stream()
+                        .map(w -> Map.of("id", w.enrollmentId(), "wake_at", w.wakeAt().toString()))
+                        .toList();
+        return jdbc.sql(LOCK_DUE_EXCLUDING_SQL)
+                .param("now", ts(now))
+                .param("limit", limit)
+                .param("excluded", json.writeValueAsString(rows))
+                .query((rs, n) -> map(rs))
+                .list();
+    }
+
+    @Override
+    public Optional<EnrollmentState> lockDueWait(WaitKey wait, Instant now) {
+        return jdbc.sql(
+                        "select " + ENROLLMENT_COLUMNS + " from enrollment_record"
+                                + " where enrollment_id = :id and status = 'WAITING' and next_wake_at = :at"
+                                + " and next_wake_at <= :now for update skip locked")
+                .param("id", wait.enrollmentId())
+                .param("at", ts(wait.wakeAt()))
+                .param("now", ts(now))
+                .query((rs, n) -> map(rs))
+                .optional();
+    }
+
+    @Override
+    public boolean isWaiting(WaitKey wait) {
+        return jdbc.sql(
+                        "select exists (select 1 from enrollment_record where enrollment_id = :id"
+                                + " and status = 'WAITING' and next_wake_at = :at)")
+                .param("id", wait.enrollmentId())
+                .param("at", ts(wait.wakeAt()))
+                .query(Boolean.class)
+                .single();
     }
 
     @Override

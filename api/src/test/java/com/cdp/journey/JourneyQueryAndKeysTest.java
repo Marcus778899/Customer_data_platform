@@ -38,7 +38,7 @@ class JourneyQueryAndKeysTest {
     private final FieldKeysService keys = new FieldKeysService(journeys, Clock.fixed(NOW, ZoneOffset.UTC));
 
     private static JourneySummary summary(int i) {
-        return new JourneySummary("j" + i, "n" + i, JourneyStatus.ACTIVE, 1, false, null, NOW, NOW, null);
+        return new JourneySummary("j" + i, "n" + i, JourneyStatus.ACTIVE, 1, false, null, NOW, NOW, null, false);
     }
 
     @Test

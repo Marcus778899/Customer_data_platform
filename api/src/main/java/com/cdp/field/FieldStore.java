@@ -56,6 +56,13 @@ public interface FieldStore {
     /** event_name → 引用它的受眾名稱。 */
     Map<String, List<String>> audienceNamesByEvent();
 
+    /**
+     * 旅程固定的受眾版本（含間接引用）裡直接用到此欄位的（fields.md §4）：上線旅程的最新版本、送審中的草稿、
+     * 還有進度沒結束的舊版本。每個旅程一筆（依 {@link PinKind} 的順序、再依受眾名稱取第一個），依旅程名稱排序。
+     * 必須一次查完：核准把固定版本從審核紀錄搬到旅程版本時，分開查會兩邊都漏。
+     */
+    List<JourneyPin> journeyPinsUsingField(String fieldId, int limit);
+
     /** 受眾寫入的全域鎖（到交易結束）：改欄位型別與受眾存檔不能同時通過。 */
     void lockAudienceWrites();
 
@@ -74,4 +81,13 @@ public interface FieldStore {
     record NewObservation(Observation observation, String fieldId) {}
 
     record JourneyDoc(Map<String, Object> settings, List<Map<String, Object>> nodes) {}
+
+    record JourneyPin(String journeyName, PinKind kind, String audienceName, int version) {}
+
+    /** 固定版本的來源；宣告順序即同一旅程取用的優先順序。 */
+    enum PinKind {
+        LATEST,
+        IN_REVIEW,
+        OLD_VERSION
+    }
 }
