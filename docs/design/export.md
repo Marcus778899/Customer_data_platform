@@ -1,0 +1,60 @@
+# 設計：名單匯出與出件區（export-design，v0.5.0；Issue #436）
+<!-- J = api/src/main/java/com/cdp、A = api/src/test/java/com/cdp/acceptance、W = web/src、WA = web/tests/acceptance -->
+- 契約：`export.md`；`auth.md` §2、`journey-engine.md` §5、`fields.md` §3。決策 D-102、D-104、D-105。DDL 語意 spec 07 §12「V21」「V22」。上游：DESIGN-04 §4 的 ①②（③ LINE 推送、目的地設定、手機格式轉換不在這版）
+- 現況：`AudienceSqlCompiler.memberSql(definition, pins, now)`、`SuppressionSql.suppressedProfileIds()`、`AudienceVersions.pin` 都可直接重用；沒有任何會輸出原值的端點；收件區帳號的做法在 `V12__landing.sql`、`tools/landing/`
+## 做法
+| # | 決策 | 理由 |
+|---|---|---|
+| 1 | 建立只寫一列 `PREPARING`（受眾版本與間接引用的 `pins` 一起固定），由新迴圈 `J/export/ExportLoop` 製作：先另開交易 `attempts + 1`，再於一個交易內 `FOR UPDATE SKIP LOCKED` 鎖住、設 `statement_timeout`、用**一句** SQL 算成員、扣封鎖、挑識別碼、寫 `audience_export_member`、回傳各計數 | 大名單不占 HTTP 請求；成員與封鎖看同一時間點；先記次數，做到一半把服務弄垮的那份不會無限重跑；失敗整筆回滾，不留半份名單 |
+| 2 | 快照每人一列，識別碼與屬性存成兩個 JSONB；CSV 與出件區讀同一份 | 兩種出口內容一致；欄位組合每次不同，不必動態建表 |
+| 3 | CSV 不存檔，下載時從快照邊讀邊送（`J/export/CsvWriter`，自己寫，不加套件）：每次取 5,000 列（`row_no` 鍵集分頁），取完就還連線，每次都重查封鎖 | 沒有檔案就沒有檔案外洩與刪不掉的問題；記憶體固定；慢速下載不會占住資料庫連線池 |
+| 4 | 送出後出錯要讓連線中斷：`ApiExceptionHandler` 現在會把錯誤 JSON 寫進同一個回應，回應已送出（`isCommitted`）時不可再寫內容。每次取頁都確認快照還在、列號接得上 | 不然檔案看起來下載成功，其實缺列，最後還夾一段 JSON |
+| 5 | 出件區 = schema `outbound` 的兩個 view（`security_barrier`、擁有者權限讀底表），以 `session_user` 對 `audience_export_reader`；不用 RLS | 同收件區，已有實測。讀取方碰不到底表，連名單存在與否都看不出來 |
+| 6 | 指定讀取方時存**角色 OID**，不只存名稱 | 帳號刪掉後同名重建，不會繼承舊帳號看得到的名單。代價：資料庫搬到新主機後要重新放一次，方向是「看不到」，安全 |
+| 7 | 到期一律在讀取時比時間，刪除是另一件事：`ExportLoop` 每輪分批刪（5,000 列一個交易），失敗只記 log、下一輪再試，連續失敗也讀不到 | 刪除卡住時名單不會多活一天 |
+| 8 | 預覽走 `AudienceQueries` 現有的併發上限與逾時；製作另用 `CDP_EXPORT_TIMEOUT`，每個執行個體一次只做一份 | 不跟受眾試算搶資源，也不拖垮事件攝取 |
+實測（PGlite，只驗語意；不是正式的 PostgreSQL 18）：做法 #1 的 SQL 在 10 萬客戶、扣 1,000 個封鎖約 1 秒；讀取方讀別人的、到期的、同名重建後的名單都是 0 列，讀 `public` 各表 `permission denied`；製作後才封鎖的人立刻從 view 消失。
+## 業務規則與術語：`rules.md` 新增「名單匯出」、「封鎖名單」補 D-109、D-110；`glossary.md` 加 4 個術語；`README.md` 核心規則加 3 行
+## 設定（寫進 `.env.example`；都有程式預設值、非機密，啟動時檢查見契約 §5）：`CDP_EXPORT_CSV_RETENTION`、`CDP_EXPORT_RETENTION`（兩個期限，值依 D-104）、`CDP_EXPORT_TIMEOUT`（一份名單最多算多久，建議 `PT5M`）；既有 `CDP_SCHEDULER_POOL_SIZE` 建議值 7 → 8（多一個迴圈，`LOOP_COUNT` 不變，不改也能啟動）。輪詢沿用 `ENGINE_POLL_INTERVAL`；測試要自己控制時機時直接呼叫 `ExportLoop.runOnce()`
+## 威脅與對策
+| 資產 | 威脅 | 對策 |
+|---|---|---|
+| 明文名單 | 編輯者、檢視者、外部金鑰取得名單；管理金鑰匯出後查不到是誰 | 端點全部只有 `ADMIN`，建立、下載、放出件區只收 session；角色每個請求重查 |
+| 同上 | 管理員帳號被盜或濫用，大量外流 | 擋不住，靠留痕：建立、每次下載、放到出件區、收回都記人與時間，不能改不能刪；屬性預設不勾、每次重選；高度敏感欄位依待決定 1 |
+| 同上 | 出件區帳號外洩、讀到別家或到期的名單、看到平台其他資料 | 做法 #5～#7；連線上限、`verify-full`、`pg_hba.conf` 只准連核心資料庫（同 `tools/landing/README.md`）；撤銷立即中斷連線 |
+| 開檔的人 | 客戶資料帶 `=HYPERLINK(…)` 之類的公式 | 契約 §4 的規則與對照表，含欄名、全形、開頭空白 |
+| 被封鎖的人 | 名單交出去後才退訂 | 待決定 2；已拿走的檔案收不回，畫面要寫明 |
+| 服務可用性 | 重複按、大受眾、慢速下載 | 同一人同一受眾一次一份；人數與時間上限；做法 #3 |
+| 平台寫入 | 任何能登入資料庫的外部帳號都能取 advisory lock、建 large object（PostgreSQL 對 `PUBLIC` 的預設，已實測）；客戶寫入與受眾存檔會等 advisory lock | 帳號只給簽約的對象、可立即撤銷；README 寫明由超級使用者收回這些函式的做法。**既有送件帳號也一樣**，建議開 backlog 一起處理 |
+## 受影響的既有驗收測試（已 grep 導覽、受眾頁、`pool`、角色、schema 權限）
+| 測試檔 | 跟新契約哪裡矛盾 | 交給哪張單改寫 |
+|---|---|---|
+| 沒有一定要改的 | `A/user-auth-api/RoleMatrixAcceptanceTest` 只加新端點的列；`WA/shell/shell.test.tsx` 用編輯者、`WA/field-registry-ui/states` 只查包含，新導覽只給管理員；`WA/audience-builder-ui/{roles,list-view}` 沒有斷言受眾頁按鈕的完整清單；schema 驗收都固定版本或只查包含；`FieldSettingsStartupAcceptanceTest` 等自己指定執行緒數。開 export-list-ui 時實跑確認，那時 suppression-list-ui、entry-hold-ui 已改過導覽 | 加列：export-core-api |
+## 檔案分工與派工順序（驗收目錄 = `A/<task_id>/` 或 `WA/<task_id>/`；同時跑 Docker 驗收的單不超過 2 張）
+| task_id（負責） | 負責檔案 | 驗收重點 | 相依／平行／跟進行中的單重疊 |
+|---|---|---|---|
+| export-ui（designer） | `docs/ui/export.md`、`docs/ui/export/` | 見下「畫面與角色」 | 本單合併後；與後端平行。無重疊 |
+| export-core-api（backend） | `V21__audience_export.sql`、`J/export/**`、`J/persistence/JdbcExportStore`、`J/audience/AudienceQueries`、`J/suppression/SuppressionSql`（加「有沒有值」）、`J/security/SecurityConfig`、`J/common/web/{ErrorCode,ApiExceptionHandler}`、`application.yml`、`application-test.yml`、`.env.example`、`.coverage-exempt`、`api/src/test/java/com/cdp/export/` | 契約 §1～§5（讀取方端點除外；角色與錯誤碼一次加好）：計數等式、識別碼挑選、狀態未知、版本固定；CSV 對照表逐列、BOM、檔名；下載中途失敗連線中斷（真的起伺服器測）；到期前後（改資料庫的時間）、刪除失敗後補刪；三次失敗；錯誤與 log 不含名單內容 | 本單合併後。suppression-send-api（進行中）**無重疊**：它有 `J/{delivery,engine,journey}`、`PiiMasker` 與 `api/src/test/java/com/cdp/persistence/`，所以本單的儲存測試放 `com/cdp/export/` |
+| export-outbound-api（backend） | `V22__outbound.sql`、`J/export/**`、`J/persistence/JdbcExportStore`、`tools/outbound/**`、`compose.yaml`（`test` 服務多掛 `tools/outbound`，同 `tools/landing`）、`api/src/test/java/com/cdp/export/` | 契約 §3 的讀取方端點、§6 全部：權限逐項、兩個帳號互看不到、到期、收回、撤銷、同名重建、放好後才封鎖；三支腳本實跑，判斷式比照 `sender-revoke.sql` | export-core-api 合併後（同改 `J/export/**`）。無重疊；`compose.yaml` 是受保護檔 |
+| export-list-ui（frontend） | `W/pages/exports/**`、`W/pages/audience/**`、`W/{App.tsx,router.ts}`、`W/components/**`、`W/api/{types,client}.ts`、`W/styles/app.css` | 匯出、進度、下載、出件區、紀錄；三種角色；錯誤碼 | export-ui 合併後；契約 mock，與後端平行。**跟 canvas-audience-ui（PR #432）重疊**：`W/api/{types,client}.ts`、`W/styles/app.css`；跟排在它後面的 entry-hold-ui、suppression-list-ui 另重疊 `App.tsx`、`router.ts`、`components/**`，跟 canvas-message-type-ui 重疊 `app.css`。排在這四張之後 |
+| export-integration（frontend＋qa 寫測試） | `WA/integration/export-integration/`、`A/export-integration/` | 布告欄驗收條件 4（匯出部分）、5、6：上傳退訂名單 → 匯出沒有他們 → 放到出件區 → 以帳號讀到、讀不到其他 → 到期都讀不到、紀錄還在 | 以上全部、suppression-integration |
+## 畫面與角色（designer 要補）
+| 畫面 | 管理員 | 編輯者、檢視者 |
+|---|---|---|
+| 受眾頁標頭「匯出名單」（UI 規格原本預留的位置） | 可按；製作中的那一份看得到進度 | 停用＋一行原因（只有管理員能匯出） |
+| 匯出：勾識別碼（旁邊寫幾人有、幾人有兩個以上）、勾屬性（預設全不勾，標敏感等級，高度敏感不可選）、摘要（受眾幾人 → 扣封鎖 → 扣沒識別碼 → 放進名單、其中狀態未知幾人） | 可用。確認前寫明是明文個資、7 天與 180 天 | 直接開網址：整頁說明 |
+| 匯出紀錄（清單、單筆）：狀態、計數、下載、期限、誰下載過、放到出件區與收回、製作失敗與重做 | 導覽「資料設定」多一項 | 導覽不列；直接開網址：整頁說明 |
+| 出件區：選帳號、已撤銷與已刪除的帳號、一個帳號都沒有（請維運建立）、之後又有 N 人被封鎖 | 在單筆匯出裡 | 看不到 |
+## 自行決定（可逆、在範圍內）
+| 項目 | 決定 |
+|---|---|
+| 勾了好幾種識別碼 | 有其中一種就放進名單，沒有的留空；每種各有幾人列在摘要。同一種有好幾個時只給最近加入的一個，一人一列，不會重複發送 |
+| 狀態未知怎麼算 | 平台只有退訂欄位這個訊號：每個退訂欄位都沒值的人。沒指定退訂欄位時全部算未知 |
+| 出件區看得到哪些 | 名單放給指定的帳號，不是所有帳號共用一區（D-105「指定的名單」取較嚴的） |
+| CSV 7 天 | 平台不留檔，7 天後不再產生；快照照 D-104 留到 180 天 |
+| 客戶 ID、手機格式、提前刪除 | 不輸出平台客戶 ID；手機一律 `+886…`；沒有「提前刪除」，可以收回出件區 |
+## 待甲方決定／需要調查
+- **待決定 1：標成「高度敏感」的欄位（例：身分證字號、健康資料）能不能匯出？** A 不能，要給就得先由管理員把欄位的敏感等級調低（欄位管理只記最後一次是誰改的）。B 管理員可以勾，多一次確認。選 A 最不容易出事，但真的需要時多一道手續；選 B 方便，但這類資料會以明文離開平台，收不回來。**建議 A**：受眾樣本也不顯示這類欄位（D-107）。選 B 要改契約 §3 一條、匯出畫面多一個確認
+- **待決定 2：名單做好之後才退訂的人，還給不給？** A 不給：之後下載 CSV、出件區來讀，都拿掉當下被封鎖的人。B 照給：名單維持做好當時的樣子。選 A 比較不會發給剛退訂的人，但同一份名單前後兩次下載人數可能不同（畫面會寫差幾人）；選 B 人數固定，但快照留 180 天，半年內退訂的人都還在裡面。兩案都收不回已經拿走的名單。**建議 A**。選 B 要刪契約 §1 最後一條、`suppressed_since` 與 view 的封鎖判斷
+- 需調查：耗時（10 萬客戶、100 萬事件下製作、下載、出件區分批讀、`suppressed_since`）併入 `audience-perf-test`；其他無（各行銷平台要的手機格式與欄名是 DESIGN-04 需調查 6，等有實際對象再查）
+## 風險：出件區讀取沒有逐次紀錄（view 寫不了紀錄），只知道何時放給誰 → 需要時由維運開資料庫稽核；資料庫備份裡的名單不受 7／180 天控制 → 部署時備份保留期要一起定；V21、V22 只加不改，V22 建角色需要 `CREATEROLE`（V12 時已有，若之後收回就由維運先建角色）；資料庫還原後 `PUBLIC` 會重新有 `TEMPORARY`，建立腳本會擋
