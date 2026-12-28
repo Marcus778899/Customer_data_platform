@@ -57,10 +57,22 @@
 | Method | Path | Request | 成功 | 錯誤 |
 |---|---|---|---|---|
 | GET | `/api/v1/profiles/{profile_id}/suppression` | — | `200` `ProfileSuppression` | `404` `PROFILE_NOT_FOUND` |
-| GET | `/api/v1/suppressions` | 皆選填：`status`（預設 `ACTIVE`）、`source`、`matched`（bool：有沒有認到客戶）、`import_id`、`rule_id`、`q`（1–200 字，比對規則同 `profiles.md` §3：客戶 ID 或識別碼，完全相同才算）、`cursor`、`limit`（1–100，預設 20） | `200` `Page<Suppression>`＋`suppressed_customers`（目前被封鎖的客戶數）＋`unmatched_identifiers`（未解除、還沒認到客戶的相異識別碼數），兩個數字不受篩選影響；依 `created_at` 新到舊 | `400` |
+| GET | `/api/v1/suppressions` | 皆選填：`status`（預設 `ACTIVE`）、`source`、`matched`（bool：有沒有認到客戶）、`import_id`、`rule_id`、`q`（1–200 字，不可全是空白；見下「用 `q` 查人」）、`cursor`、`limit`（1–100，預設 20） | `200` `Page<Suppression>`＋`suppressed_customers`（目前被封鎖的客戶數）＋`unmatched_identifiers`（未解除、還沒認到客戶的相異識別碼數），兩個數字不受篩選影響；依 `created_at` 新到舊 | `400` |
 | GET | `/api/v1/suppressions/{suppression_id}` | — | `200` `{ "suppression": Suppression, "same_person": Suppression[], "active_count": int, "as_of": time }`：`same_person` = 同一人未解除的封鎖，最新的 100 筆，新到舊（自己未解除時也算在內）；沒認到客戶時 = 同一識別碼的；`active_count` = 總筆數 | `404` `SUPPRESSION_NOT_FOUND` |
 | POST | `/api/v1/suppressions` | `profile_id`、`note`? | `201` `Suppression`（`MANUAL`）；這位客戶已有未解除的 `MANUAL` → `200` 回原來那筆，不改內容 | `400`、`404` `PROFILE_NOT_FOUND` |
-| POST | `/api/v1/suppressions/{suppression_id}/lift` | `active_count`、`as_of`（管理員看到的，取自上面兩個查詢）、`reason`（去前後空白後 1–200 字），皆必填 | `200` `{ "lifted_count": int }`：這個人的封鎖全部解除 | `400`、`404` `SUPPRESSION_NOT_FOUND`、`409` `SUPPRESSION_LIFTED`（帶的這筆已解除）／`SUPPRESSION_CHANGED`（跟管理員看到的不同） |
+| POST | `/api/v1/suppressions/{suppression_id}/lift` | `active_count`、`as_of`（管理員看到的，取自上面兩個查詢）、`reason`（去前後空白後 1–200 字），皆必填 | `200` `{ "lifted_count": int }`：這個人的封鎖全部解除 | `400`、`404` `SUPPRESSION_NOT_FOUND`、`409` `SUPPRESSION_LIFTED`（帶的這筆已解除，先檢查這項）／`SUPPRESSION_CHANGED`（跟管理員看到的不同） |
+
+- **用 `q` 查人**：`q` 依 `profiles.md` §3 的四種比對（正規化後完全相同，不做部分比對）換成候選的客戶 ID 與識別碼，回傳下面兩類的聯集，同一筆只列一次。歸屬看查詢當下；跟其他篩選是「且」（要查已解除的須帶 `status=LIFTED`）；排序與分頁照本端點；都沒有 → `200` 空清單
+  - 候選對到現在的客戶：這個人的封鎖全部列出，`target` 是他本人或他目前擁有的任一識別碼都算，不限於 `q` 的那一個
+  - 還不認得的識別碼：`target` 就是候選識別碼的那些
+- 例：Amy 的客戶 ID 是 `01JCXYZPROFILE00000000001`，擁有 `EMAIL` `amy@example.com`、`PHONE` `+886912345678`、`MEMBER_ID` `M-10023`。名單上有三筆：S1 上傳 `amy@example.com`（封鎖中）；S2 上傳 `+886987654321`（封鎖中，還不認得）；S3 在 Amy 的客戶頁標記（已解除）
+
+| `q`（其他篩選不帶） | 結果 |
+|---|---|
+| `Amy@Example.com`、`0912-345-678`、`M-10023`、Amy 的客戶 ID | S1（四種都一樣；加上 `status=LIFTED` → S3） |
+| `0987-654-321` | S2；這支電話之後歸到 Amy，本列與上一列的五種查法都回 S1、S2 |
+| `amy@`、`M-100`（只有一部分） | 空 |
+| `amy.work@example.com`（Amy 也在用，但平台沒有這筆識別碼） | 空：平台不知道這是 Amy |
 
 - 解除以人為單位、一個交易、不限筆數：帶他任一筆未解除的 `suppression_id`（客戶頁取 `active[0]`），同一人（範圍同 `same_person`）的全部一起解除，每一筆都記下操作者、時間與原因
 - 他目前未解除的筆數不等於 `active_count`，或有 `created_at` 晚於 `as_of` 的 → `409` `SUPPRESSION_CHANGED`，一筆都不解除；畫面重讀後再決定，看完才新加的封鎖不會在不知情下被解除。與解除同時寫入、來不及看到的那筆會留著，他仍被封鎖
@@ -99,12 +111,13 @@
 - 欄位須是 `ACTIVE` 的客戶屬性（`scope` = `PROFILE`），否則 `400`；同一欄位最多一條 `ACTIVE` 規則（→ `409` `SUPPRESSION_RULE_EXISTS`）、全部最多 10 條（→ `400`）。要改值就移除再指定
 - 比對：把資料的值（字串、數字、布林）轉成文字，去前後空白、不分大小寫後與 `values` 相同就算；`true` 與 `"TRUE"`、`1` 與 `"1"` 相同；數字依資料的寫法，`1.0` 與 `1` 不同。`values` = `null` 時去空白後不是空字串就算。缺值、物件、陣列不算
 - 值改回不是退訂值、屬性被刪除、欄位停用、規則被移除：都不解除既有封鎖。欄位停用時規則照常作用；規則 `ACTIVE` 時欄位不能改型別（`fields.md` §4）
-- 管理員解除後，來源重複送退訂值不會再封鎖；要先變成不是退訂值、再變回退訂值才會（D-110，待甲方決定；此處依建議案 A 寫）
+- 管理員解除後，來源重複送退訂值不會再封鎖；要先變成不是退訂值、再變回退訂值才會（D-110）
 - **重新指定**：同一欄位移除後再指定 = 新的規則（新 `rule_id`），現在符合的客戶每人加一筆，不管舊規則留下的還在不在、有沒有被解除過。例：客戶 A 因規則 R1 被封鎖 → 移除 R1（A 仍被封鎖，R1 的 `active_count` = 1）→ 重新指定得到 R2：R2 的 `active_count` = 1、A 的 `active_count` = 2；只整批解除 R1（§6）後 A 仍因 R2 被封鎖
 - 資料寫入與指定同時發生時，不漏任何一位：指定成功後，凡是值為退訂值、且之後沒有被管理員解除過的客戶都有封鎖
+- 指定與改型別、停用同一個欄位同時發生時，依先後處理，不會都用舊資料通過：指定先成功 → 改型別 `409` `FIELD_IN_USE`，停用照常成功；改型別或停用先成功 → 指定依新的型別與狀態檢查，不符就 `400`
 - 送件方不必改格式；沒有退訂欄位、或值不是退訂值的客戶 = 未封鎖（含「不知道有沒有同意」的人）
 
-## §6 整批解除（D-109，待甲方決定；依建議案 A 寫，選 B 就刪掉本節）
+## §6 整批解除（D-109）
 
 | Method | Path | Request | 成功 | 錯誤 |
 |---|---|---|---|---|
