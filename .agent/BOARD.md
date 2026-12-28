@@ -150,7 +150,9 @@
 | audience-entry-engine | backend | done | 0 | PR #412 |
 | canvas-card-ui | frontend | done | 2 | PR #413 |
 | entry-baseline-design | architect | done | 0 | PR #416 |
-| canvas-audience-ui | frontend | in-progress | 0 |  |
+| canvas-audience-ui | frontend | blocked | 0 | 驗收測試已寫好（fc6ae71），lock 被派工單追加段的兩行說明擋下，等甲方刪除（同 D-088） |
+| advance-retry-fix | backend | qa | 0 | PR #420；qa B 與 CI 中 |
+| suppression-design | architect | qa | 0 | PR #419；qa B 中，待甲方決定 D-109、D-110 後送核可 |
 
 ## 卡住／待甲方決定
 
@@ -255,6 +257,7 @@
 - 2026-12-28 entry-baseline-design（PR #416）結果：後端修正拆成兩張可平行的單 advance-retry-fix、field-type-lock-api（欄位型別鎖），都排在 audience-integration 之前，內容見 docs/design/audience.md 派工表；field-type-lock-api 的驗收測試範圍要加 api/src/test/java/com/cdp/acceptance/journey-audience-api/PinnedVersionAcceptanceTest.java。entry-hold-ui 契約合併後可對 mock 開工，不必等 advance-retry-fix，仍要等 canvas-audience-ui。開 audience-perf-test 時加量：大量進度同時到期又都逾時的延後時間
 - entry-baseline-design qa 建議：開 field-type-lock-api 時背景寫明間接引用或多個固定受眾時 detail 要寫哪一個受眾、並留意 DictionarySetup.enableField 可能拿到 409（建議 3、5）；下一張 designer 單評估暫停延續時「不會進入」人數多算的文案、FIELD_IN_USE 較長 detail 的版面（建議 2、4）；見 .agent/reports/entry-baseline-design.qa.md
 - entry-baseline-design review：開 field-type-lock-api 時背景寫明 detail 寫條件裡直接用到該欄位的固定受眾與版本（同旅程多個依名稱取第一個）、查旅程加 deleted_at IS NULL；發版前 security 確認 EventReactor、EventDispatcher 的資料庫錯誤 log 與事件失敗紀錄會不會帶出條件的值（建議 6）；見 .agent/reports/entry-baseline-design.review.md
+- 注意：ae task amend 的「驗收測試」「負責檔案」欄位後面接的說明行也會被當成同一欄位，行內反引號文字全被當路徑（canvas-audience-ui、D-088 各撞一次）；追加時路徑欄位放最後，說明寫在前面且不用反引號
 
 ## 注意事項（踩過的坑）
 
