@@ -60,6 +60,7 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
     private final OutboxStore outbox;
     private final Clock clock;
     private final AudienceMembership audiences;
+    private final SuppressionLookup suppressions;
 
     public DefaultEnrollmentAdvancer(
             StateStore stateStore,
@@ -68,7 +69,9 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
             ProfileReadStore profiles,
             OutboxStore outbox,
             Clock clock,
-            AudienceMembership audiences) {
+            AudienceMembership audiences,
+            SuppressionLookup suppressions) {
+        this.suppressions = suppressions;
         this.audiences = audiences;
         this.stateStore = stateStore;
         this.journeys = journeys;
@@ -199,6 +202,8 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
                             audiences.isPinnedMember(
                                     segmentId, journey.audienceVersions(), current.profileId(), now));
                 }
+                boolean suppressed =
+                        requirements.needsSuppression() && suppressions.isSuppressed(current.profileId());
                 NodeContext context =
                         new NodeContext(
                                 current.enrollmentId(),
@@ -215,7 +220,8 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
                                 signal,
                                 now,
                                 current.journeyId(),
-                                journey.audienceVersions());
+                                journey.audienceVersions(),
+                                suppressed);
                 result = impl.execute(context);
             } catch (RuntimeException e) {
                 // 暫時性的資料庫錯誤（例：受眾查詢逾時）：整批回滾，之後重來
@@ -248,6 +254,10 @@ public class DefaultEnrollmentAdvancer implements EnrollmentAdvancer {
             switch (result.status()) {
                 case ADVANCE -> {
                     String next = target(def, result.outPort());
+                    // 沒接「被略過時」就走「送出後」的下一步；軌跡的 out_port 仍記 skipped（journeys.md §4.4）
+                    if (next == null && "skipped".equals(result.outPort())) {
+                        next = target(def, "sent");
+                    }
                     if (next == null) {
                         return terminate(
                                 current,

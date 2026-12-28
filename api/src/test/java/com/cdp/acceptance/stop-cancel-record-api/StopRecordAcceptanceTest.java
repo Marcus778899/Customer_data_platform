@@ -41,7 +41,7 @@ class StopRecordAcceptanceTest extends StopCancelBase {
         JsonNode items = deliveries(e);
         assertThat(items).hasSize(1);
         assertCancelled(items.get(0), "JOURNEY_STOPPED", clock.instant());
-        assertThat(items.get(0).path("message_type").isNull()).isTrue();
+        assertThat(items.get(0).path("message_type").asString()).isEqualTo("MARKETING");
 
         // 進度詳情的 delivery_history 也看得到
         JsonNode hist = deliveryHistory(e);
@@ -56,7 +56,7 @@ class StopRecordAcceptanceTest extends StopCancelBase {
         assertThat(row.get("status")).isEqualTo("CANCELLED");
         assertThat(row.get("cancel_reason")).isEqualTo("JOURNEY_STOPPED");
         assertThat(row.get("channel_type")).isNotNull();
-        assertThat(row.get("message_type")).isNull();
+        assertThat(row.get("message_type")).isEqualTo("MARKETING");
         assertThat(row.get("skip_reason")).isNull();
         assertThat(row.get("delivery_id")).isNull();
 

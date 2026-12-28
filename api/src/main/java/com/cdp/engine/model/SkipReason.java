@@ -7,5 +7,7 @@ public enum SkipReason {
     QUIET_HOURS,
     PRIORITY_LOST,
     BUDGET_EXCEEDED,
-    KILL_SWITCH
+    KILL_SWITCH,
+    /** 客戶在封鎖名單（journeys.md §4.4）。 */
+    SUPPRESSED
 }

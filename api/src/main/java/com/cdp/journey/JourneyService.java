@@ -90,12 +90,17 @@ public class JourneyService {
 
         String journeyId = request.journeyId();
         boolean existing = journeyId != null;
+        // 比對交易通知節點用：建版前的最新版本
+        JourneyDefinition base = null;
         if (!existing) {
             journeyId = ids.newId();
         } else {
             JourneyRow row = lockExisting(journeyId);
             if (row.status() == JourneyStatus.ABORTED) {
                 throw new ApiException(ErrorCode.JOURNEY_ABORTED, "這個旅程已停止，不能再建立新版本。");
+            }
+            if (row.latestVersion() != null) {
+                base = store.find(journeyId, row.latestVersion()).orElse(null);
             }
         }
 
@@ -121,7 +126,8 @@ public class JourneyService {
         } else {
             journeys.insertPublished(journeyId, saved.version(), now);
         }
-        reviews.insert(policy.adminKeyRecord(ids.newId(), journeyId, saved.version(), now));
+        reviews.insert(policy.adminKeyRecord(ids.newId(), journeyId, saved.version(), now)
+                .withTransactionalNodes(TransactionalNodes.list(request.nodes(), base)));
         entries.published(journeyId, saved.version());
         return new JourneyCreatedResponse(
                 saved.journeyId(), saved.version(), saved.status(), saved.publishedAt());

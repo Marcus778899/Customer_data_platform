@@ -15,13 +15,18 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.cdp.delivery.DeliveryTask;
+import com.cdp.delivery.DeliveryTaskStatus;
+import com.cdp.delivery.DeliveryTaskStore;
 import com.cdp.delivery.OutboxEntry;
 import com.cdp.delivery.OutboxStatus;
 import com.cdp.delivery.OutboxStore;
+import com.cdp.delivery.channel.ChannelAdapter;
 import com.cdp.engine.DuplicateEnrollmentException;
 import com.cdp.engine.StateStore;
 import com.cdp.engine.Timer;
 import com.cdp.engine.model.DeliveryRecord;
+import com.cdp.engine.model.DeliveryStatus;
 import com.cdp.engine.model.EnrollmentState;
 import com.cdp.engine.model.EnrollmentStatus;
 import com.cdp.engine.model.EnrollmentTrace;
@@ -33,7 +38,7 @@ import com.cdp.engine.runtime.EngineJourneyRuntime;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
-/** enrollment_record + node_trace；save 內呼叫 Timer 與 OutboxStore（同一交易）。 */
+/** enrollment_record + node_trace；save 內呼叫 Timer、OutboxStore 與略過紀錄（同一交易）。 */
 @Repository
 public class JdbcStateStore implements StateStore, EngineJourneyRuntime.ReentryStore {
 
@@ -65,8 +70,18 @@ public class JdbcStateStore implements StateStore, EngineJourneyRuntime.ReentryS
     private final JsonMapper json;
     private final Timer timer;
     private final OutboxStore outbox;
+    private final DeliveryTaskStore tasks;
+    private final ChannelAdapter channel;
 
-    public JdbcStateStore(JdbcClient jdbc, JsonMapper json, Timer timer, OutboxStore outbox) {
+    public JdbcStateStore(
+            JdbcClient jdbc,
+            JsonMapper json,
+            Timer timer,
+            OutboxStore outbox,
+            DeliveryTaskStore tasks,
+            ChannelAdapter channel) {
+        this.tasks = tasks;
+        this.channel = channel;
         this.jdbc = jdbc;
         this.json = json;
         this.timer = timer;
@@ -366,6 +381,10 @@ public class JdbcStateStore implements StateStore, EngineJourneyRuntime.ReentryS
             List<OutboxEntry> entries = new ArrayList<>(effects.size());
             for (int i = 0; i < effects.size(); i++) {
                 Effect effect = effects.get(i);
+                if (effect instanceof Effect.RecordSkippedMessage skipped) {
+                    recordSkipped(s, trace.nodeId(), seq, skipped);
+                    continue;
+                }
                 entries.add(
                         new OutboxEntry(
                                 effect.idempotencyKey(),
@@ -385,6 +404,42 @@ public class JdbcStateStore implements StateStore, EngineJourneyRuntime.ReentryS
             }
             outbox.insertAll(entries);
         }
+    }
+
+    /** 走到節點時就擋下的訊息：沒有對外動作，不進 outbox，紀錄與進度同一交易（suppression 設計做法 #5）。 */
+    private void recordSkipped(EnrollmentState s, String nodeId, long seq, Effect.RecordSkippedMessage m) {
+        Instant at = s.updatedAt();
+        tasks.insertIfAbsentAndLock(
+                new DeliveryTask(
+                        m.idempotencyKey(),
+                        s.enrollmentId(),
+                        s.journeyId(),
+                        s.journeyVersion(),
+                        nodeId,
+                        seq,
+                        m.templateId(),
+                        m.channelId(),
+                        channel.channelType(),
+                        m.messageType(),
+                        DeliveryTaskStatus.SKIPPED,
+                        m.skipReason(),
+                        null,
+                        at,
+                        at,
+                        at));
+        tasks.appendDeliveryHistory(
+                s.enrollmentId(),
+                new DeliveryRecord(
+                        nodeId,
+                        seq,
+                        m.templateId(),
+                        channel.channelType(),
+                        m.channelId(),
+                        m.messageType(),
+                        DeliveryStatus.SKIPPED,
+                        m.skipReason(),
+                        at,
+                        null));
     }
 
     /** effect_type 明確對照（spec 07 §10）：改類別名不會悄悄改變已寫入的值。 */

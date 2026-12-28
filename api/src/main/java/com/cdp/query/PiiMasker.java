@@ -32,7 +32,9 @@ public class PiiMasker {
                     "idempotency_key",
                     "segment_id",
                     "segment_version",
-                    "segment_memberships");
+                    "segment_memberships",
+                    "message_type",
+                    "skip_reason");
 
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+$");
     private static final String MASK = "***";
