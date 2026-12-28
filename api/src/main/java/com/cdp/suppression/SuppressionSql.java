@@ -1,6 +1,11 @@
 package com.cdp.suppression;
 
-/** 「怎樣算被封鎖」與退訂值比對的唯一一份 SQL（suppression.md §1、§5；設計做法 #1、#2）。 */
+/**
+ * 「怎樣算被封鎖」與退訂值比對的 SQL（suppression.md §1、§5；設計做法 #1、#2）。
+ *
+ * <p>「被封鎖」有三份寫法，改定義要一起改：{@link #suppressedProfileIds}、{@link #suppressedAmong}、
+ * view {@code outbound.list_member}（V22__outbound.sql，改要另開 migration）。
+ */
 public final class SuppressionSql {
 
     /** 同 Java {@code String.strip()} 會去掉的空白（加上不換行空格）。 */
@@ -10,7 +15,10 @@ public final class SuppressionSql {
 
     private SuppressionSql() {}
 
-    /** 目前被封鎖的客戶（欄名 profile_id）：可接在 {@code in (…)} 或 {@code not exists} 的子查詢。 */
+    /**
+     * 目前被封鎖的客戶（欄名 profile_id）：可接在 {@code in (…)} 或 {@code not exists} 的子查詢。
+     * 另有 {@link #suppressedAmong} 與 view {@code outbound.list_member}，要一起改。
+     */
     public static String suppressedProfileIds() {
         return "select s.target_value as profile_id from suppression s"
                 + " where s.target_type = 'PROFILE' and s.lifted_at is null"

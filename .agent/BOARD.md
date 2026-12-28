@@ -168,8 +168,8 @@
 | entry-hold-ui | frontend | done | 1 | PR #444 |
 | export-core-api | backend | done | 0 | PR #449 |
 | export-ui | designer | done | 2 | PR #447 |
-| suppression-list-ui | frontend | review | 0 | PR #451；architect 退回 4 項（上傳沒回應時會認錯前一批、解除對象用舊資料、退訂欄位失敗原因說錯、沒欄名的檔案可能漏第一人），等 qa 結果一起修 |
-| export-outbound-api | backend | in-progress | 0 | Issue #452；qa 寫驗收測試中 |
+| suppression-list-ui | frontend | review | 2 | PR #451；architect APPROVE（fc3b7ab，必修 0），等第 3 輪 qa 與 CI |
+| export-outbound-api | backend | done | 0 | PR #453 |
 
 ## 卡住／待甲方決定
 
@@ -303,6 +303,13 @@
 - 下一張改旅程頁的前端單順手（entry-hold-ui 第 2 輪 qa 建議 1～3）：放行成功的提示跟 A／B 旅程頁共用一格會互相蓋掉、經旅程列表離開再回來就沒有提示；/entry-holds 送出中離開再回來，清單要按重新整理才移掉那張卡。下一張 designer 單：0 人恢復入口結果不明時的「查結果」文案（沒有人在等，不可寫這批客戶）
 - 開 export-outbound-api、audience-perf-test 時：接點照 .agent/reports/export-core-api.review.md（architect APPROVE 9d1bfa3）。建議 1～5 併入 export-outbound-api，負責檔案加 ApiExceptionHandler、J/common/web/、SuppressionSql。audience-perf-test 必量 100 萬人的預覽：上限是 CDP_AUDIENCE_QUERY_TIMEOUT（預設 10 秒），PGlite 量到 9.6 秒，很接近。v0.5.0 部署注意：甲方 .env 的 CDP_SCHEDULER_POOL_SIZE 改成 8（取代前面寫的 7），三個 CDP_EXPORT_* 可不填，ae check-env 可能列為缺少
 - 開 export-outbound-api 時一併處理（export-core-api qa 建議 1～3，.agent/reports/export-core-api.qa.md）：補行為條件、排除清單的受眾與已刪除受眾的匯出測試；期限設定沒帶單位時會被當毫秒（604800 變成 10 分鐘），要擋或寫明；欄名去重後仍可能重複。開 export-list-ui 時：接點以 .agent/reports/export-ui.review.md（c2b4786）的 5 點與 .agent/reports/export-ui.ruling.md 第 7 節優先，其餘照 .agent/tasks/export-ui.md 檔尾
+- 下一張 designer 單（suppression-list-ui 審查與 qa）：上傳查結果的「剛才沒有加入」改成「上傳紀錄裡還沒有這一批」；解除查結果後仍被封鎖時對話框直接回到表單、沒有說明；回報 open_questions 的新文案。開 canvas-message-type-ui、export-list-ui、suppression-integration 時：新增接點在 .agent/tasks/suppression-list-ui.md 檔尾追加的 architect 審查；結果不明的做法抄修好後的版本，不要抄 3a9f4dc 的時間比對
+- v0.5.0 部署注意（V22）：升級帳號要有 CREATEROLE；核心帳號不是超級使用者時先授權 pg_signal_backend；出件區帳號的 pg_hba.conf 與 TLS 照 tools/outbound/README.md；CDP_EXPORT_* 沒帶單位會拒絕啟動。開 audience-perf-test 時加量：出件區分批讀的兩種寫法（row_no 區間、ORDER BY row_no LIMIT），後者會隨名單大小平方變慢。下張 architect 單評估：契約 export.md §6 補建議用 row_no 區間分批讀
+- 開 export-list-ui、export-integration、audience-perf-test 時：接點照 .agent/reports/export-outbound-api.review.md。發版前請 security 判定：收件區帳號腳本的密碼可能進 log（backlog issue，出自 PR #453 審查建議 2）、出件區帳號用 EXPLAIN ANALYZE 看得到底表列數（建議 5）。v0.5.0 部署注意：建立第一個出件區帳號前確認密碼加密是 scram-sha-256、log 等級不低於 warning；資料庫搬到新主機後名單要重新放
+- 開 export-list-ui 時：「製作中的名單不要送 PUT、DELETE」這條接點作廢（523e41e 已改成立刻回應），其他接點仍照 .agent/tasks/export-outbound-api.md 檔尾追加的第 1 次審查。v0.5.0 部署注意更正：建立出件區帳號前不用再確認密碼加密方式（腳本已固定 scram-sha-256），log 等級仍要 warning 以上；收件區帳號腳本在 #454 修好前兩項都要確認
+- 開 export-list-ui 時：結果不明的判斷抄 suppression-list-ui 改好後的 judge()，把「排在 before 前面」換成「不在記下的那組 export_id 裡」，規則見 .agent/tasks/suppression-list-ui.md 檔尾追加的第 2 次仲裁。下一張 designer 單追認：上傳查結果 B、C、D 三種文案與 warn 樣式、「只有欄名，沒有名單」；評估上傳結果不明時離開頁面再回來要不要提醒。uat 目視：warn 樣式
+- v0.5.0 部署注意（出件區，qa 建議）：建立或換密碼腳本沒顯示密碼時，代表訊息等級設成 warning，要調回 notice 再換一次密碼；README 收回 PUBLIC 函式的區塊要用超級使用者跑，看到 no privileges could be revoked 代表沒生效。下張 architect 單：export.md §6 註明不可能回列的查詢（LIMIT 0）不會報 0A000
+- 開 export-list-ui 時：結果不明的做法照 .agent/reports/suppression-list-ui.review.md（architect APPROVE fc3b7ab）「開單接點」，取代第 2 次審查那張表；重點：找新匯出時讀到第一筆記下的 export_id 就要停，並測受眾有 100 筆以上匯出。下一張動到上傳頁的前端單順手：補翻頁測試（建議 1）。下一張 designer 單：再送被拒絕且有先前那一份時的說法（建議 2）。uat 目視：認不出是哪一份時完成卡佔整欄（375、1440）
 
 ## 注意事項（踩過的坑）
 

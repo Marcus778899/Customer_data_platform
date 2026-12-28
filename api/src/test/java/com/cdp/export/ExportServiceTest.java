@@ -22,12 +22,14 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import com.cdp.audience.AudienceQueries;
 import com.cdp.audience.AudienceStore;
 import com.cdp.audience.AudienceVersions;
 import com.cdp.common.IdGenerator;
 import com.cdp.common.web.ApiException;
+import com.cdp.common.web.DownloadAbortedException;
 import com.cdp.common.web.ErrorCode;
 import com.cdp.common.web.FieldError;
 import com.cdp.field.DataType;
@@ -50,7 +52,8 @@ class ExportServiceTest {
     private final FieldStore fields = mock(FieldStore.class);
     private final IdGenerator ids = () -> "NEWID";
     private final ExportService service = new ExportService(
-            store, audiences, versions, mock(AudienceQueries.class), fields, ids, Clock.fixed(NOW, ZoneOffset.UTC));
+            store, audiences, versions, mock(AudienceQueries.class), fields, ids, Clock.fixed(NOW, ZoneOffset.UTC),
+            mock(PlatformTransactionManager.class));
 
     private static ExportStore.Record ready(int exported, Instant csvExpires, Instant expires) {
         return new ExportStore.Record(
@@ -140,5 +143,89 @@ class ExportServiceTest {
         createFails("[\"F2\"]", "attributes[0]");
         createFails("\"F1\"", "attributes");
         verify(store, never()).insert(any());
+    }
+
+    private static final ExportStore.Account AGENCY = new ExportStore.Account("agency_a", 42L, true);
+
+    private void locked(ExportStore.Record record) {
+        when(store.find("E1")).thenReturn(Optional.of(record));
+        when(store.lockExport("E1")).thenReturn(Optional.of(record));
+    }
+
+    private void shareFails(ErrorCode code) {
+        assertThatThrownBy(() -> service.share("E1", "agency_a", new Caller("U1", true)))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo(code));
+        verify(store, never()).share(any(), any(), any(), any());
+    }
+
+    @Test
+    void share_checksExpiryBeforeTheAccount_andRefusesRevokedOnes() {
+        shareFails(ErrorCode.EXPORT_NOT_FOUND);
+        locked(ready(1, NOW, NOW));
+        shareFails(ErrorCode.EXPORT_EXPIRED);
+        locked(ready(1, NOW, NOW.plusSeconds(1)));
+        shareFails(ErrorCode.OUTBOUND_READER_NOT_FOUND);
+        when(store.account("agency_a")).thenReturn(Optional.of(new ExportStore.Account("agency_a", 42L, false)));
+        shareFails(ErrorCode.OUTBOUND_READER_REVOKED);
+    }
+
+    @Test
+    void share_recordsOnlyARealChange() {
+        locked(ready(1, NOW, NOW.plusSeconds(1)));
+        when(store.account("agency_a")).thenReturn(Optional.of(AGENCY));
+        service.share("E1", "agency_a", new Caller("U1", true));
+        verify(store, never()).insertReaderEvent(any(), any(), any(), any(), any(), any());
+
+        when(store.share("E1", AGENCY, "U1", NOW)).thenReturn(true);
+        service.share("E1", "agency_a", new Caller("U1", true));
+        verify(store).insertReaderEvent("NEWID", "E1", "U1", NOW, "SHARED", "agency_a");
+    }
+
+    @Test
+    void unshare_leavesExpiredExportsAlone_andReadersAreHidden() {
+        when(store.readers(List.of("E1")))
+                .thenReturn(Map.of("E1", List.of(new ExportViews.Reader("agency_a", "ACTIVE", null, NOW))));
+        locked(ready(1, NOW, NOW));
+        assertThat(service.unshare("E1", "agency_a", new Caller("U1", true)).readers()).isEmpty();
+        verify(store, never()).unshare(any(), any());
+
+        locked(ready(1, NOW, NOW.plusSeconds(1)));
+        when(store.unshare("E1", "agency_a")).thenReturn(true);
+        assertThat(service.unshare("E1", "agency_a", new Caller("U1", true)).readers()).hasSize(1);
+        verify(store).insertReaderEvent("NEWID", "E1", "U1", NOW, "UNSHARED", "agency_a");
+    }
+
+    private static ExportStore.Record unfinished(ExportStatus status) {
+        return new ExportStore.Record(
+                "E1", "S1", "受眾", 1, Map.of(), List.of(), status, null, 0, null, null, NOW, null, null, null, null);
+    }
+
+    @Test
+    void unfinishedExports_answerWithoutLockingTheRow() {
+        for (ExportStatus status : List.of(ExportStatus.PREPARING, ExportStatus.FAILED)) {
+            when(store.find("E1")).thenReturn(Optional.of(unfinished(status)));
+            shareFails(ErrorCode.EXPORT_NOT_READY);
+            assertThat(service.unshare("E1", "agency_a", new Caller("U1", true)).status())
+                    .isEqualTo(status);
+        }
+        verify(store, never()).lockExport(any());
+        verify(store, never()).unshare(any(), any());
+    }
+
+    @Test
+    void share_rechecksTheLockedRow() {
+        when(store.find("E1")).thenReturn(Optional.of(ready(1, NOW, NOW.plusSeconds(1))));
+        shareFails(ErrorCode.EXPORT_NOT_FOUND);
+        when(store.lockExport("E1")).thenReturn(Optional.of(ready(1, NOW, NOW)));
+        shareFails(ErrorCode.EXPORT_EXPIRED);
+    }
+
+    @Test
+    void outboundReaders_mapLoginToStatus() {
+        when(store.accounts()).thenReturn(List.of(AGENCY, new ExportStore.Account("agency_b", 43L, false)));
+        assertThat(service.outboundReaders())
+                .containsExactly(
+                        new ExportViews.OutboundReader("agency_a", "ACTIVE"),
+                        new ExportViews.OutboundReader("agency_b", "REVOKED"));
     }
 }

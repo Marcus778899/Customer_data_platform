@@ -21,7 +21,7 @@ public final class ExportViews {
             int consentUnknown,
             List<IdentifierCount> identifiers) {}
 
-    /** readers：出件區（export-outbound-api）之前一律是空的。 */
+    /** readers：依 name；EXPIRED 為空。 */
     public record Export(
             String exportId,
             String segmentId,
@@ -37,8 +37,14 @@ public final class ExportViews {
             Instant csvExpiresAt,
             Instant expiresAt,
             boolean csvAvailable,
-            List<Object> readers,
+            List<Reader> readers,
             Instant purgedAt) {}
+
+    /** 這份名單放給的帳號。status：ACTIVE、REVOKED、MISSING（當時放的那個帳號已經不在）。 */
+    public record Reader(String name, String status, UserRef sharedBy, Instant sharedAt) {}
+
+    /** 出件區帳號；status：ACTIVE、REVOKED。 */
+    public record OutboundReader(String name, String status) {}
 
     public record Detail(Export export, Integer suppressedSince) {}
 

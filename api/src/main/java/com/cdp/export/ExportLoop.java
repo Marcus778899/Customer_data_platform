@@ -47,6 +47,7 @@ public class ExportLoop implements SchedulingConfigurer {
     /** 同一件事每個程序只記一次。 */
     private final Set<String> overdue = ConcurrentHashMap.newKeySet();
     private final Set<String> stuck = ConcurrentHashMap.newKeySet();
+    private final Set<String> cleanupFailed = ConcurrentHashMap.newKeySet();
 
     public ExportLoop(
             ExportStore store,
@@ -199,7 +200,10 @@ public class ExportLoop implements SchedulingConfigurer {
                 // 這次刪到 0 列不代表沒有了：剩下的可能被別的執行個體鎖住
                 done = tx.execute(status -> store.markPurged(id, now()));
             } catch (RuntimeException e) {
-                log.warn("export cleanup failed export_id={} error={}", id, DbErrors.describe(e));
+                // 每輪都會重試：同一份只記一次，一直失敗由下面的 overdue 提醒
+                if (cleanupFailed.add(id)) {
+                    log.warn("export cleanup failed export_id={} error={}", id, DbErrors.describe(e));
+                }
             }
             if (!done && now().isAfter(expired.expiresAt().plus(OVERDUE)) && overdue.add(id)) {
                 log.error("export cleanup overdue export_id={}", id);
