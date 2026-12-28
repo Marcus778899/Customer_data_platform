@@ -1,11 +1,11 @@
 import type { Delivery, EnrollmentDetail, JourneyNode, JourneyVersion, ProfileDetail, TraceEntry } from '../../api/types'
 import { formatDuration, formatPlainTime, TERMINAL } from '../../format'
-import { cancelWhy, foldStopped, channelText, isoDurationText, nodeTypeText, skipReasonText, stepTitle } from '../../plain'
+import { blockedAt, cancelWhy, foldStopped, channelText, isoDurationText, nodeTypeText, skipReasonText, stepTitle } from '../../plain'
 
 /** 旅程定義的可用程度：ok = 可列「接下來」；其餘一律降級為只列已走過的步驟 */
 export type DefState = 'ok' | 'loading' | 'failed' | 'mismatch'
 
-export type StepKind = 'done' | 'now' | 'next' | 'err' | 'stopped' | 'cancel'
+export type StepKind = 'done' | 'now' | 'next' | 'err' | 'stopped' | 'cancel' | 'unsent'
 export interface StepVM {
   key: string
   kind: StepKind
@@ -139,9 +139,12 @@ function doneDesc(t: TraceEntry, d: EnrollmentDetail, def: JourneyVersion | null
     }
     case 'SendMessageNode': {
       const ds = deliveriesOf(d, t.seq)
+      const blocked = blockedAt(t, ds[0])
+      if (blocked === 'atNode') return '客戶在封鎖名單上，這則行銷訊息沒有發。旅程照常往下走，之後解除封鎖也不會補送。'
+      if (blocked === 'beforeSend') return '訊息已經排好，但送出前客戶被加入封鎖名單，所以沒有發。之後解除封鎖也不會補送。'
       if (ds.length === 0) return '這一步查不到訊息的發送紀錄，無法確認訊息有沒有送出。'
       const s = ds[0].status
-      if (s === 'SENT') return '訊息已送出。'
+      if (s === 'SENT') return ds[0].message_type === 'TRANSACTIONAL' ? '訊息已送出。這是交易通知，封鎖名單上的人也會收到。' : '訊息已送出。'
       if (s === 'PENDING') return '訊息已排入發送，還沒有送達。'
       if (s === 'FAILED') return '訊息發送失敗。'
       if (s === 'CANCELLED') {
@@ -213,6 +216,8 @@ export function buildSteps(d: EnrollmentDetail, def: JourneyVersion | null, now:
     } else if (t.node_type === 'SendMessageNode' && deliveriesOf(d, t.seq)[0]?.status === 'CANCELLED') {
       const at = deliveriesOf(d, t.seq)[0].attempted_at
       out.push({ ...base, kind: 'cancel', label: '已取消', desc: doneDesc(t, d, def), time: `${entered} → ${plainAt(at, now)} 取消` })
+    } else if (blockedAt(t, deliveriesOf(d, t.seq)[0])) {
+      out.push({ ...base, kind: 'unsent', label: '未發送', desc: doneDesc(t, d, def), time: entered })
     } else {
       out.push({ ...base, kind: 'done', label: '已完成', desc: doneDesc(t, d, def), time: entered })
     }
@@ -273,6 +278,55 @@ export function customerLabel(d: EnrollmentDetail, profile?: ProfileDetail): { t
 /** 軌跡裡是否走過發送訊息步驟 */
 export const walkedSend = (d: EnrollmentDetail) => d.trace.some((t) => t.node_type === 'SendMessageNode')
 
+/** 因封鎖沒發的則數：發送紀錄，加上紀錄不在最新一批、軌跡看得出走到節點就擋下的步驟 */
+function blockedCount(d: EnrollmentDetail): number {
+  const inHistory = d.delivery_history.filter((x) => x.status === 'SKIPPED' && x.skip_reason === 'SUPPRESSED').length
+  return inHistory + d.trace.filter((t) => deliveriesOf(d, t.seq).length === 0 && blockedAt(t)).length
+}
+
+/** 有訊息因封鎖沒發（沒有排隊中的）：封鎖與其他原因分開算 */
+function blockedRow(d: EnrollmentDetail, blocked: number, now: Date): SummaryRow {
+  const q = '訊息有送出嗎？'
+  const del = d.delivery_history
+  const sent = del.filter((x) => x.status === 'SENT')
+  const cancelled = del.filter((x) => x.status === 'CANCELLED')
+  const failed = del.filter((x) => x.status === 'FAILED').length
+  const others = del.filter((x) => x.status === 'SKIPPED' && x.skip_reason !== 'SUPPRESSED')
+  const by = (r: string) => cancelled.filter((x) => x.cancel_reason === r).length
+  const plainCancel = cancelled.length - by('JOURNEY_STOPPED') - by('ENROLLMENT_ENDED')
+  const parts: [number, string][] = [
+    [blocked, '客戶在封鎖名單上'],
+    [by('JOURNEY_STOPPED'), '因旅程被停止而取消'],
+    [by('ENROLLMENT_ENDED'), '因客戶中途結束而取消'],
+    [plainCancel, '已取消'],
+    [failed, '發送失敗'],
+    ...[...new Set(others.map((x) => x.skip_reason))].map(
+      (r): [number, string] => [others.filter((x) => x.skip_reason === r).length, r ? skipReasonText(r) : '被略過'],
+    ),
+  ]
+  const reasons = parts.filter(([n]) => n > 0)
+  const total = reasons.reduce((sum, [n]) => sum + n, 0)
+  const only = total === blocked
+  const list = `${reasons.map(([n, text]) => `${n} 則${text}`).join('、')}。`
+  const after = d.status === 'ABORTED' ? '之後不會再有新的訊息。' : ''
+
+  if (sent.length === 0) {
+    if (!only) return { q, strong: '沒有送出。', rest: `${list}${after}` }
+    const going =
+      d.status === 'COMPLETED' ? '旅程照常走完。' : d.status === 'WAITING' || d.status === 'ACTIVE' || d.status === 'PENDING' ? '旅程照常往下走。' : ''
+    return { q, strong: '沒有，客戶在封鎖名單上。', rest: `${blocked} 則行銷訊息${blocked > 1 ? '都' : ''}沒有發。${going}${after}` }
+  }
+  const latest = sent[0]
+  const name = latest.node_name ?? '發送訊息'
+  const at = `已於 ${plainAt(latest.attempted_at, now)} 送出`
+  const strong = `送出 ${sent.length} 則，${total} 則沒有發。`
+  if (!only) return { q, strong, rest: `${list}最近一則送出的是「${name}」，${at}。${after}` }
+  const rest = sent.every((x) => x.message_type === 'TRANSACTIONAL')
+    ? `客戶在封鎖名單上，行銷訊息不會發給他；「${name}」是交易通知，${at}。`
+    : `沒有發的是因為客戶在封鎖名單上；最近一則送出的是「${name}」，${at}。`
+  return { q, strong, rest: `${rest}${after}` }
+}
+
 function messageRow(d: EnrollmentDetail, now: Date): SummaryRow {
   const q = '訊息有送出嗎？'
   const del = d.delivery_history
@@ -281,14 +335,18 @@ function messageRow(d: EnrollmentDetail, now: Date): SummaryRow {
   const failed = del.filter((x) => x.status === 'FAILED')
   const cancelled = del.filter((x) => x.status === 'CANCELLED')
   const nameOf = (x: Delivery) => x.node_name ?? '發送訊息'
+  const blocked = blockedCount(d)
   if (pending.length > 0) {
     const waiting = d.status === 'WAITING' || d.status === 'ACTIVE' || d.status === 'PENDING'
     return {
       q,
       strong: waiting ? '還在排隊。' : '還沒有送達。',
-      rest: `「${nameOf(pending[0])}」已排入發送、尚未送出。若超過 10 分鐘仍沒送出，請聯絡技術人員。`,
+      rest: `「${nameOf(pending[0])}」已排入發送、尚未送出。若超過 10 分鐘仍沒送出，請聯絡技術人員。${
+        blocked > 0 ? `另有 ${blocked} 則因為客戶在封鎖名單上沒有發。` : ''
+      }`,
     }
   }
+  if (blocked > 0) return blockedRow(d, blocked, now)
   if (sent.length > 0) {
     const extra = sent.length > 1 ? `共 ${sent.length} 則已送出。` : ''
     const after = d.status === 'ABORTED' ? '之後不會再有新的訊息。' : ''
