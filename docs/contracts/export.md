@@ -1,0 +1,173 @@
+# 契約：名單匯出與出件區（v1，v0.5.0）
+
+<!-- 唯一的真相：§1～§5 是前後端的 HTTP 介面，§6 是出件區帳號與核心之間的介面（PostgreSQL view）。設計取捨見 docs/design/export.md；規則 docs/domain/rules.md「名單匯出」；DDL 語意 spec 07 §12「V21」「V22」 -->
+
+- 通用規則、錯誤格式與錯誤碼：`journey-engine.md` §1、§5；受眾與版本：`audience.md`；「被封鎖」：`suppression.md` §1；識別碼：`profiles.md` §1.1；欄位：`fields.md`
+- 角色（`auth.md` §2）：全部只有 `ADMIN`。查預覽、建立、下載、放到出件區、收回只收 session（紀錄要對得到人，Bearer → `403`）；其他 `GET` 另收管理金鑰
+- 標「**待決定 1**」「**待決定 2**」的條文依建議案寫，甲方回覆前可能改（選項見設計「待甲方決定」）
+- 除了 CSV 與出件區，任何回應、錯誤、log 都不含名單內容（識別碼、屬性值、客戶 ID）
+
+## §1 名單怎麼算
+
+一次匯出 = 建立當下把受眾算一次、存成名單快照；CSV 與出件區都讀這一份，不會隨受眾變動。
+
+| 步驟 | 規則 |
+|---|---|
+| 1 成員 | 建立時的受眾最新版本（含它引用的受眾，固定在建立當下的版本），以 `snapshot_at` 為「現在」計算 |
+| 2 扣掉被封鎖的 | 跟成員在同一時間點判斷 |
+| 3 扣掉沒有識別碼的 | 勾選的識別碼**一種都沒有**的人不放；至少有一種就放，沒有的那格留空，不用別種識別碼代替 |
+| 4 其餘放進名單 | 一人一列。狀態未知的人照放，只計數 |
+
+- 同一種識別碼有好幾個時只取一個：最近加入的，同時加入取 `value` 字典序最小的
+- 被封鎖又沒有識別碼的人只算在「被封鎖」
+- **狀態未知**：在名單裡、但所有 `ACTIVE` 退訂欄位（`suppression.md` §5）都沒有值的人；一個退訂欄位都沒指定時 = 全部。「有值」同該節 `values` = `null` 的比對
+- 快照做好**之後**才被封鎖的人（**待決定 2**）：每次下載 CSV、每次查出件區都查當下的封鎖名單，封鎖中的人不輸出；解除後恢復輸出。快照內容與 `counts` 不變。已經下載或讀走的收不回
+
+## §2 資料模型
+
+| 型別 | 欄位 | 型別 | 規則 |
+|---|---|---|---|
+| `ExportCounts` | `members` | int | 受眾人數 = `suppressed` + `no_identifier` + `exported` |
+| | `suppressed` `no_identifier` `exported` | int | §1 步驟 2、3、4 |
+| | `consent_unknown` | int | `exported` 裡狀態未知的人數 |
+| | `identifiers` | `{ "type", "people", "multiple" }[]` | 五種 `IdentifierType` 各一筆、固定順序（`profiles.md` §1）：沒被封鎖的成員裡有這種識別碼的人數、其中有兩個以上的人數；不受勾選影響 |
+| `ExportStatus` | — | enum | `PREPARING`（製作中）`READY` `FAILED`（終態）`EXPIRED`（終態；到了 `expires_at` 就是，不等實際刪除） |
+| `ExportColumn` | `kind` | enum | `IDENTIFIER`、`ATTRIBUTE` |
+| | `key` | string | `IdentifierType`，或屬性鍵 |
+| | `header` | string | CSV 欄名（§4），建立時固定 |
+| | `field_id` `data_type` `sensitivity` | string \| null | 只有 `ATTRIBUTE` 有值，建立當下的 |
+| `Export` | `export_id` | string（ULID） | |
+| | `segment_id` `segment_name` `segment_version` | string、string、int | 建立當下的；受眾之後改名、刪除都不變 |
+| | `status` | `ExportStatus` | |
+| | `failure` | enum \| null | `FAILED` 必有：`QUERY_TIMEOUT`（計算太久）`TOO_MANY_ROWS`（超過 1,000,000 人）`PROCESSING_FAILED` |
+| | `columns` | `ExportColumn[]` | 先識別碼（固定順序）、後屬性（依請求順序） |
+| | `counts` | `ExportCounts` \| null | 快照當下；`PREPARING`、`FAILED` 為 `null`，`EXPIRED` 保留 |
+| | `created_by` `created_at` | `UserRef`、time | |
+| | `snapshot_at` `csv_expires_at` `expires_at` | time \| null | 名單的時間、CSV 可下載到何時、快照保留到何時（§5）；`PREPARING`、`FAILED` 為 `null` |
+| | `csv_available` | bool | 現在能不能下載 |
+| | `readers` | `{ "name", "status", "shared_by", "shared_at" }[]` | 現在讀得到這份名單的出件區帳號，依 `name`；`status` 同 `OutboundReader`，另有 `MISSING`（帳號已從資料庫刪除）；`EXPIRED` 為 `[]` |
+| | `purged_at` | time \| null | 快照內容實際刪除的時間 |
+| `ExportEvent` | `event_id` `at` `actor` | string、time、`UserRef` | |
+| | `action` `reader` | enum、string \| null | `DOWNLOADED`（`reader` = `null`）、`SHARED`、`UNSHARED` |
+| `OutboundReader` | `name` `status` | string、enum | 資料庫帳號名稱；`ACTIVE`、`REVOKED`（已撤銷，不能登入） |
+
+`Export`（扣掉名單內容）與 `ExportEvent` 就是匯出紀錄：一直保留，沒有修改或刪除的 API。
+
+## §3 端點
+
+| Method | Path | Request | 成功 | 錯誤 |
+|---|---|---|---|---|
+| POST | `/api/v1/exports/preview` | `segment_id`、`identifiers`（`IdentifierType[]`，0–5 個） | `200` `{ "segment_version", "counts": ExportCounts, "as_of" }`；最新版本，不寫入。`identifiers` 為 `[]` 時 `exported` = 0 | `400`、`404` `AUDIENCE_NOT_FOUND`、`503` `AUDIENCE_QUERY_TIMEOUT` |
+| POST | `/api/v1/exports` | `segment_id`、`segment_version`（預覽拿到的）、`identifiers`（1–5 個）、`attributes`（`field_id[]`，0–50 個，必填、可為 `[]`） | `201` `Export`（`PREPARING`），背景製作 | `400`、`404` `AUDIENCE_NOT_FOUND`、`409` `AUDIENCE_CONFLICT`（版本不是最新）／`EXPORT_IN_PROGRESS`（同一人對同一受眾還有一份在製作） |
+| GET | `/api/v1/exports` | 皆選填：`segment_id`、`status`（逗號分隔）、`cursor`、`limit`（1–100，預設 20） | `200` `Page<Export>`，依 `created_at` 新到舊 | `400` |
+| GET | `/api/v1/exports/{export_id}` | — | `200` `{ "export": Export, "suppressed_since": int \| null }`：快照裡現在被封鎖的人數；不是 `READY` 為 `null`。現在會輸出的列數 = `exported` − `suppressed_since` | `404` `EXPORT_NOT_FOUND` |
+| GET | `/api/v1/exports/{export_id}/events` | `cursor`、`limit`（同上） | `200` `Page<ExportEvent>`，依 `at` 新到舊 | `400`、`404` |
+| GET | `/api/v1/exports/{export_id}/csv` | — | `200` CSV（§4） | `404`、`409` `EXPORT_NOT_READY`（`PREPARING`、`FAILED`）／`EXPORT_CSV_EXPIRED`（過了 `csv_expires_at`） |
+| GET | `/api/v1/outbound-readers` | — | `200` `{ "items": OutboundReader[] }`，依 `name`；沒有帳號 = `[]` | — |
+| PUT | `/api/v1/exports/{export_id}/readers/{name}` | — | `200` `Export`；已經放過 → 不變、不另記一筆 | `404` `EXPORT_NOT_FOUND`／`OUTBOUND_READER_NOT_FOUND`、`409` `EXPORT_NOT_READY`／`EXPORT_EXPIRED`／`OUTBOUND_READER_REVOKED` |
+| DELETE | `/api/v1/exports/{export_id}/readers/{name}` | — | `200` `Export`；本來就沒有 → 不變、不另記一筆。任何狀態都可收回 | `404` `EXPORT_NOT_FOUND` |
+
+- `attributes` 只收 `ACTIVE`、`scope` = `PROFILE` 的欄位；`identifiers`、`attributes` 不可重複。不符 → `400`，`errors[].field` 如 `attributes[2]`
+- **高度敏感（`RESTRICTED`）欄位不能匯出**（**待決定 1**）→ `400`，`message`「「身分證字號」是高度敏感欄位，不能匯出」。受眾條件用到高度敏感欄位不影響匯出。名單做好後才改成高度敏感的欄位，已做好的名單不變
+- 屬性預設不勾、個資欄位的提醒由前端做；API 只看送來的清單
+- 製作：`PREPARING` 在數秒內開始；逾時（`CDP_EXPORT_TIMEOUT`）與超過人數上限直接 `FAILED`，其他錯誤或服務重啟最多試 3 次。`FAILED` 不留任何名單內容；要重來就再建一份
+- 製作期間受眾被改、被刪、欄位被停用，都照建立當下的設定做完
+- `SHARED`、`UNSHARED` 與變更同一交易
+
+## §4 CSV
+
+| 項目 | 規則 |
+|---|---|
+| 標頭 | `Content-Type: text/csv; charset=utf-8`、`Cache-Control: no-store`、`Content-Disposition: attachment`，檔名 `<受眾名稱>-<snapshot_at 日期，平台時區，YYYYMMDD>.csv`（`filename*` UTF-8；受眾名稱裡的控制字元與 `\ / : * ? " < > \|` 換成 `_`；另給 ASCII 的 `filename="export-<export_id>.csv"`） |
+| 編碼與格式 | UTF-8 帶 BOM；逗號分隔、換行 CRLF（RFC 4180）；第一列是欄名；有值的格一律用 `"` 包住，內文的 `"` 寫兩次；沒有值 = 空格，不加引號 |
+| 識別碼欄名 | `EMAIL`「Email」、`PHONE`「手機」、`MEMBER_ID`「會員編號」、`LINE_USER_ID`「LINE 使用者 ID」、`DEVICE_ID`「裝置 ID」 |
+| 屬性欄名 | 欄位的 `display_name`；跟前面的欄名相同（不分大小寫）時加上代碼：`手機（mobile）` |
+| 值 | 原值，不遮罩；識別碼是正規化後的（手機 `+886912345678`）；字串照原文、數字與布林照 JSON 寫法、陣列與物件寫成 JSON；`null` 與沒有這個鍵 = 空格 |
+| 沒有客戶 ID | CSV 與出件區都不輸出平台的客戶 ID |
+
+**防止試算表把內容當公式**（欄名也適用）：先略過開頭的空白與控制字元，第一個字是 `=` `+` `-` `@` 或全形 `＝` `＋` `－` `＠`，或整格以 Tab、CR、LF 開頭 → 最前面加一個 `'`。整格符合 `^[+-]?[0-9]+(\.[0-9]+)?$` 的（手機、負數）不加。
+
+| 原值 | CSV 裡 | 原值 | CSV 裡 |
+|---|---|---|---|
+| `=1+1` | `"'=1+1"` | `+886912345678` | `"+886912345678"` |
+| `@SUM(A1)` | `"'@SUM(A1)"` | `-5` | `"-5"` |
+| ` =1+1`（前有空白） | `"' =1+1"` | `-` | `"'-"` |
+| `＝1+1` | `"'＝1+1"` | `王"小"明, A` | `"王""小""明, A"` |
+| `+1+cmd\|' /C calc'!A0` | `"'+1+cmd\|' /C calc'!A0"` | `["a","b"]`（陣列） | `"[""a"",""b""]"` |
+
+- 每次下載先寫好一筆 `DOWNLOADED`（誰、何時）才送出第一個位元組；寫不進去就不給檔案。中途失敗也算一次
+- 邊讀邊送，不在伺服器存檔。開始下載後才過期的照樣給完
+- 開始送出後出錯：直接中斷連線，瀏覽器顯示下載失敗；不會用一份看起來完整、其實缺列的檔案結束，也不會把錯誤內容接在檔案後面
+
+## §5 保留與刪除（D-104）
+
+| 內容 | 何時不能再讀 | 何時刪除 |
+|---|---|---|
+| CSV | `csv_expires_at` = `snapshot_at` + `CDP_EXPORT_CSV_RETENTION`（預設 7 天） | 平台不存 CSV 檔，過期後不再產生 |
+| 快照（識別碼、屬性值、客戶 ID） | `expires_at` = `snapshot_at` + `CDP_EXPORT_RETENTION`（預設 180 天）；API 與出件區都以時間判斷，不等刪除 | 過期後由背景分批刪除，刪完寫 `purged_at`；失敗就下一輪再試，過期滿 1 天還沒刪完記一筆 `log.error`（只有 `export_id`） |
+| `Export`、`ExportEvent` | 一直可查 | 不刪 |
+
+- 兩個期限在快照做好時寫進紀錄；之後改設定只影響新的匯出。設定不是正的期間、或 CSV 期限比快照長 → 後端拒絕啟動
+
+## §6 出件區（資料庫帳號讀的 view）
+
+- 連線：核心同一個 PostgreSQL 資料庫，schema `outbound`；每個讀取方一個帳號，是群組角色 `cdp_outbound_reader` 的成員，名稱符合 `^[a-z][a-z0-9_]{2,62}$`。一律 `sslmode=verify-full`
+- 只看得到管理員在 §3 放給**這個帳號**的名單；以 `session_user` 判斷，`SET ROLE` 改不了
+- 收回、到期、撤銷帳號、之後被封鎖（§1）都在下一次查詢生效；時間以資料庫時鐘為準
+
+| view | 欄位 | 說明 |
+|---|---|---|
+| `outbound.list` | `list_id` text、`name` text、`taken_at` `shared_at` `expires_at` timestamptz、`columns` jsonb | `list_id` = `export_id`，`name` = `segment_name`，`taken_at` = `snapshot_at`；`columns` = `ExportColumn[]`（只有 `kind` `key` `header` `data_type`） |
+| `outbound.list_member` | `list_id` text、`row_no` int、`identifiers` jsonb、`attributes` jsonb | 一人一列。`identifiers` 以 `IdentifierType` 為鍵，`attributes` 以屬性鍵為鍵、保留 JSON 型別；沒有值的鍵不出現。不加 `'`（§4 只管 CSV）。`row_no` 在同一份名單內唯一、可用來分批讀，順序沒有意義、可能跳號 |
+
+| 出件區帳號做 | 結果 |
+|---|---|
+| 讀別的帳號的名單 | 0 列（不報錯，也看不出有沒有） |
+| 讀 `public`、`landing` 的任何表與 view | `permission denied` |
+| 對兩個 view `INSERT`、`UPDATE`、`DELETE`；建表、建暫存表 | 失敗 |
+
+| 帳號動作（代管方維運，D-105；不提供 API 或畫面） | 做法 | 效果 |
+|---|---|---|
+| 建立 | `tools/outbound/reader-create.sql`，給帳號名稱 | 產生隨機密碼只顯示一次；`LOGIN`、連線上限 5、`statement_timeout` 5 分鐘、預設唯讀交易；一開始讀不到任何名單。名稱已存在（含送件帳號）、或資料庫仍對 `PUBLIC` 開放 `TEMPORARY` → 失敗、什麼都不建 |
+| 撤銷 | `tools/outbound/reader-revoke.sql` | `NOLOGIN` 並中斷現有連線 |
+| 換密碼 | `tools/outbound/reader-rotate.sql` | 舊密碼立即失效；不會重新啟用已撤銷的帳號 |
+
+- 撤銷與換密碼只接受出件區帳號（`cdp_outbound_reader` 的直接成員、不帶 `ADMIN`、不是超級使用者、不是執行者本身），其他一律失敗
+- 帳號刪掉後用同一個名稱重建，是另一個帳號：看不到以前放給舊帳號的名單，管理員要重新放
+
+## §7 範例
+
+`POST /api/v1/exports` `{ "segment_id": "01JF0SEGMENT00000000000A1", "segment_version": 3, "identifiers": ["EMAIL", "PHONE"], "attributes": ["01JF0FIELD000000000000001"] }` → `201`（`status` = `PREPARING`）；完成後 `GET /api/v1/exports/01JG1EXP0RT000000000000001` → `200`
+
+```json
+{ "export": { "export_id": "01JG1EXP0RT000000000000001", "segment_id": "01JF0SEGMENT00000000000A1", "segment_name": "高價值沉睡客戶",
+    "segment_version": 3, "status": "READY", "failure": null,
+    "columns": [ { "kind": "IDENTIFIER", "key": "EMAIL", "header": "Email", "field_id": null, "data_type": null, "sensitivity": null },
+      { "kind": "IDENTIFIER", "key": "PHONE", "header": "手機", "field_id": null, "data_type": null, "sensitivity": null },
+      { "kind": "ATTRIBUTE", "key": "member_tier", "header": "會員等級", "field_id": "01JF0FIELD000000000000001", "data_type": "ENUM", "sensitivity": "PUBLIC" } ],
+    "counts": { "members": 42, "suppressed": 3, "no_identifier": 2, "exported": 37, "consent_unknown": 12,
+      "identifiers": [ { "type": "EMAIL", "people": 35, "multiple": 1 }, { "type": "PHONE", "people": 20, "multiple": 0 },
+        { "type": "MEMBER_ID", "people": 39, "multiple": 0 }, { "type": "LINE_USER_ID", "people": 0, "multiple": 0 }, { "type": "DEVICE_ID", "people": 0, "multiple": 0 } ] },
+    "created_by": { "user_id": "01JD0USER0000000000000002", "display_name": "營運主管" }, "created_at": "2026-12-28T03:00:00Z",
+    "snapshot_at": "2026-12-28T03:00:02Z", "csv_expires_at": "2027-01-04T03:00:02Z", "expires_at": "2027-06-26T03:00:02Z", "csv_available": true,
+    "readers": [ { "name": "agency_a", "status": "ACTIVE", "shared_by": { "user_id": "01JD0USER0000000000000002", "display_name": "營運主管" }, "shared_at": "2026-12-28T03:10:00Z" } ],
+    "purged_at": null },
+  "suppressed_since": 1 }
+```
+
+`GET …/csv`（37 − 1 = 36 列資料，前兩列）
+
+```text
+"Email","手機","會員等級"
+"amy@example.com","+886912345678","GOLD"
+"bob@example.com",,"SILVER"
+```
+
+以出件區帳號 `agency_a` 連線：
+
+```sql
+SELECT list_id, name, expires_at FROM outbound.list;
+SELECT identifiers ->> 'EMAIL' AS email, attributes ->> 'member_tier' AS tier
+FROM outbound.list_member WHERE list_id = '01JG1EXP0RT000000000000001' ORDER BY row_no;
+SELECT 1 FROM public.profile;  -- ERROR: permission denied for table profile
+```
