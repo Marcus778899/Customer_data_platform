@@ -275,6 +275,27 @@ class OutboundScriptsAcceptanceTest {
         }
     }
 
+    /** 資料庫預設 md5 時，PostgreSQL 18 的警告會帶整句 SQL（含明文密碼）：腳本要固定用 scram。 */
+    @Test
+    void createAndRotate_storeScram_andLeakNothing_evenWhenTheDatabaseDefaultsToMd5() throws Exception {
+        ops.execute("alter database " + DB + " set password_encryption = 'md5'");
+        try (Connection c = connect(CORE, CORE_PASSWORD)) {
+            assertThat(setting(c, "password_encryption")).as("情境：預設是 md5").isEqualTo("md5");
+        }
+        String reader = uniq();
+
+        for (String script : List.of(CREATE, ROTATE)) {
+            Out out = psql(script, CORE, reader);
+
+            assertThat(out.exit()).as(out.text()).isZero();
+            String password = shownPassword(out);
+            assertThat(out.text()).as(script).doesNotContain("WARNING");
+            assertThat(pg.getLogs()).as(script + " 的伺服器 log").doesNotContain(password);
+            assertThat((String) roleState(reader).get("rolpassword")).as(script).startsWith("SCRAM-SHA-256$");
+            connect(reader, password).close();
+        }
+    }
+
     @Test
     void revoke_withSignalPrivilege_leavesNoConnection_evenWhileTheAccountKeepsReconnecting() throws Exception {
         ops.execute("grant pg_signal_backend to " + CORE);

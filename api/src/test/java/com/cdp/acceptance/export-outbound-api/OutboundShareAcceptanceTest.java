@@ -302,6 +302,48 @@ class OutboundShareAcceptanceTest extends OutboundBase {
         assertThat(events(id).size()).isZero();
     }
 
+    /** 在另一條執行緒呼叫，最多等 10 秒：等製作完才回應就會逾時。 */
+    private Resp promptly(String method, String path) throws Exception {
+        String cookie = admin();
+        CompletableFuture<Resp> response = new CompletableFuture<>();
+        background(() -> {
+            try {
+                response.complete(as(cookie, method, path, null));
+            } catch (Exception e) {
+                response.completeExceptionally(e);
+            }
+        });
+        return response.get(10, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void whileTheListIsBeingProduced_shareAndUnshare_answerWithoutWaiting() throws Exception {
+        String group = "g" + uniq();
+        person(group, obj(), ident("MEMBER_ID", "m" + uniq()));
+        String id = create(audienceOf(group), List.of("MEMBER_ID"), List.of());
+        String reader = createReader();
+        String path = "/api/v1/exports/" + id + "/readers/" + reader;
+        admin();
+
+        CompletableFuture<Void> production;
+        // 製作停在讀封鎖名單，它的交易這時鎖著匯出那一列
+        try (Held held = blockProduction()) {
+            production = background(this::runLoop);
+            await("production holds the export row", this::someoneWaitsForLock);
+
+            assertProblem(promptly("PUT", path), 409, "EXPORT_NOT_READY");
+            JsonNode unchanged = ok(promptly("DELETE", path), 200);
+            assertThat(unchanged.path("export_id").asString()).isEqualTo(id);
+            assertThat(unchanged.path("status").asString()).isEqualTo("PREPARING");
+            assertThat(unchanged.path("readers").size()).isZero();
+            assertThat(production).as("製作還沒做完").isNotDone();
+        }
+        production.get(30, TimeUnit.SECONDS);
+        assertThat(export(id).path("status").asString()).isEqualTo("READY");
+        assertThat(readerRows(id)).isZero();
+        assertThat(events(id).size()).isZero();
+    }
+
     private boolean purged(String id) {
         return count("select count(*) from audience_export where export_id = ? and purged_at is not null", id) == 1;
     }

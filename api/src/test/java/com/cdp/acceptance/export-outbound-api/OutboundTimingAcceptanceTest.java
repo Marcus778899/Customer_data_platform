@@ -233,15 +233,24 @@ class OutboundTimingAcceptanceTest extends OutboundBase {
         }
     }
 
+    private boolean expiredInDatabase(String exportId) {
+        return jdbc.queryForObject(
+                "select clock_timestamp() > expires_at from audience_export where export_id = ?",
+                Boolean.class, exportId);
+    }
+
     @Test
     void openCursors_afterExpiry_onlyTheNeverFetchedPlainOneIsEmpty() throws Exception {
         Shared s = shared();
         try (Connection c = connect(s.reader())) {
             c.setAutoCommit(false);
+            // 到期時間要在宣告 cursor 之前定好：已開的 cursor 看不到之後的更新，只有時鐘會走
+            expireInDatabase(s.id(), "10 seconds");
             execute(c, "declare untouched cursor for " + CURSOR);
             execute(c, "declare started cursor for " + CURSOR);
             assertThat(fetch(c, "1", "started")).isEqualTo(1);
-            expireInDatabase(s.id(), "0 seconds");
+            assertThat(expiredInDatabase(s.id())).as("第一次取要在到期前，情境才成立").isFalse();
+            await("database clock passes expires_at", () -> expiredInDatabase(s.id()));
 
             assertThat(fetch(c, "all", "started")).isEqualTo(2);
             assertThat(fetch(c, "all", "untouched")).isZero();
