@@ -18,6 +18,13 @@ psql -X -v ON_ERROR_STOP=1 -v reader=<帳號> -d <資料庫> -f tools/outbound/<
 
 ## 前提
 
+- 群組角色 `cdp_outbound_reader` 與讀取帳號是**整個資料庫叢集共用**的。同一個叢集不要放兩套平台：會互相看到
+  對方的帳號名稱（讀不到對方的名單）
+- 群組角色若由維運先建好（不是 V22 建的），要授權給核心帳號，否則建立腳本會失敗：
+  `GRANT cdp_outbound_reader TO <核心帳號> WITH ADMIN OPTION;`
+- **密碼與伺服器 log**：建立、換密碼腳本固定用 `scram-sha-256`。另外保持 `log_min_messages` 為 `warning` 以上
+  （預設即是）：設成 `notice` 或更低時，「只顯示一次」的那行密碼也會進 log；`pg_stat_statements.track = all`
+  可能記下整句。這兩點依 PostgreSQL 的行為推得，沒有實測
 - **三支腳本都用建立 V22 的同一個帳號**（核心資料庫擁有者）執行。由超級使用者建的讀取帳號，核心帳號改不了、刪不掉
 - **撤銷要能中斷連線**：該帳號不是超級使用者時，先由超級使用者執行一次
 
@@ -55,18 +62,34 @@ local     all        +cdp_outbound_reader             reject
   `0A000`；工具有交易層級設定的（例：DuckDB 的 PostgreSQL 擴充）要改成 `READ COMMITTED`
 - `postgres_fdw` 固定用 `REPEATABLE READ` 以上、改不掉，**不能直接接**：用一般連線查詢後再匯入
 - 到期、收回只影響之後開始的查詢；已開的 cursor 照開始時的資料讀完
-- 大名單分批讀時用 `row_no` 的**區間**，每批成本只跟區間大小走；`row_no > x ORDER BY row_no LIMIT n`
-  每批都會掃過後面所有的列，名單越大越慢。`row_no` 可能跳號（被封鎖的人不輸出），先取上限再走完：
+- 大名單最快的讀法是**一個查詢讀完整份**；要分次取回就用伺服器端 cursor（同一個交易內）：
+
+  ```sql
+  BEGIN;
+  DECLARE c CURSOR FOR
+      SELECT row_no, identifiers, attributes FROM outbound.list_member WHERE list_id = '<list_id>';
+  FETCH 5000 FROM c;   -- 重複到沒有列
+  COMMIT;
+  ```
+
+  帳號預設 `statement_timeout` 與 `idle_in_transaction_session_timeout` 各 5 分鐘
+- 不能用 cursor、要分成多個查詢時，用 `row_no` 的**區間**；`row_no > x ORDER BY row_no LIMIT n` 會隨名單大小
+  平方變慢。`row_no` 可能跳號（被封鎖的人不輸出），先取上限再走完：
 
   ```sql
   SELECT max(row_no) FROM outbound.list_member WHERE list_id = '<list_id>';
   SELECT row_no, identifiers, attributes FROM outbound.list_member
   WHERE list_id = '<list_id>' AND row_no > 0 AND row_no <= 5000;   -- 下一批 5000～10000，直到超過上限
+  SELECT 1 FROM outbound.list WHERE list_id = '<list_id>';          -- 全部讀完後再查一次
   ```
+
+  最後一句有回傳，才算讀完整：中途到期或收回時，後面幾批是 0 列而且不報錯
 
 ## 監看
 
-- 出件區帳號長時間不結束的交易會讓資料庫清不掉已刪的列，必要時中斷：
+- 出件區帳號長時間不結束的交易會讓資料庫清不掉已刪的列，必要時中斷。下列查詢要用超級使用者或有
+  `pg_read_all_stats` 的帳號跑：核心帳號看不到別人的 `xact_start`，會什麼都查不到（依 PostgreSQL 規則推得，
+  沒有實測）。結果也可能列出超級使用者與核心帳號，中斷前先看清楚帳號名稱：
 
   ```sql
   SELECT pid, usename, xact_start, state FROM pg_stat_activity

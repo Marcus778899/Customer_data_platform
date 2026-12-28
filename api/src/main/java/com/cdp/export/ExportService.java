@@ -221,10 +221,14 @@ public class ExportService {
 
     /** export.md §3 的檢查順序：匯出存在、狀態、帳號存在、帳號沒撤銷。 */
     public ExportViews.Export share(String exportId, String reader, Caller caller) {
+        // 製作中的那一列由製作交易鎖著：先不上鎖看狀態，免得等到做完（READY 不會再變回來）
+        if (withoutValues(() -> find(exportId)).status() != ExportStatus.READY) {
+            throw notReady();
+        }
         return withoutValues(() -> tx.execute(status -> {
             ExportStore.Record record = lock(exportId);
             if (record.status() != ExportStatus.READY) {
-                throw new ApiException(ErrorCode.EXPORT_NOT_READY, "名單還沒做好或製作失敗。");
+                throw notReady();
             }
             // 拿到鎖之後才看時間：等鎖的期間可能已經到期
             Instant now = now();
@@ -244,6 +248,11 @@ public class ExportService {
     }
 
     public ExportViews.Export unshare(String exportId, String reader, Caller caller) {
+        // 不是 READY 就沒有指定可收回：不上鎖，直接回現況
+        ExportStore.Record current = withoutValues(() -> find(exportId));
+        if (current.status() != ExportStatus.READY) {
+            return view(current, now());
+        }
         return withoutValues(() -> tx.execute(status -> {
             ExportStore.Record record = lock(exportId);
             Instant now = now();
@@ -254,6 +263,10 @@ public class ExportService {
             }
             return view(record, now);
         }));
+    }
+
+    private static ApiException notReady() {
+        return new ApiException(ErrorCode.EXPORT_NOT_READY, "名單還沒做好或製作失敗。");
     }
 
     private ExportStore.Record lock(String exportId) {

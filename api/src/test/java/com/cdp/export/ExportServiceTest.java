@@ -148,6 +148,7 @@ class ExportServiceTest {
     private static final ExportStore.Account AGENCY = new ExportStore.Account("agency_a", 42L, true);
 
     private void locked(ExportStore.Record record) {
+        when(store.find("E1")).thenReturn(Optional.of(record));
         when(store.lockExport("E1")).thenReturn(Optional.of(record));
     }
 
@@ -192,6 +193,31 @@ class ExportServiceTest {
         when(store.unshare("E1", "agency_a")).thenReturn(true);
         assertThat(service.unshare("E1", "agency_a", new Caller("U1", true)).readers()).hasSize(1);
         verify(store).insertReaderEvent("NEWID", "E1", "U1", NOW, "UNSHARED", "agency_a");
+    }
+
+    private static ExportStore.Record unfinished(ExportStatus status) {
+        return new ExportStore.Record(
+                "E1", "S1", "受眾", 1, Map.of(), List.of(), status, null, 0, null, null, NOW, null, null, null, null);
+    }
+
+    @Test
+    void unfinishedExports_answerWithoutLockingTheRow() {
+        for (ExportStatus status : List.of(ExportStatus.PREPARING, ExportStatus.FAILED)) {
+            when(store.find("E1")).thenReturn(Optional.of(unfinished(status)));
+            shareFails(ErrorCode.EXPORT_NOT_READY);
+            assertThat(service.unshare("E1", "agency_a", new Caller("U1", true)).status())
+                    .isEqualTo(status);
+        }
+        verify(store, never()).lockExport(any());
+        verify(store, never()).unshare(any(), any());
+    }
+
+    @Test
+    void share_rechecksTheLockedRow() {
+        when(store.find("E1")).thenReturn(Optional.of(ready(1, NOW, NOW.plusSeconds(1))));
+        shareFails(ErrorCode.EXPORT_NOT_FOUND);
+        when(store.lockExport("E1")).thenReturn(Optional.of(ready(1, NOW, NOW)));
+        shareFails(ErrorCode.EXPORT_EXPIRED);
     }
 
     @Test

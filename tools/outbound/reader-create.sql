@@ -13,6 +13,8 @@ DECLARE
     v_reader   text := current_setting('outbound.reader');
     v_password text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
 BEGIN
+    -- 資料庫預設 md5 時，PostgreSQL 18 的警告會帶整句 SQL（含明文密碼）；只影響這個交易
+    SET LOCAL password_encryption = 'scram-sha-256';
     IF v_reader !~ '^[a-z][a-z0-9_]{2,62}$' THEN
         RAISE EXCEPTION 'reader name must match ^[a-z][a-z0-9_]{2,62}$';
     END IF;

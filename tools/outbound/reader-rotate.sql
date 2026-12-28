@@ -10,6 +10,8 @@ DECLARE
     v_reader   text := current_setting('outbound.reader');
     v_password text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
 BEGIN
+    -- 資料庫預設 md5 時，PostgreSQL 18 的警告會帶整句 SQL（含明文密碼）；只影響這個交易
+    SET LOCAL password_encryption = 'scram-sha-256';
     -- 只認直接成員且不帶 ADMIN（建立群組的帳號帶 ADMIN）；pg_has_role 對超級使用者一律成立，不可用
     IF v_reader = current_user OR v_reader = session_user OR NOT EXISTS (
         SELECT 1
