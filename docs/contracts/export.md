@@ -149,17 +149,24 @@
 
 **怎麼讀才完整**（SQL 見 §7；連線與工具設定見 `tools/outbound/README.md`）
 
-0 列不代表讀完，也不代表沒有人：名單到期或被收回之後，查詢不報錯，只回 0 列。
+名單到期或被收回之後，查詢不報錯，只回 0 列。所以 0 列不代表讀完，也不代表沒有人。**開始讀之前先查一次 `outbound.list`，記下 `shared_at`**，讀完後照下表判斷；開始前就查不到這份名單，就不用讀。
 
 | 讀法（依建議順序） | 適合 | 怎樣算讀完整 |
 |---|---|---|
-| 1. 一個查詢讀完整份 | 一般情況都先用這個 | 查詢沒有報錯。讀到一半才到期、收回或有人被封鎖，都不影響這一次 |
-| 2. cursor：同一個交易裡分次 `FETCH` | 名單太大，讀取方的記憶體放不下，或一個查詢會超過帳號的時間限制（見下表「建立」） | 宣告後馬上取第一批，一直取到沒有列，中間沒有報錯 |
-| 3. `row_no` 區間：拆成很多個查詢 | 工具不能用 cursor，或不能讓交易一直開著 | 開始前與讀完後各查一次 `outbound.list`：兩次都查得到這份名單，而且 `shared_at` 相同 |
+| 1. 一個查詢讀完整份 | 一般情況都先用這個 | 沒有報錯，而且有讀到列。一列都沒有：比 `shared_at` |
+| 2. cursor：同一個交易裡分次 `FETCH` | 名單太大，讀取方的記憶體放不下，或一個查詢會超過帳號的時間限制（見下表「建立」） | 宣告後馬上取第一批，一直取到沒有列；沒有報錯，而且有讀到列。一列都沒有：比 `shared_at` |
+| 3. `row_no` 區間：拆成很多個查詢 | 工具不能用 cursor，或不能讓交易一直開著 | 每一段都沒有報錯，而且不管讀到幾列都要比 `shared_at`，結果是「相同」 |
 
-- 讀法 1、2 一列都沒讀到時，也查一次 `outbound.list`：查得到 = 現在沒有可以給的人；查不到 = 已到期、被收回，或沒放給這個帳號
-- 讀法 3 要先取 `max(row_no)`，再每次讀一段號碼，直到超過它；某一段是 0 列不代表讀完。讀到一半到期或被收回，後面幾段都是 0 列、不報錯；收回後又重新放，只有中間幾段是 0 列，所以要比 `shared_at`。每一段各自拿掉當下被封鎖的人
-- 沒讀完整（報錯、斷線、`shared_at` 對不上）：丟掉已讀的，整份重讀
+比 `shared_at`：讀完後再查一次 `outbound.list`，跟開始前記下的比。
+
+| 結果 | 意思 | 接著做 |
+|---|---|---|
+| 相同 | 讀的期間名單一直都在 | 讀到的就是全部；一列都沒有 = 現在沒有可以給的人 |
+| 不同 | 讀的期間被收回，又重新放 | 丟掉已讀的，整份重讀 |
+| 查不到 | 已到期、被收回，或帳號被撤銷 | 丟掉已讀的，這份名單現在不能讀 |
+
+- 讀法 3 先取 `max(row_no)`，再每次讀一段號碼，直到超過它；中間某一段是 0 列也要繼續。`max(row_no)` 是空值就不用分段讀，直接比 `shared_at`。每一段各自拿掉當下被封鎖的人
+- 報錯或斷線：丟掉已讀的，整份重讀
 - 讀法 3 每一段都要重新判斷封鎖，通常比前兩種慢。不要改用 `ORDER BY row_no LIMIT n` 往後翻：每次都要處理後面所有的列，名單越大越慢。這裡只比較快慢，不保證要花多久
 
 | 帳號動作（代管方維運，D-105；不提供 API 或畫面） | 做法 | 效果 |
@@ -202,7 +209,7 @@
 以出件區帳號 `agency_a` 連線：
 
 ```sql
--- 有哪些名單
+-- 有哪些名單；記下要讀的那份的 shared_at
 SELECT list_id, name, shared_at, expires_at FROM outbound.list;
 
 -- 讀法 1：一個查詢讀完整份
@@ -216,11 +223,14 @@ DECLARE c CURSOR FOR
 FETCH 5000 FROM c;
 COMMIT;
 
--- 讀法 3：row_no 區間；第一句在開始前、讀完後各跑一次，比 shared_at
-SELECT shared_at FROM outbound.list WHERE list_id = '01JG1EXP0RT000000000000001';
+-- 讀法 3：row_no 區間
 SELECT max(row_no) FROM outbound.list_member WHERE list_id = '01JG1EXP0RT000000000000001';
 SELECT identifiers, attributes FROM outbound.list_member
-WHERE list_id = '01JG1EXP0RT000000000000001' AND row_no > 0 AND row_no <= 5000;  -- 下一段 5000～10000
+WHERE list_id = '01JG1EXP0RT000000000000001' AND row_no > 0 AND row_no <= 5000;  -- 下一段：> 5000、<= 10000
 
+-- 讀完後再查一次，比 shared_at（哪些情況要比見 §6）
+SELECT shared_at FROM outbound.list WHERE list_id = '01JG1EXP0RT000000000000001';
+
+-- 其他資料表讀不到
 SELECT 1 FROM public.profile;  -- ERROR: permission denied for table profile
 ```
