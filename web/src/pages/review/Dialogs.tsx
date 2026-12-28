@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { ApiError } from '../../api/client'
 import { RequestId } from '../../components/ui'
 import { friendlyTime } from '../../canvas/Banners'
+import { ApproveCounts, useDraftEntries } from './ApproveCounts'
 import { describeError } from './model'
 import { Dialog, TextField } from './Dialog'
 
@@ -95,7 +96,10 @@ export function SubmitDialog({
   draftVersion,
   onConfirm,
   onClose,
+  counts,
 }: {
+  /** 已經在受眾裡、不會進入的人數 */
+  counts?: ReactNode
   name: string
   publishedVersion: number | null
   draftVersion: number
@@ -114,6 +118,7 @@ export function SubmitDialog({
   }
   return (
     <Dialog title={`把「${name}」送審？`} onClose={onClose}>
+      {counts}
       <ul className="dlg-list">
         <li>會以草稿 v{draftVersion} 的目前內容送審。</li>
         <li>送審後草稿會鎖定；要再修改，請先撤回送審。</li>
@@ -134,15 +139,46 @@ export function SubmitDialog({
 
 // ---------- 核准 ----------
 export function ApproveDialog({
+  journeyId,
   version,
   publishedVersion,
   run,
   ...c
-}: Common & { version: number; publishedVersion: number | null; run: (note: string) => Promise<unknown> }) {
+}: Common & { journeyId: string; version: number; publishedVersion: number | null; run: (note: string) => Promise<unknown> }) {
   const [note, setNote] = useState('')
+  const [timedOut, setTimedOut] = useState(false)
   const r = useRun(c.onDone)
+  const { entries, nameOf } = useDraftEntries(journeyId)
+  const approve = () =>
+    void r.run(async () => {
+      try {
+        await run(note.trim())
+      } catch (e) {
+        // 核准當下要記下誰已經在受眾裡；算太久 = 沒有發佈、審核維持審核中（journeys.md §4.2 第 1 條）
+        if (e instanceof ApiError && e.code === 'AUDIENCE_QUERY_TIMEOUT') setTimedOut(true)
+        throw e
+      }
+    })
+  if (timedOut) {
+    const names = entries.map((e) => nameOf(e.segmentId)).filter(Boolean)
+    const other = r.error !== null && !(r.error instanceof ApiError && r.error.code === 'AUDIENCE_QUERY_TIMEOUT')
+    return (
+      <Dialog key="timeout" title="這次沒有發佈" onClose={c.onClose}>
+        <p>要先記下誰已經在{names.length ? names.map((n) => `「${n}」`).join('、') : '受眾'}裡，但算太久了。旅程還在審核中，沒有任何客戶進入。</p>
+        <p className="muted">請稍後再核准一次；一直不行，請編輯者減少受眾條件。</p>
+        {other && <Failure error={r.error} onReload={c.onReload} />}
+        <Actions>
+          <button type="button" className="btn secondary" data-autofocus="" onClick={c.onClose}>
+            關閉
+          </button>
+          <Confirm label="再核准一次" busy={r.busy} onClick={approve} />
+        </Actions>
+      </Dialog>
+    )
+  }
   return (
     <Dialog title={`核准並發佈 v${version}？`} onClose={c.onClose}>
+      <ApproveCounts journeyId={journeyId} entries={entries} nameOf={nameOf} />
       <ul className="dlg-list">
         <li>新進入的客戶從 v{version} 開始走</li>
         {publishedVersion !== null && <li>已在 v{publishedVersion} 等待中的客戶，照 v{publishedVersion} 走完，不受影響</li>}
@@ -152,7 +188,7 @@ export function ApproveDialog({
       <Failure error={r.error} onReload={c.onReload} />
       <Actions>
         <Cancel onClose={c.onClose} />
-        <Confirm label="核准並發佈" busy={r.busy} onClick={() => void r.run(() => run(note.trim()))} />
+        <Confirm label="核准並發佈" busy={r.busy} onClick={approve} />
       </Actions>
     </Dialog>
   )

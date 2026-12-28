@@ -11,7 +11,7 @@ export interface StepVM {
   kind: StepKind
   label: string
   title: string
-  icon: 'in' | 'wait' | 'send' | 'end' | 'other'
+  icon: 'in' | 'target' | 'wait' | 'send' | 'end' | 'other'
   desc: string | null
   time: string | null
   /** 同一節點出現 2 次以上時，這一列是第幾次經過（journey-engine §4.5 visit） */
@@ -31,9 +31,18 @@ export interface SummaryVM {
 }
 
 const iconOf = (type: string): StepVM['icon'] =>
-  type === 'EventSourceNode' ? 'in' : type === 'WaitDelayNode' ? 'wait' : type === 'SendMessageNode' ? 'send' : type === 'EndNode' ? 'end' : 'other'
+  type === 'EventSourceNode' ? 'in' : type === 'AudienceSourceNode' ? 'target' : type === 'WaitDelayNode' ? 'wait' : type === 'SendMessageNode' ? 'send' : type === 'EndNode' ? 'end' : 'other'
 
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null)
+
+/** 這個版本固定的受眾（名稱、版本）；查不到回 undefined，畫面改用替代句、不露 ID */
+export const audienceOf = (def: JourneyVersion | null, segmentId: unknown) => def?.audiences?.find((a) => a.segment_id === segmentId)
+
+/** 條件步驟判斷過的受眾：segment_id → 在不在 */
+export function membershipsOf(t: TraceEntry): [string, boolean][] {
+  const m = t.evaluated.segment_memberships
+  return m && typeof m === 'object' ? Object.entries(m as Record<string, unknown>).map(([id, v]) => [id, v === true]) : []
+}
 
 /** 白話時間（不附括號內的相對時間；D-079） */
 export const plainAt = (iso: string, now: Date) => formatPlainTime(iso, now, { relative: false })
@@ -44,6 +53,10 @@ function entryDelay(t: TraceEntry, def: JourneyVersion | null): string | null {
 }
 
 function entryTitle(t: TraceEntry, def: JourneyVersion | null): string | null {
+  if (t.node_type === 'AudienceSourceNode') {
+    const a = audienceOf(def, t.evaluated.segment_id)
+    if (a) return `進入受眾「${a.name}」，進入旅程`
+  }
   return stepTitle(t.node_type, t.node_name, t.node_type === 'WaitDelayNode' ? entryDelay(t, def) : null)
 }
 
@@ -139,6 +152,18 @@ function doneDesc(t: TraceEntry, d: EnrollmentDetail, def: JourneyVersion | null
     }
     case 'EndNode':
       return '這位客戶已走完整個旅程。'
+    case 'AudienceSourceNode': {
+      const version = audienceOf(def, t.evaluated.segment_id)?.version
+      return `平台檢查時發現他開始符合這個受眾${version === undefined ? '' : `（第 ${version} 版）`}。`
+    }
+    case 'ConditionNode': {
+      const way = t.out_port === 'yes' ? '，走「是」' : t.out_port === 'no' ? '，走「否」' : ''
+      const lines = membershipsOf(t).map(([id, member]) => {
+        const name = audienceOf(def, id)?.name
+        return name ? `他${member ? '在' : '不在'}「${name}」裡${way}。` : `他${member ? '在' : '不在'}條件指定的受眾裡${way}。`
+      })
+      return lines.length ? [...new Set(lines)].join('') : null
+    }
     default:
       return null
   }

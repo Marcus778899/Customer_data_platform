@@ -1,13 +1,17 @@
 // 右側節點屬性面板：名稱、各型別欄位、下一步（連線）、刪除。欄位標籤同設計稿 ed-*。
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { Issue } from '../api/types'
+import { AudiencePicker } from './AudiencePicker'
+import { AudienceSentence } from './AudienceSentence'
 import { CondLeafFields } from './CondLeafFields'
+import { DebounceField } from './DebounceField'
+import { EntryWay, type EntryType } from './EntryWay'
 import { useCanvasDict, useNames } from './dictionary'
 import { EventFilterEditor, type FilterHandle, type Locate } from './EventFilterEditor'
 import { EventSelect } from './EventSelect'
 import { FieldsState, NoFieldsNote } from './FieldNotes'
 import { TryIt } from './TryIt'
-import { conditionSentence, isAttrLeaf } from './tryEval'
+import { conditionSentence, isAttrLeaf, segmentOfKey } from './tryEval'
 import { useLocked } from './lock'
 import { retargetTrigger } from './retarget'
 import { removeAndFocus } from './rowFocus'
@@ -15,15 +19,19 @@ import { useRowIds } from './useRowIds'
 import { PanelActions } from './ValueControls'
 import {
   buildDuration,
+  audienceLabel,
   condOf,
   displayName,
   entryEventNames,
   incomingOf,
+  isEntry,
   isGroup,
+  isSegLeaf,
   linkTargets,
   MAX_COND_DEPTH,
   outputSpecs,
   parseDuration,
+  profileFilterOf,
   targetOfPort,
   typeLabel,
   UNIT_LABEL,
@@ -33,8 +41,17 @@ import {
   type Def,
   type DefNode,
   type DurationUnit,
+  type SegLeaf,
   type Variant,
 } from './model'
+
+/** 受眾相關、由編輯頁提供的部分 */
+export interface AudienceExtras {
+  switchEntry: (type: EntryType) => void
+  /** 已在受眾裡、不會進入的人數（只有草稿已儲存時有） */
+  counts?: ReactNode
+  published?: { journey: number; audiences: readonly { segment_id: string; version: number }[] }
+}
 
 export function TextField({
   label,
@@ -194,11 +211,15 @@ function GroupEditor({
             <li key={rows.ids[i]}>
               <GroupEditor group={c} depth={depth + 1} entry={entry} onChange={(g) => setChild(i, g)} onRemove={() => removeChild(i)} />
             </li>
+          ) : isSegLeaf(c) ? (
+            <li key={rows.ids[i]} className="cond-row">
+              <SegmentRow leaf={c} onChange={(l) => setChild(i, l)} onRemove={(button) => removeAndFocus(button, () => removeChild(i))} />
+            </li>
           ) : !isAttrLeaf(c) ? (
             <li key={rows.ids[i]} className="cond-row">
               <div className="cond-line">
                 <select aria-label="欄位" disabled value="unsupported">
-                  <option value="unsupported">（{(c as { type?: string }).type === 'segment' ? '客群' : (c as { type?: string }).type === 'behavior' ? '客戶行為' : '其他'}條件，畫面無法編輯）</option>
+                  <option value="unsupported">（{(c as { type?: string }).type === 'behavior' ? '客戶行為' : '其他'}條件，畫面無法編輯）</option>
                 </select>
               </div>
               <p className="hint">這個條件畫面無法編輯，原樣保留；要改請先移除。</p>
@@ -230,7 +251,10 @@ function GroupEditor({
           disabled={locked}
           onClick={() => onChange({ ...group, children: [...group.children, { type: 'attribute', field: '', operator: '' }] })}
         >
-          加入條件
+          加入欄位條件
+        </button>
+        <button type="button" className="btn secondary sm" disabled={locked} onClick={() => onChange({ ...group, children: [...group.children, { type: 'segment', segment_id: '', is_member: true }] })}>
+          加入受眾條件
         </button>
         {depth < MAX_COND_DEPTH && (
           <button type="button" className="btn secondary sm" disabled={locked} onClick={() => onChange({ ...group, children: [...group.children, { op: 'AND', children: [] }] })}>
@@ -239,6 +263,68 @@ function GroupEditor({
         )}
       </div>
     </div>
+  )
+}
+
+function SegmentRow({ leaf, onChange, onRemove }: { leaf: SegLeaf; onChange: (l: SegLeaf) => void; onRemove: (button: HTMLElement) => void }) {
+  const locked = useLocked()
+  return (
+    <>
+      <div className="cond-line seg-line">
+        <select aria-label="是否在受眾裡" value={leaf.is_member ? 'in' : 'out'} disabled={locked} onChange={(e) => onChange({ ...leaf, is_member: e.target.value === 'in' })}>
+          <option value="in">在這個受眾裡</option>
+          <option value="out">不在這個受眾裡</option>
+        </select>
+        <button type="button" className="btn ghost-dark sm" aria-label="移除這個條件" disabled={locked} onClick={(e) => onRemove(e.currentTarget)}>
+          移除
+        </button>
+        <AudiencePicker bare label="受眾" value={leaf.segment_id} emptyText="還沒有受眾。" onChange={(segment_id) => onChange({ ...leaf, segment_id })} />
+      </div>
+      <p className="hint">客戶走到這一步時才判斷。</p>
+    </>
+  )
+}
+
+/** 事件入口限定受眾（journeys.md §4.2 profile_filter） */
+function ProfileFilterFields({ node, set }: { node: DefNode; set: (fn: (n: DefNode) => DefNode) => void }) {
+  const id = useId()
+  const locked = useLocked()
+  const filter = profileFilterOf(node)
+  const [segment, setSegment] = useState(filter?.segment_id ?? '')
+  const write = (next: SegLeaf | null) =>
+    set((n) => {
+      const config = { ...n.config }
+      if (next) config.profile_filter = next
+      else delete config.profile_filter
+      return { ...n, config }
+    })
+  return (
+    <>
+      <div className="field">
+        <label htmlFor={id}>限定受眾（選填）</label>
+        <select
+          id={id}
+          value={filter ? (filter.is_member ? 'in' : 'out') : ''}
+          disabled={locked}
+          onChange={(e) => write(e.target.value ? { type: 'segment', segment_id: segment, is_member: e.target.value === 'in' } : null)}
+        >
+          <option value="">不限</option>
+          <option value="in">只讓在受眾裡的人進入</option>
+          <option value="out">只讓不在受眾裡的人進入</option>
+        </select>
+      </div>
+      {filter && (
+        <AudiencePicker
+          label="哪個受眾"
+          value={filter.segment_id}
+          hint="以事件發生當下為準。"
+          onChange={(segment_id) => {
+            setSegment(segment_id)
+            write({ ...filter, segment_id })
+          }}
+        />
+      )}
+    </>
   )
 }
 
@@ -251,7 +337,9 @@ function Body({
   openSettings,
   issues,
   locate,
+  audience,
 }: {
+  audience: AudienceExtras
   node: DefNode
   def: Def
   set: (fn: (n: DefNode) => DefNode) => void
@@ -295,10 +383,28 @@ function Body({
   const nodeIndex = def.nodes.findIndex((x) => x.id === node.id)
   const str = (k: string) => (typeof node.config[k] === 'string' ? (node.config[k] as string) : '')
   switch (node.type) {
+    case 'AudienceSourceNode':
+      return (
+        <>
+          <EntryWay type={node.type} onSwitch={audience.switchEntry} />
+          <AudiencePicker
+            label="哪個受眾"
+            value={str('segment_id')}
+            hint="客戶一符合這個受眾，就進入旅程。平台會定期檢查，不是馬上。"
+            publishedPin={audience.published}
+            onChange={(segment_id) => cfg({ segment_id })}
+          />
+          <AudienceSentence segmentId={str('segment_id')} />
+          {audience.counts}
+          <DebounceField value={node.config.debounce} onChange={(debounce) => cfg({ debounce })} />
+        </>
+      )
     case 'EventSourceNode':
       return (
         <>
+          <EntryWay type={node.type} onSwitch={audience.switchEntry} />
           <EventSelect label="哪件事" value={str('event_name')} onChange={changeEvent} disabled={eventBlocked} hint="客戶做了這件事就進入旅程" />
+          <ProfileFilterFields node={node} set={set} />
           <EventFilterEditor ref={filterRef} kind="source" event={str('event_name')} unlimited={false} value={node.config.event_filter} onCommit={setFilter} issues={issues} nodeIndex={nodeIndex} locate={locate} />
         </>
       )
@@ -336,7 +442,16 @@ function Body({
       return (
         <div className="field">
           <p className="sub">符合這些條件的客戶走「是」</p>
-          <p className="cond-sentence">{conditionSentence(condOf(node), names && ((f) => names.condField(f, entry)))}</p>
+          <p className="cond-sentence">
+            {conditionSentence(
+              condOf(node),
+              names &&
+                ((f) => {
+                  const segment = segmentOfKey(f)
+                  return segment === null ? names.condField(f, entry) : audienceLabel(segment, names)
+                }),
+            )}
+          </p>
           <FieldsState />
           <NoFieldsNote />
           <GroupEditor group={condOf(node)} depth={1} entry={entry} onChange={(g) => cfg({ condition: g })} />
@@ -444,7 +559,12 @@ export function NodePanel({
   issues = [],
   locate = null,
   focusPort = null,
+  focusWay = 0,
+  audience,
 }: {
+  audience: AudienceExtras
+  /** 換進入方式後面板換了一張：把焦點放回選中的那顆（值變了才移） */
+  focusWay?: number
   node: DefNode
   def: Def
   onChange: (fn: (n: DefNode) => DefNode) => void
@@ -470,6 +590,9 @@ export function NodePanel({
     if (!focusPort) return
     root.current?.querySelector<HTMLSelectElement>(`select[data-port="${focusPort.port}"]`)?.focus()
   }, [focusPort])
+  useEffect(() => {
+    if (focusWay) root.current?.querySelector<HTMLInputElement>('.way input:checked')?.focus()
+  }, [focusWay])
   return (
     <aside className="side-panel" aria-labelledby={hid} ref={root}>
       <div className="ph">
@@ -480,7 +603,7 @@ export function NodePanel({
         <PanelActions onCollapse={onCollapse} onClose={onClose} />
       </div>
       <TextField label="名稱" value={node.name ?? ''} onChange={(v) => onChange((n) => ({ ...n, name: v }))} />
-      <Body node={node} def={def} set={onChange} changeDef={changeDef} openSettings={openSettings} issues={issues} locate={locate} />
+      <Body node={node} def={def} set={onChange} changeDef={changeDef} openSettings={openSettings} issues={issues} locate={locate} audience={audience} />
       {specs.length > 0 && (
         <>
           <h3 className="sub">下一步</h3>
@@ -496,7 +619,7 @@ export function NodePanel({
           ))}
         </>
       )}
-      {node.type !== 'StartNode' && node.type !== 'EventSourceNode' && (
+      {node.type !== 'StartNode' && !isEntry(node.type) && (
         <p>
           <button type="button" className="btn danger" disabled={locked} onClick={onDelete}>
             刪除節點

@@ -1,5 +1,5 @@
 // 旅程編輯畫布頁（FE-04）：載入／空／錯誤／權限狀態，頁首、工具列、畫布、狀態列、右側面板。
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Pt } from '../graph/route'
 import { AppLink } from '../components/AppLink'
 import { Icon } from '../components/CanvasIcons'
@@ -7,13 +7,19 @@ import { Crumbs } from '../components/Shell'
 import { Badge, ErrorBox } from '../components/ui'
 import { navigate, setNavigationBlocker } from '../router'
 import { useAuth } from '../auth'
+import { getJourneyVersion } from '../api/client'
 import { useDictionary } from '../audience/useDictionary'
+import { useFetch } from '../useFetch'
 import { CanvasDictContext } from '../canvas/dictionary'
 import { BannerBar, friendlyTime } from '../canvas/Banners'
 import { Canvas } from '../canvas/Canvas'
+import { ENTRY_WAYS, type EntryType } from '../canvas/EntryWay'
 import {
   findLoops,
-  hasEventSource,
+  hasAudienceEntry,
+  hasEntry,
+  isEntry,
+  newId,
   displayName,
   makeNode,
   nodeById,
@@ -29,6 +35,7 @@ import {
   updateNode,
   fillLayout,
   type Def,
+  type DefNode,
 } from '../canvas/model'
 import { NodeLibrary } from '../canvas/NodeLibrary'
 import { LockProvider } from '../canvas/lock'
@@ -37,7 +44,9 @@ import { SettingsPanel } from '../canvas/SettingsPanel'
 import { useDraftEditor } from '../canvas/useDraftEditor'
 import { ValidationPanel } from '../canvas/ValidationPanel'
 import { Dialog } from './review/Dialog'
+import { audienceEntries } from './review/audienceRefs'
 import { SubmitDialog, WithdrawDialog } from './review/Dialogs'
+import { DraftCounts } from './review/DraftCounts'
 import { withdrawBlock } from './review/model'
 
 function NoAccess({ id }: { id: string }) {
@@ -115,6 +124,7 @@ function LeaveDialog({
 
 function Editor({ id }: { id: string }) {
   const ed = useDraftEditor(id)
+  const dict = useContext(CanvasDictContext)?.dict
   const [selected, setSelected] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   // 收合的面板以「哪個面板」記錄：換選別的節點或面板就自動展開
@@ -123,6 +133,9 @@ function Editor({ id }: { id: string }) {
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null)
   const [focusPort, setFocusPort] = useState<{ port: string; seq: number } | null>(null)
   const [live, setLive] = useState('')
+  const [focusWay, setFocusWay] = useState(0)
+  /** 換進入方式時，原本那一種的內容留到離開頁面；以換出來的節點 id 記 */
+  const stash = useRef(new Map<string, DefNode>())
   const flowId = useId()
   const { def, layout } = ed
   const [dialog, setDialog] = useState<'submit' | 'withdraw' | null>(null)
@@ -196,6 +209,12 @@ function Editor({ id }: { id: string }) {
     return () => document.removeEventListener('keydown', onKey)
   }, [save, leave])
 
+  // 上線版本固定的受眾版本：受眾在上線後改過時，提示送審就換新版
+  const latest = ed.detail?.latest_version ?? null
+  const usesAudienceEntry = !!def && hasAudienceEntry(def)
+  const loadPublished = useMemo(() => (latest !== null && usesAudienceEntry ? () => getJourneyVersion(id, latest) : null), [id, latest, usesAudienceEntry])
+  const publishedAudiences = useFetch(loadPublished).data?.audiences
+
   const errorIds = useMemo(() => new Set((ed.report?.errors ?? []).map((i) => i.node_id).filter((x): x is string => !!x)), [ed.report])
   const loops = useMemo(() => (def ? findLoops(def) : []), [def])
 
@@ -261,7 +280,7 @@ function Editor({ id }: { id: string }) {
       if (selectedEdge) removeLink(selectedEdge)
       else {
         const n = def ? nodeById(def, selected) : undefined
-        if (n && n.type !== 'StartNode' && n.type !== 'EventSourceNode') deleteNode(n.id)
+        if (n && n.type !== 'StartNode' && !isEntry(n.type)) deleteNode(n.id)
       }
     }
     document.addEventListener('keydown', onKey)
@@ -325,6 +344,9 @@ function Editor({ id }: { id: string }) {
 
   const setDef = (fn: (d: Def) => Def) => edit((d, l) => [fn(d), l])
   const sel = nodeById(def, selected)
+  const entries = audienceEntries(def.nodes)
+  const nameOfAudience = (segmentId: string) => dict?.audiences?.find((a) => a.segment_id === segmentId)?.name
+  const nodeEntry = sel ? entries.filter((e) => e.nodeId === sel.id) : []
 
   /** 新增節點：at 有值（拖入、空白處選單）放在指定位置；沒有就放在選取節點右側。
    *  from 指定要接的出口；沒指定時，已選取節點有未連的必填出口就自動接在它後面 */
@@ -347,8 +369,37 @@ function Editor({ id }: { id: string }) {
     setSettingsOpen(false)
   }
 
-  function setEntryEvent() {
-    const created = makeNode(def!, 'EventSourceNode')
+  /** 事件與受眾入口互換：接線、名稱、位置不動；另一種已填的內容收起來 */
+  function switchEntry(nodeId: string, type: EntryType) {
+    const current = nodeById(def!, nodeId)
+    if (!current || current.type === type || locked) return
+    const kept = stash.current.get(nodeId)
+    // 收起來的 ID 可能在這段期間被別的節點用掉（多入口旅程）：內容照舊、ID 另取
+    const taken = !!kept && def!.nodes.some((n) => n.id === kept.id)
+    const next: DefNode = { ...(kept ?? makeNode(def!, type)), ...(taken && { id: newId(def!, type) }), name: current.name, outputs: current.outputs }
+    stash.current.set(next.id, current)
+    const swap = (t: string) => (t === current.id ? next.id : t)
+    edit(
+      (d, l) => {
+        const nodes = d.nodes.map((n) => {
+          if (n.id === current.id) return next
+          const outputs = Object.fromEntries(Object.entries(n.outputs ?? {}).map(([p, v]) => [p, Array.isArray(v) ? (v as string[]).map(swap) : swap(v)]))
+          return { ...n, outputs: outputs as Record<string, string> }
+        })
+        const positions = { ...l.nodes }
+        const at = positions[current.id]
+        delete positions[current.id]
+        positions[next.id] = at
+        return [{ ...d, nodes }, { nodes: positions }]
+      },
+      { keepLayout: true },
+    )
+    setSelected(next.id)
+    setFocusWay((n) => n + 1)
+  }
+
+  function setEntry(type: EntryType) {
+    const created = makeNode(def!, type)
     edit((d, l) => {
       const start = d.nodes.find((n) => n.id === d.entry_node) ?? d.nodes[0]
       const nodes = [...d.nodes.map((n) => (start && n.id === start.id ? setOutput(n, 'next', created.id) : n)), created]
@@ -364,7 +415,7 @@ function Editor({ id }: { id: string }) {
     { label: def.name || '未命名旅程', to: `/journeys/${encodeURIComponent(id)}` },
     { label: '編輯草稿' },
   ]
-  const onlyStart = !hasEventSource(def)
+  const onlyStart = !hasEntry(def)
   const saveState = ed.saving ? 'busy' : ed.saveError ? 'err' : ed.dirty ? 'dirty' : 'ok'
   const saveText =
     saveState === 'busy'
@@ -417,7 +468,6 @@ function Editor({ id }: { id: string }) {
                   {ed.meta.updatedBy ? `・${ed.meta.updatedBy.display_name}` : ''}
                 </>
               )}
-              {onlyStart && <>・先設定進入事件才能送審</>}
               {freeCount > 0 && <span className="status-warn">・還有 {freeCount} 個出口沒接下一步</span>}
             </p>
           </div>
@@ -566,6 +616,15 @@ function Editor({ id }: { id: string }) {
               openSettings={openSettings}
               issues={ed.report?.errors ?? []}
               locate={locate}
+              focusWay={focusWay}
+              audience={{
+                switchEntry: (type) => switchEntry(sel.id, type),
+                published: latest !== null && publishedAudiences ? { journey: latest, audiences: publishedAudiences } : undefined,
+                // 人數照已儲存的草稿算，有未儲存的修改時不顯示舊數字
+                counts: !ed.dirty && !ed.saving && nodeEntry.length > 0 && (
+                  <DraftCounts key={`${sel.id}:${nodeEntry[0].segmentId}`} journeyId={id} entries={nodeEntry} nameOf={nameOfAudience} action="發佈" quietError />
+                ),
+              }}
             />
           )}
           {settingsOpen && <SettingsPanel def={def} onChange={setDef} onClose={() => setSettingsOpen(false)} onCollapse={() => setCollapsedKey(panelKey)} />}
@@ -573,16 +632,16 @@ function Editor({ id }: { id: string }) {
             </LockProvider>
             {onlyStart && (
               <div className="empty-hint card">
-                <p className="muted">還沒設定進入事件</p>
                 <p>
-                  <strong>因為什麼事件進入？</strong>
+                  <strong>客戶怎麼進入這個旅程？</strong>
                 </p>
-                <p>
-                  <button type="button" className="btn" onClick={setEntryEvent}>
-                    設定進入事件
+                {ENTRY_WAYS.map((w, i) => (
+                  <button key={w.type} type="button" className={`btn${i ? ' secondary' : ''}`} disabled={locked} onClick={() => setEntry(w.type)}>
+                    <Icon name={w.icon} size={16} />
+                    {w.label}
                   </button>
-                </p>
-                <p className="muted">接著加入等待、條件、訊息；按「驗證」沒問題就送審。</p>
+                ))}
+                <p className="muted">之後可以隨時改。</p>
               </div>
             )}
           </div>
@@ -634,6 +693,7 @@ function Editor({ id }: { id: string }) {
           draftVersion={(published ?? 0) + 1}
           onConfirm={(note) => ed.submit(note)}
           onClose={() => setDialog(null)}
+          counts={<DraftCounts journeyId={id} entries={entries} nameOf={nameOfAudience} action="發佈" before={ed.flush} />}
         />
       )}
       {dialog === 'withdraw' && (
@@ -653,7 +713,7 @@ function Editor({ id }: { id: string }) {
 
 /** 字典整頁只抓一次，往下給節點卡、面板與旅程設定 */
 function WithDictionary({ isAdmin, children }: { isAdmin: boolean; children: ReactNode }) {
-  const dict = useDictionary({ audiences: false })
+  const dict = useDictionary()
   const value = useMemo(() => ({ dict, isAdmin }), [dict, isAdmin])
   return <CanvasDictContext.Provider value={value}>{children}</CanvasDictContext.Provider>
 }

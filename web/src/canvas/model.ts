@@ -1,11 +1,11 @@
 // 畫布編輯的純邏輯：節點型別表、預設值、連線、排版、迴圈偵測、Duration、條件樹。
 // 契約：docs/contracts/journeys.md §3（節點 id 規則）、§4（節點與條件）；spec 03 §4。
 import { Graph, layout as dagreLayout } from '@dagrejs/dagre'
-import type { DraftDefinition, DraftLayout, JourneyNode } from '../api/types'
+import type { DraftDefinition, DraftLayout, JourneyNode, SegmentCondition } from '../api/types'
 import { CARD_H, CARD_W, cardHeight } from '../graph/card'
 import { pushDown } from '../graph/settle'
 import type { Names } from './dictionary'
-import { cardFilterSummary, keyLabel } from './eventFilter'
+import { cardFilterSummary, filterLeafCount, keyLabel } from './eventFilter'
 
 export type Def = DraftDefinition
 export type DefNode = JourneyNode
@@ -34,6 +34,7 @@ interface NodeMeta {
 export const NODE_META: Record<string, NodeMeta> = {
   StartNode: { label: '開始', category: 'source', categoryLabel: '來源', idPrefix: 'start' },
   EventSourceNode: { label: '進入條件', category: 'source', categoryLabel: '來源', idPrefix: 'src' },
+  AudienceSourceNode: { label: '進入條件', category: 'source', categoryLabel: '來源', idPrefix: 'aud' },
   SendMessageNode: { label: '訊息', category: 'send', categoryLabel: '發送', idPrefix: 'send' },
   WaitDelayNode: { label: '等待', category: 'wait', categoryLabel: '等待', idPrefix: 'wait' },
   WaitForEventNode: { label: '等事件', category: 'wait', categoryLabel: '等待', idPrefix: 'wait_event' },
@@ -58,7 +59,7 @@ export const PALETTE: { group: string; items: { type: string; hint: string }[] }
   {
     group: '分支',
     items: [
-      { type: 'ConditionNode', hint: '依客戶資料分成「是」「否」' },
+      { type: 'ConditionNode', hint: '依客戶資料或受眾分成「是」「否」' },
       { type: 'SplitTestNode', hint: '把客戶隨機分到不同組' },
       { type: 'MergeNode', hint: '讓不同路線回到同一步' },
     ],
@@ -117,8 +118,17 @@ export interface CondGroup {
   op: 'AND' | 'OR' | 'NOT'
   children: Cond[]
 }
-export type Cond = CondLeaf | CondGroup
+/** 受眾葉節點（journeys.md §4.2） */
+export type SegLeaf = SegmentCondition
+export type Leaf = CondLeaf | SegLeaf
+export type Cond = Leaf | CondGroup
 export const isGroup = (c: Cond): c is CondGroup => 'op' in c
+export const isSegLeaf = (c: unknown): c is SegLeaf => typeof c === 'object' && c !== null && !('op' in c) && (c as { type?: unknown }).type === 'segment'
+
+/** 進入節點（沒有入口、不能被連線指向、不能刪除）；StartNode 另外處理 */
+export const isEntry = (type: string) => type === 'EventSourceNode' || type === 'AudienceSourceNode'
+/** 事件入口的限定受眾（journeys.md §4.2）；沒有回 undefined */
+export const profileFilterOf = (n: DefNode): SegLeaf | undefined => (isSegLeaf(n.config.profile_filter) ? n.config.profile_filter : undefined)
 
 /** 常見欄位的白話名（設計稿 ed-condition）；沒有對照的欄位顯示原代碼 */
 const FIELD_LABEL: Record<string, string> = {
@@ -147,6 +157,7 @@ export function outputSpecs(n: DefNode): OutputSpec[] {
     case 'StartNode':
       return [{ port: 'next', label: '開始後' }]
     case 'EventSourceNode':
+    case 'AudienceSourceNode':
       return [{ port: 'next', label: '進入後' }]
     case 'WaitDelayNode':
       return [{ port: 'next', label: '等完之後' }]
@@ -185,6 +196,11 @@ export function targetsOf(n: DefNode): { port: string; target: string }[] {
   }
   return out
 }
+/** 照出口順序的連線：outputs 的鍵順序（存進 JSONB 會重排）不可影響排版 */
+export function targetsInOrder(n: DefNode): { port: string; target: string }[] {
+  const order = outputSpecs(n).map((s) => s.port)
+  return targetsOf(n).sort((a, b) => order.indexOf(a.port) - order.indexOf(b.port))
+}
 export const targetOfPort = (n: DefNode, port: string): string =>
   targetsOf(n).find((t) => t.port === port)?.target ?? ''
 
@@ -198,7 +214,7 @@ export const freePorts = (n: DefNode): OutputSpec[] => outputSpecs(n).filter((s)
 export const freePortCount = (def: Def): number => def.nodes.reduce((sum, n) => sum + freePorts(n).length, 0)
 
 /** 可以被連線指向的節點：不含開始與進入條件 */
-export const canTarget = (n: DefNode | undefined): boolean => !!n && n.type !== 'StartNode' && n.type !== 'EventSourceNode'
+export const canTarget = (n: DefNode | undefined): boolean => !!n && n.type !== 'StartNode' && !isEntry(n.type)
 
 /** 把 source 的 port 接到 target；不合法（自己、進入條件、沒有這個出口、節點不存在）回傳 null */
 export function connect(def: Def, source: string, port: string, target: string): Def | null {
@@ -244,6 +260,8 @@ export function defaultConfig(type: string): Record<string, unknown> {
   switch (type) {
     case 'EventSourceNode':
       return { event_name: '' }
+    case 'AudienceSourceNode':
+      return { segment_id: '', mode: 'ON_ENTER', debounce: 'P1D' }
     case 'SendMessageNode':
       return { channel_id: '', template_id: '' }
     case 'WaitDelayNode':
@@ -309,9 +327,10 @@ export const incomingOf = (def: Def, id: string): DefNode[] =>
 
 /** 可當連線目標的節點：不含開始與進入條件（它們不接收連線） */
 export const linkTargets = (def: Def, selfId: string): DefNode[] =>
-  def.nodes.filter((n) => n.id !== selfId && n.type !== 'StartNode' && n.type !== 'EventSourceNode')
+  def.nodes.filter((n) => n.id !== selfId && canTarget(n))
 
-export const hasEventSource = (def: Def) => def.nodes.some((n) => n.type === 'EventSourceNode')
+export const hasEntry = (def: Def) => def.nodes.some((n) => isEntry(n.type))
+export const hasAudienceEntry = (def: Def) => def.nodes.some((n) => n.type === 'AudienceSourceNode')
 /** 進入事件名稱（可能多個入口） */
 export const entryEventNames = (def: Def): string[] =>
   def.nodes.flatMap((n) => {
@@ -319,7 +338,11 @@ export const entryEventNames = (def: Def): string[] =>
     return typeof e === 'string' && e ? [e] : []
   })
 
-/** 節點卡摘要；names 省略（審核頁）時顯示代碼 */
+/** 受眾名稱（畫面不出現 ID）：查不到用「指定的受眾」 */
+export const audienceLabel = (id: string, names?: Names) => names?.audience(id) ?? '指定的受眾'
+const segmentText = (s: SegLeaf, names: Names | undefined, lead: string) => (s.segment_id ? `${lead}「${audienceLabel(s.segment_id, names)}」` : '尚未選受眾')
+
+/** 節點卡摘要；names 省略時顯示代碼 */
 export function summaryOf(n: DefNode, names?: Names): string {
   const c = n.config
   const event = typeof c.event_name === 'string' ? c.event_name : ''
@@ -327,8 +350,16 @@ export function summaryOf(n: DefNode, names?: Names): string {
   const fieldName = names && ((field: string) => names.eventField(event, field))
   const s = (v: unknown, empty: string) => (typeof v === 'string' && v.trim() ? v : empty)
   switch (n.type) {
-    case 'EventSourceNode':
+    case 'EventSourceNode': {
+      const limit = profileFilterOf(n)
+      if (limit) {
+        const k = filterLeafCount(c.event_filter)
+        return k ? `符合 ${k + 1} 項條件` : segmentText(limit, names, limit.is_member ? '只限' : '排除')
+      }
       return cardFilterSummary('source', c.event_filter, '', fieldName) ?? `事件 ${eventText('尚未設定')}`
+    }
+    case 'AudienceSourceNode':
+      return '進入這個受眾時'
     case 'SendMessageNode':
       return `範本 ${s(c.template_id, '尚未填')}`
     case 'WaitDelayNode':
@@ -340,6 +371,8 @@ export function summaryOf(n: DefNode, names?: Names): string {
       return `${c.timeout ? `最多 ${durationText(c.timeout)}` : '不設時限'}，事件 ${eventText('尚未設定')}`
     }
     case 'ConditionNode': {
+      const only = onlySegment(condOf(n))
+      if (only?.segment_id) return `${only.is_member ? '在' : '不在'}「${audienceLabel(only.segment_id, names)}」裡`
       const k = countLeaves(condOf(n))
       return k ? `${k} 個條件` : '尚未設定條件'
     }
@@ -354,6 +387,11 @@ export function summaryOf(n: DefNode, names?: Names): string {
     default:
       return ''
   }
+}
+/** 整個條件只有一個受眾判斷（沒有 NOT 包著）時回傳它 */
+export function onlySegment(c: Cond): SegLeaf | null {
+  if (isSegLeaf(c)) return c
+  return isGroup(c) && c.op !== 'NOT' && c.children.length === 1 ? onlySegment(c.children[0]) : null
 }
 function countLeaves(c: Cond): number {
   return isGroup(c) ? c.children.reduce((n, x) => n + countLeaves(x), 0) : 1
@@ -396,7 +434,7 @@ export function layoutAll(def: Def, height: (n: DefNode) => number = heightOf): 
   g.setDefaultEdgeLabel(() => ({}))
   const ids = new Set(def.nodes.map((n) => n.id))
   for (const n of def.nodes) g.setNode(n.id, { width: CARD_W, height: height(n) })
-  for (const n of def.nodes) for (const t of targetsOf(n)) if (ids.has(t.target)) g.setEdge(n.id, t.target)
+  for (const n of def.nodes) for (const t of targetsInOrder(n)) if (ids.has(t.target)) g.setEdge(n.id, t.target)
   dagreLayout(g)
   const nodes: Layout['nodes'] = {}
   for (const n of def.nodes) {

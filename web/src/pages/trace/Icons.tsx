@@ -25,6 +25,13 @@ const PATHS: Record<string, ReactNode> = {
       <path d="m13 6 6 6-6 6" />
     </>
   ),
+  target: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="5" />
+      <circle cx="12" cy="12" r="1" />
+    </>
+  ),
   wait: (
     <>
       <circle cx="12" cy="12" r="9" />

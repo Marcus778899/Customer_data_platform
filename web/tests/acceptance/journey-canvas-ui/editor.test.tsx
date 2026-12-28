@@ -30,21 +30,22 @@ describe('新建草稿', () => {
     expect(tryNodeButton('開始')).toBeTruthy()
   })
 
-  it('新草稿（只有開始）：空狀態引導「因為什麼事件進入？」＋「設定進入事件」，狀態字「已儲存（HH:mm）」（剛載入），不自動送出 PUT', async () => {
+  it('新草稿（只有開始）：空狀態引導「客戶怎麼進入這個旅程？」＋「做了某件事」「進入某個受眾」，狀態字「已儲存（HH:mm）」（剛載入），不自動送出 PUT', async () => {
     const ed = editorBackend({ def: skeleton(), revision: 1 })
     await openEditor()
-    expect(await screen.findByText('因為什麼事件進入？')).toBeTruthy()
-    expect(bodyText()).toContain('還沒設定進入事件')
+    expect(await screen.findByText('客戶怎麼進入這個旅程？')).toBeTruthy()
+    expect(bodyText()).toContain('還沒設定誰會進入')
     expect(bodyText()).toMatch(/已儲存（\d{2}:\d{2}）/)
-    expect(screen.getByRole('button', { name: '設定進入事件' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '做了某件事' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '進入某個受眾' })).toBeTruthy()
     await new Promise((r) => setTimeout(r, 1500))
     expect(ed.puts().length).toBe(0)
   })
 
-  it('「設定進入事件」→ 從選單選事件 → 草稿出現 EventSourceNode 並儲存；之後條件節點可選該事件的屬性', async () => {
+  it('「做了某件事」→ 從選單選事件 → 草稿出現 EventSourceNode 並儲存；之後條件節點可選該事件的屬性', async () => {
     const ed = editorBackend({ def: skeleton(), revision: 1 })
     await openEditor()
-    await userEvent.click(await screen.findByRole('button', { name: '設定進入事件' }))
+    await userEvent.click(await screen.findByRole('button', { name: '做了某件事' }))
     const pick = await screen.findByRole('combobox', { name: /哪件事|事件名稱/ })
     await waitFor(() => expect((pick as HTMLSelectElement).options.length).toBeGreaterThan(1))
     await choose(pick, ['cart_item_added', '放入購物車'])
@@ -52,7 +53,7 @@ describe('新建草稿', () => {
     expect(byType(put.definition, 'EventSourceNode')[0].config.event_name).toBe('cart_item_added')
     expect(put.revision).toBe(1)
     await addNode('條件')
-    await userEvent.click(screen.getByRole('button', { name: '加入條件' }))
+    await userEvent.click(screen.getByRole('button', { name: /^加入(欄位)?條件$/ }))
     await waitFor(() => {
       const values = [...(screen.getByLabelText('欄位') as HTMLSelectElement).options].map((o) => o.value)
       expect(values).toContain('trigger.properties.cart_total')
@@ -74,7 +75,7 @@ describe('九種節點、連線、編輯、儲存、還原', () => {
     const ed = editorBackend({ def: skeleton(), revision: 1 })
     await openEditor()
     // 進入事件
-    await userEvent.click(await screen.findByRole('button', { name: '設定進入事件' }))
+    await userEvent.click(await screen.findByRole('button', { name: '做了某件事' }))
     const pick = await screen.findByRole('combobox', { name: /哪件事|事件名稱/ })
     await waitFor(() => expect((pick as HTMLSelectElement).options.length).toBeGreaterThan(1))
     await choose(pick, ['cart_item_added', '放入購物車'])
@@ -97,7 +98,7 @@ describe('九種節點、連線、編輯、儲存、還原', () => {
 
     await addNode('條件')
     await rename('是 VIP？')
-    await userEvent.click(screen.getByRole('button', { name: '加入條件' }))
+    await userEvent.click(screen.getByRole('button', { name: /^加入(欄位)?條件$/ }))
     await chooseLabel('欄位', ['tier'])
     await chooseLabel('比較', ['EQ', '等於'])
     await userEvent.type(screen.getByLabelText('值'), 'VIP')

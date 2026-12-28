@@ -60,6 +60,14 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M5 4h13l-3 4 3 4H5" />
     </>
   ),
+  zap: <path d="M13 2 4 14h7l-1 8 9-12h-7z" />,
+  target: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="5" />
+      <circle cx="12" cy="12" r="1" />
+    </>
+  ),
   minus: <path d="M5 12h14" />,
   plus: (
     <>

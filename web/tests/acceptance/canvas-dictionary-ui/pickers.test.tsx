@@ -39,10 +39,10 @@ describe('事件下拉', () => {
     expectNoTypingCodes()
   })
 
-  it('新草稿「設定進入事件」：只能從選單選', async () => {
+  it('新草稿「做了某件事」：只能從選單選', async () => {
     const ed = backendFor({ name: '新旅程', description: null, settings: {}, entry_node: 'start', nodes: [{ id: 'start', type: 'StartNode', name: null, config: {}, outputs: {} }] })
     await openEditor()
-    await userEvent.click(await screen.findByRole('button', { name: '設定進入事件' }))
+    await userEvent.click(await screen.findByRole('button', { name: '做了某件事' }))
     const sel = await ready(() => screen.getByRole('combobox', { name: /哪件事|事件名稱/ }), 4)
     expectNoTypingCodes()
     await choose(sel, ['放入購物車'])

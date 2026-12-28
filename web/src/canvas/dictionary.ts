@@ -42,7 +42,8 @@ export function lookups(dict: Dictionary | undefined) {
     for (const e of entry) for (const c of eventProps(e, TRIGGER_PREFIX)) if (!seen.has(c.ref)) seen.set(c.ref, c)
     return [...seen.values()]
   }
-  return { event: (name: string) => events.get(name), eventField, profileField, condField, eventProps, profileFields, triggerProps }
+  const audiences = new Map((dict?.audiences ?? []).map((a) => [a.segment_id, a.name]))
+  return { audience: (id: string) => audiences.get(id), event: (name: string) => events.get(name), eventField, profileField, condField, eventProps, profileFields, triggerProps }
 }
 
 export interface Names {
@@ -50,11 +51,14 @@ export interface Names {
   event: (name: string) => string
   eventField: (event: string, ref: string) => string
   condField: (ref: string, entry: readonly string[]) => string
+  /** 查不到回 undefined：畫面不能拿 ID 頂替 */
+  audience: (id: string) => string | undefined
 }
 
 export function namesFrom(dict: Dictionary | undefined): Names {
   const l = lookups(dict)
   return {
+    audience: l.audience,
     event: (name) => l.event(name)?.display_name ?? name,
     eventField: (event, ref) => l.eventField(event, keyOfRef(ref))?.display_name ?? keyOfRef(ref),
     condField: (ref, entry) => l.condField(ref, entry)?.display_name ?? keyOfRef(ref),

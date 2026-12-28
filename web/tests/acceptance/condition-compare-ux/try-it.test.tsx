@@ -133,11 +133,12 @@ describe('試試看區', () => {
     expect(within(box).queryAllByRole('status').some((s) => (s.textContent ?? '').includes(YES))).toBe(false)
   })
 
-  it('有 segment 葉節點：同樣停用', async () => {
-    const { panel } = await openCond(andOf({ type: 'segment', segment_id: 'seg_1' }))
+  it('有 segment 葉節點：可以試算，不顯示不支援（樣本與判斷見 canvas-audience-ui）', async () => {
+    const { panel } = await openCond(andOf(cartLeaf('GT', 500), { type: 'segment', segment_id: 'seg_1', is_member: true }))
     const box = tryBox(panel)
-    expect(box.textContent).toContain('不支援')
-    for (const el of box.querySelectorAll<HTMLInputElement>('input, textarea, select')) expect(el.disabled || el.readOnly || el.closest('fieldset[disabled]')).toBeTruthy()
+    expect(box.textContent).not.toContain('不支援')
+    await waitFor(() => expect(within(box).getAllByRole('combobox').length).toBeGreaterThan(0))
+    for (const el of within(box).getAllByRole('combobox')) expect((el as HTMLSelectElement).matches(':disabled')).toBe(false)
   })
 })
 
