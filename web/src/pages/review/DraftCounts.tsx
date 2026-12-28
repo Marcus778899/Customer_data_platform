@@ -60,8 +60,8 @@ export function DraftCounts({
         <p>
           <b>{timeout ? '算太久，現在沒有人數' : '現在查不到人數'}</b>
           {entries.length > 0 && `${action}時已經在${where}裡的人，一樣不會進入。`}
-          {timeout && publish?.hasHold && '這個旅程還有客戶在等待放行，如果這次改了入口，他們也不會進入。'}
-          {entries.length === 0 && publish?.holdUnknown && '如果這個旅程有客戶在等待放行，而這次改了入口，他們也不會進入。'}
+          {publish?.hasHold && '這個旅程還有客戶在等待放行，如果這次改了入口，他們也不會進入。'}
+          {publish?.holdUnknown && '如果這個旅程有客戶在等待放行，而這次改了入口，他們也不會進入。'}
         </p>
         <button type="button" className="btn secondary sm" onClick={reload}>
           再算一次

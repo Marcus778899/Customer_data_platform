@@ -15,6 +15,7 @@ import { Icon } from './trace/Icons'
 import { buildSteps, buildSummary, customerLabel, detailName, plainAt, type DefState } from './trace/model'
 import { SummaryCard } from './trace/Summary'
 import { Timeline } from './trace/Timeline'
+import { useDeliveryPages } from './trace/useDeliveryPages'
 
 /** 標頭狀態徽章前置圖示（與時間軸、流程圖同一種畫法） */
 const HEAD_ICON: Partial<Record<EnrollmentDetail['status'], string>> = { ABORTED: 'stop', FAILED: 'alert' }
@@ -116,7 +117,7 @@ function DetailError({ error, onRetry }: { error: ApiError; onRetry: () => void 
 }
 
 function DetailBody({
-  d,
+  d: fetched,
   h1Ref,
   refreshing,
   onRefresh,
@@ -134,6 +135,8 @@ function DetailBody({
   defLoading: boolean
   onRetryDef: () => void
 }) {
+  const pages = useDeliveryPages(fetched)
+  const d = pages.d
   const now = new Date()
   const st = ENROLLMENT_STATUS[d.status]
   const usableDef = def !== undefined && Array.isArray(def.nodes) && def.nodes.length > 0 ? def : null
@@ -219,7 +222,7 @@ function DetailBody({
         </details>
       )}
 
-      <Deliveries d={d} now={now} />
+      <Deliveries d={d} now={now} busy={pages.busy} error={pages.error} onLoadEarlier={pages.loadEarlier} />
 
       {d.masked_paths.length > 0 && (
         <p className="mask-note privacy" role="note">

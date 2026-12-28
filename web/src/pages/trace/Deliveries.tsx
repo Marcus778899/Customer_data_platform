@@ -1,34 +1,26 @@
-import { useState } from 'react'
-import { ApiError, listDeliveries } from '../../api/client'
-import type { Delivery, EnrollmentDetail } from '../../api/types'
+import type { ApiError } from '../../api/client'
+import type { EnrollmentDetail } from '../../api/types'
 import { LucideIcon } from '../../components/LucideIcon'
 import { Badge, ErrorBox } from '../../components/ui'
 import { DELIVERY_STATUS, TERMINAL } from '../../format'
 import { blockedAt, cancelWhy, deliveryStatusText, messageTypeText, skipReasonText, stepTitle } from '../../plain'
 import { channelLabel, plainAt, walkedSend } from './model'
 
-export function Deliveries({ d, now }: { d: EnrollmentDetail; now: Date }) {
-  const [extra, setExtra] = useState<{ base: EnrollmentDetail; items: Delivery[]; next: string | null } | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<ApiError | null>(null)
-  const mine = extra && extra.base === d ? extra : null
-  const rows = mine ? [...d.delivery_history, ...mine.items] : d.delivery_history
-  const next = mine ? mine.next : d.delivery_history_next_cursor
-
-  async function loadEarlier() {
-    if (!next) return
-    setBusy(true)
-    setError(null)
-    try {
-      const page = await listDeliveries(d.enrollment_id, next)
-      setExtra({ base: d, items: [...(mine?.items ?? []), ...page.items], next: page.next_cursor })
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) return
-      setError(e instanceof ApiError ? e : new ApiError(0, null, null))
-    } finally {
-      setBusy(false)
-    }
-  }
+export function Deliveries({
+  d,
+  now,
+  busy,
+  error,
+  onLoadEarlier: loadEarlier,
+}: {
+  d: EnrollmentDetail
+  now: Date
+  busy: boolean
+  error: ApiError | null
+  onLoadEarlier: () => void
+}) {
+  const rows = d.delivery_history
+  const next = d.delivery_history_next_cursor
 
   return (
     <>

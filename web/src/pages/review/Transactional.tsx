@@ -32,16 +32,11 @@ function useOverflows(count: number) {
 
 const filled = (v: string) => v || '還沒填'
 
-function Unknown({ mode, onRetry }: { mode: Mode; onRetry: () => void }) {
-  const help = {
-    submit: '還是可以送審，審核頁會列給管理員看。',
-    approve: '核准前請自行確認草稿裡各發送節點的訊息類型。',
-    review: '這筆審核沒有附上清單，請自行對照變更摘要裡的訊息節點。',
-  }[mode]
+function Warning({ title, help, onRetry }: { title: string; help: string; onRetry: () => void }) {
   return (
     <div className="wont fail" role="alert">
       <p>
-        <b>現在列不出交易通知節點</b>
+        <b>{title}</b>
         {help}
       </p>
       <button type="button" className="btn secondary sm" onClick={onRetry}>
@@ -49,6 +44,16 @@ function Unknown({ mode, onRetry }: { mode: Mode; onRetry: () => void }) {
       </button>
     </div>
   )
+}
+
+/** maybeBlocked：validate 回 404（草稿不在了）或 403 FORBIDDEN（角色剛被改），送審多半也會失敗 */
+function Unknown({ mode, onRetry, maybeBlocked }: { mode: Mode; onRetry: () => void; maybeBlocked?: boolean }) {
+  const help = {
+    submit: maybeBlocked ? '現在可能也不能送審，請重新整理頁面確認。' : '還是可以送審，審核頁會列給管理員看。',
+    approve: '核准前請自行確認草稿裡各發送節點的訊息類型。',
+    review: '這筆審核沒有附上清單，請自行對照變更摘要裡的訊息節點。',
+  }[mode]
+  return <Warning title="現在列不出交易通知節點" help={help} onRetry={onRetry} />
 }
 
 const Checking = () => (
@@ -63,20 +68,32 @@ export function TransactionalList({
   nodes,
   mode,
   publishedVersion,
+  baseVersion = null,
   onRetry,
+  maybeBlocked,
 }: {
   nodes: TransactionalNode[] | undefined
   mode: Mode
+  /** 目前上線的版本 */
   publishedVersion: number | null
+  /** 清單的 change 是跟這一版比的（送審時的上線版）；送審對話框是當下算的，不用給 */
+  baseVersion?: number | null
   onRetry: () => void
+  maybeBlocked?: boolean
 }) {
   const { ref, over } = useOverflows(nodes?.length ?? 0)
-  if (!nodes) return <Unknown mode={mode} onRetry={onRetry} />
+  if (!nodes) return <Unknown mode={mode} onRetry={onRetry} maybeBlocked={maybeBlocked} />
   if (nodes.length === 0)
     return mode === 'review' ? <p className="mask-note">這次送審沒有交易通知；封鎖名單上的人不會收到這個旅程的任何訊息。</p> : null
   const calm = nodes.every((n) => n.change === 'UNCHANGED')
+  // 送審後又發了別的版本：清單沒有跟現在上線的那版比過
+  const moved = baseVersion !== null && publishedVersion !== null && baseVersion !== publishedVersion
+  // 沒改過的排最後，清單放不下時新標的、換過內容的仍看得到
+  const sorted = [...nodes].sort((a, b) => Number(a.change === 'UNCHANGED') - Number(b.change === 'UNCHANGED'))
   const note = calm
-    ? `跟目前上線的${publishedVersion !== null ? ` v${publishedVersion} ` : '版本'}相同。`
+    ? moved
+      ? `跟送審時的 v${baseVersion} 相同；現在上線的是 v${publishedVersion}，沒有跟它比過。`
+      : `跟目前上線的${publishedVersion !== null ? ` v${publishedVersion} ` : '版本'}相同。`
     : mode === 'submit'
       ? '管理員會逐一確認。如果內容是促銷或活動，請改回行銷訊息。'
       : '請確認內容真的是訂單、出貨、驗證碼這類他們一定要收到的通知，不是促銷。'
@@ -89,7 +106,7 @@ export function TransactionalList({
         <p>{note}</p>
       </div>
       <ul ref={ref} tabIndex={over ? 0 : undefined} aria-label="交易通知節點清單">
-        {nodes.map((n) => {
+        {sorted.map((n) => {
           const [cls, label] = CHANGE[n.change]
           return (
             <li key={n.node_id}>
@@ -120,12 +137,22 @@ export function SubmitTransactional({
   before: () => Promise<boolean>
   publishedVersion: number | null
 }) {
-  // null = 沒存成：照既有的存檔失敗流程（提示條），這裡什麼都不說
+  // null = 沒存成（提示條照既有的存檔失敗流程）
   const load = useMemo(() => async () => ((await before()) ? await validateDraft(journeyId) : null), [journeyId, before])
   const { data, error, loading, reload } = useFetch(load)
   if (loading) return <Checking />
-  if (!error && !data) return null
-  return <TransactionalList nodes={data?.transactional_nodes} mode="submit" publishedVersion={publishedVersion} onRetry={reload} />
+  // 沒存成就沒有 validate：不可留空白（空白代表沒有交易通知），也不說成讀不到
+  if (!error && data === null)
+    return <Warning title="剛才草稿沒有存成功，還沒檢查交易通知節點" help="存好之後才會列出來。" onRetry={reload} />
+  return (
+    <TransactionalList
+      nodes={data?.transactional_nodes}
+      mode="submit"
+      publishedVersion={publishedVersion}
+      onRetry={reload}
+      maybeBlocked={error?.status === 404 || (error?.status === 403 && error.code === 'FORBIDDEN')}
+    />
+  )
 }
 
 /** 核准對話框：清單在送審中草稿帶的 Review 上（旅程頁手上只有 ReviewBrief） */
@@ -140,5 +167,13 @@ export function ApproveTransactional({
 }) {
   if (!draft.loaded && !draft.failed) return <Checking />
   const nodes = draft.review?.review_id === reviewId ? draft.review.transactional_nodes : undefined
-  return <TransactionalList nodes={nodes} mode="approve" publishedVersion={publishedVersion} onRetry={draft.reload} />
+  return (
+    <TransactionalList
+      nodes={nodes}
+      mode="approve"
+      publishedVersion={publishedVersion}
+      baseVersion={draft.review?.base_version}
+      onRetry={draft.reload}
+    />
+  )
 }

@@ -136,13 +136,19 @@ export function ReviewPage({ id }: { id: string }) {
 
   const entries = audienceEntries(draft.definition.nodes)
   const transactional = (
-    <TransactionalList nodes={review.transactional_nodes} mode="review" publishedVersion={base} onRetry={reload} />
+    <TransactionalList
+      nodes={review.transactional_nodes}
+      mode="review"
+      publishedVersion={detail.latest_version}
+      baseVersion={base}
+      onRetry={reload}
+    />
   )
   const noteCard = (
     <div className="card">
       <p style={{ margin: 0 }}>
         {review.note ? <>說明：「{review.note}」</> : '沒有送審說明。'}
-        {base !== null ? `核准前上線的仍是 v${base}。` : ''}
+        {detail.latest_version !== null ? `核准前上線的仍是 v${detail.latest_version}。` : ''}
       </p>
     </div>
   )
