@@ -152,13 +152,14 @@
 | audience-entry-engine | backend | done | 0 | PR #412 |
 | canvas-card-ui | frontend | done | 2 | PR #413 |
 | entry-baseline-design | architect | done | 0 | PR #416 |
-| canvas-audience-ui | frontend | in-progress | 0 | Issue #415；驗收測試已鎖定，frontend 實作中 |
+| canvas-audience-ui | frontend | review | 1 | PR #432；第 2 輪 qa PASS、CI 全過，architect 審查中 |
 | advance-retry-fix | backend | done | 0 | PR #420 |
 | suppression-design | architect | done | 1 | PR #419 |
 | field-type-lock-api | backend | done | 1 | PR #422 |
 | landing-upgrade-guide | backend | done | 0 | PR #425 |
-| suppression-ui | designer | qa | 1 | PR #427；第 2 輪 qa B 與視覺評審中 |
+| suppression-ui | designer | done | 1 | PR #427 |
 | suppression-contract-clarify | architect | done | 0 | PR #429（甲方在 GitHub 直接合併） |
+| suppression-core-api | backend | done | 0 | PR #431 |
 
 ## 卡住／待甲方決定
 
@@ -271,6 +272,13 @@
 - 部署 v0.5.0 時：V15 升級帳號與超大列的處理以 tools/landing/README.md「升級（V15）前確認」為準（PR #425，#390 可關閉）；Flyway 帳號不是資料庫擁有者時，先由擁有者收回 PUBLIC 的 TEMPORARY 再重啟，不要改用超級使用者
 - suppression-ui 回報：下一張 designer 單把新元件補進 MASTER.md。開 suppression-list-ui 時寫明：導覽多「封鎖名單」、shell.test.tsx 導覽斷言要同步改；invalid_rows.row 是 values 的位置，要換算成檔案列號。開 canvas-message-type-ui 時寫明：現有面板把沒接「被略過時」寫成旅程結束，跟 journeys.md §4.4 矛盾要改；送審對話框打開時先存檔、再 validate 取 transactional_nodes，讀不到不擋送審。注意：agent 的截圖不可存在主目錄（會擋其他單合併），派有瀏覽器的 agent 時寫明
 - 下張 architect 單順手：docs/domain/rules.md「封鎖名單」補 D-109 整批解除、D-110 解除後重送；契約範例的客戶 ID 換成合法 ULID（suppression-contract-clarify qa 建議 1、4）
+- 開 suppression-list-ui 時帶上視覺評審剩的 3 點（.agent/reports/suppression-ui.visual.md 第 2 輪）：375 退訂句斷詞、641～1100 上傳結果區太寬、解除失敗的兩格要顯示原因欄。工具摩擦（2026-12-28）：PR 在 GitHub 上直接合併後，ae pr merge 報「commit 不一致」、不會補記已合併，只能用 ae task close 結案，issue 留言會寫成「完成，不合併」（#429 實際已合併），請流程維護者檢查
+- 開 suppression-list-ui、canvas-message-type-ui 時：背景、負責檔案、驗收測試照 .agent/tasks/suppression-ui.md 檔尾追加的「開單時要帶的接點」（architect 審查第 1 輪；suppression-ui.review.md 之後會被下一輪覆寫）；suppression-list-ui 的驗收測試要含 web/tests/acceptance/shell/ 與 web/tests/acceptance/field-registry-ui/。視覺評審剩的 3 點改由 suppression-ui 這輪處理，前端單不用帶
+- 開 suppression-list-ui 時帶上視覺評審第 3 輪的 3 點：整批解除說明拆成兩點（不再自動封鎖／重新指定時符合的人會全部再封鎖）；641～1100 上傳頁「格式不對」卡片左右內距對齊結果卡；三格 409 的「請看過再決定。」不斷行。另要查同一欄位是否又被重新指定，換用對應說明
+- v0.5.0 部署注意（V20）：升級會掃 journey_definition 與 journey 全表清掉 message_type 鍵。開 audience-perf-test 時加量：10 萬客戶下指定退訂欄位的耗時（期間 PUT /profiles 與收件區寫入會等，超過 CDP_AUDIENCE_QUERY_TIMEOUT 回 503）、封鎖名單清單與兩個總數。下張 architect 單評估：上傳的 email 正規化後超過 320 字元當格式不對，要不要寫進 suppression.md §4
+- 開 suppression-list-ui 時：三種重讀結果、超過 100 筆、整批解除用哪一句，做法照 .agent/reports/suppression-ui.review.md（第 2 次審查，APPROVE 56fc73b）「前端單採用的做法」；下一張 designer 單追認：退訂欄位那一批的說明拆成兩點、「這次沒有解除」的開頭
+- 開 suppression-send-api 與名單匯出設計單時：接點照 .agent/tasks/suppression-core-api.md 檔尾追加（architect 審查）。重點：suppression-send-api 必須跟 V20 同一版發佈，已跑過 V20 的開發環境上線前先查一次草稿有沒有 message_type 鍵；匯出設計要定清楚快照建好後才被封鎖的人看不看得到（會改變 D-102、D-104 的意思就問甲方）。audience-perf-test 加量：封鎖名單兩個總數、已解除清單、matched=false 篩選、指定退訂欄位時客戶寫入等多久
+- 下一張 designer 單定文案（canvas-audience-ui qa 建議 1～4，見 .agent/tasks/canvas-audience-ui.md 檔尾追加）：切成受眾入口後，引用事件屬性的條件列誤寫「請管理員啟用欄位」；進度步驟「他在「X」裡，走「否」」讀起來像因果；審核頁「誰會進入」漏列事件入口（多入口、API 建立時）；核准對話框讀草稿失敗時人數區沒有說明。追認試算的「另有 N 項條件還沒填完，沒有算進去。」
 
 ## 注意事項（踩過的坑）
 
