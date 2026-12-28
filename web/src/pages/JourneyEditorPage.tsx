@@ -47,6 +47,7 @@ import { Dialog } from './review/Dialog'
 import { audienceEntries } from './review/audienceRefs'
 import { SubmitDialog, WithdrawDialog } from './review/Dialogs'
 import { DraftCounts } from './review/DraftCounts'
+import { PublishCounts } from './review/PublishCounts'
 import { withdrawBlock } from './review/model'
 
 function NoAccess({ id }: { id: string }) {
@@ -693,7 +694,17 @@ function Editor({ id }: { id: string }) {
           draftVersion={(published ?? 0) + 1}
           onConfirm={(note) => ed.submit(note)}
           onClose={() => setDialog(null)}
-          counts={<DraftCounts journeyId={id} entries={entries} nameOf={nameOfAudience} action="發佈" before={ed.flush} />}
+          counts={
+            <PublishCounts
+              journeyId={id}
+              entries={entries}
+              nameOf={nameOfAudience}
+              action="發佈"
+              before={ed.flush}
+              known={ed.detail ?? undefined}
+              onLeave={() => setDialog(null)}
+            />
+          }
         />
       )}
       {dialog === 'withdraw' && (

@@ -12,6 +12,7 @@ export function ActionDialogs({
   onClose,
   onDone,
   onReload,
+  stopNote,
 }: {
   open: OpenDialog
   detail: JourneyDetail
@@ -20,6 +21,8 @@ export function ActionDialogs({
   /** 動作成功：呼叫端關閉對話框並更新畫面 */
   onDone: (kind: Exclude<OpenDialog, null>) => void
   onReload: () => void
+  /** 停止時：等待放行的客戶會怎樣 */
+  stopNote?: string | null
 }) {
   if (!open) return null
   const id = detail.journey_id
@@ -33,6 +36,7 @@ export function ActionDialogs({
           journeyId={id}
           version={(detail.latest_version ?? 0) + 1}
           publishedVersion={detail.latest_version}
+          hasHold={detail.has_entry_hold ?? false}
           run={(note) => approveReview(id, rid, note)}
         />
       )
@@ -53,6 +57,7 @@ export function ActionDialogs({
           {...common}
           journeyName={detail.name}
           hasPending={detail.review_status === 'PENDING'}
+          holdNote={stopNote}
           run={(reason) => stopJourney(id, reason)}
         />
       )

@@ -21,6 +21,8 @@ import type {
   PlatformSettings,
   Sample,
   Draft,
+  EntryHold,
+  EntryHoldPage,
   DraftDefinition,
   DraftLayout,
   Issue,
@@ -99,6 +101,8 @@ interface Options {
   csrf?: boolean
   /** false = 403 FORBIDDEN 不切整頁無權限（區塊內自行顯示） */
   pageOn403?: boolean
+  /** 超過就放棄，當成連不上 */
+  timeoutMs?: number
 }
 
 /** 每次送出前讀 cookie 當下的值，不快取（契約 §1.1） */
@@ -136,6 +140,7 @@ async function send(method: string, path: string, opts: Options): Promise<Respon
     if (token) headers['X-XSRF-TOKEN'] = token
   }
   if (Object.keys(headers).length) init.headers = headers
+  if (opts.timeoutMs) init.signal = AbortSignal.timeout(opts.timeoutMs)
   try {
     return await fetch(path, init)
   } catch {
@@ -282,3 +287,21 @@ export const estimateDefinition = (body: { definition: Definition; segment_id?: 
   request<Estimate>('POST', '/api/v1/audiences/estimate', { body })
 export const sampleDefinition = (body: { definition: Definition; segment_id?: string }) =>
   request<Sample>('POST', '/api/v1/audiences/sample', { body })
+
+// ---------- 等待放行（journeys.md §4.3）；錯誤交給畫面自己顯示 ----------
+/** 放行、略過沒有回應時，多久後改去查結果 */
+const HOLD_TIMEOUT_MS = 30_000
+const holdOptions: Options = { pageOn403: false, timeoutMs: HOLD_TIMEOUT_MS }
+
+export const listEntryHolds = (p: { status?: string; journey_id?: string; cursor?: string; limit?: number } = {}) =>
+  request<EntryHoldPage>(
+    'GET',
+    `/api/v1/entry-holds${qs({ status: p.status, journey_id: p.journey_id, cursor: p.cursor, limit: p.limit })}`,
+    holdOptions,
+  )
+export const getEntryHold = (id: string) => request<EntryHold>('GET', `/api/v1/entry-holds/${enc(id)}`, holdOptions)
+export const resolveEntryHold = (id: string, action: 'release' | 'skip', waiting_count: number, note?: string) =>
+  request<EntryHold>('POST', `/api/v1/entry-holds/${enc(id)}/${action}`, {
+    ...holdOptions,
+    body: note ? { waiting_count, note } : { waiting_count },
+  })

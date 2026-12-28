@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ApiError, getJourney, getJourneyVersion, getNodeStats, putDraft } from '../api/client'
 import { useAuth } from '../auth'
+import { useHolds } from '../components/holds'
 import { AppLink } from '../components/AppLink'
 import { Crumbs } from '../components/Shell'
 import { Badge, RequestId, Skeleton, ErrorBox, Time } from '../components/ui'
-import type { JourneyDetail, NodeStats } from '../api/types'
+import type { EntryHold, JourneyDetail, JourneyVersion, NodeStats } from '../api/types'
 import { formatLocal, JOURNEY_STATUS } from '../format'
 import { GraphSection } from '../graph/GraphSection'
 import { navigate, type Loc } from '../router'
 import { useFetch } from '../useFetch'
+import { HoldDialog } from './entry-holds/HoldDialog'
+import { HoldFlash } from './entry-holds/HoldFlash'
+import { HoldBars, stopNote, useJourneyHolds } from './entry-holds/JourneyHolds'
+import type { HoldMode, Resolved } from './entry-holds/model'
 import { ActionDialogs, type OpenDialog } from './review/ActionDialogs'
 import { DeleteDialog } from './review/DeleteDialog'
 import { HeaderActions } from './review/HeaderActions'
@@ -105,6 +110,25 @@ function StatsBar({ stats }: { stats: StatsFetch }) {
   )
 }
 
+/** 這個版本用到的受眾與固定的版本；舊回應沒有這個欄位 */
+function UsedAudiences({ audiences = [] }: { audiences?: JourneyVersion['audiences'] }) {
+  if (audiences.length === 0) return null
+  return (
+    <div className="card jp-used">
+      <h2 className="sec">用到的受眾</h2>
+      <ul className="use">
+        {audiences.map((a) => (
+          <li key={a.segment_id}>
+            <AppLink to={`/audience/${encodeURIComponent(a.segment_id)}`}>{a.name}</AppLink>
+            <span>固定用第 {a.version} 版</span>
+          </li>
+        ))}
+      </ul>
+      <p className="hint">受眾之後再改，這個版本不變。要換成新版，請開新草稿並送審。</p>
+    </div>
+  )
+}
+
 /** 旅程頁（D-062；v0.3.0 起有編輯、審核、停止動作）：標頭、版本下拉、節點圖（不疊軌跡） */
 export function JourneyPage({ id, loc }: { id: string; loc: Loc }) {
   const load = useCallback(() => getJourney(id), [id])
@@ -135,6 +159,20 @@ export function JourneyPage({ id, loc }: { id: string; loc: Loc }) {
     [hasDetail, id, version, detail],
   )
   const stats = useFetch(loadStats)
+
+  const isAdmin = user.role === 'ADMIN'
+  const hasHold = !!detail?.has_entry_hold
+  const holds = useJourneyHolds(id, isAdmin && hasHold)
+  const { refresh: refreshCount } = useHolds()
+  const [asking, setAsking] = useState<{ hold: EntryHold; mode: HoldMode } | null>(null)
+  const [result, setResult] = useState<Resolved | null>(null)
+  // 換到別的旅程就關掉（送出中也一樣），回來不再出現
+  if (asking && asking.hold.journey_id !== id) setAsking(null)
+  const reloadHolds = () => {
+    reload()
+    holds.reload()
+    refreshCount()
+  }
 
   const h1 = useRef<HTMLHeadingElement>(null)
   const focused = useRef<string | null>(null)
@@ -234,6 +272,12 @@ export function JourneyPage({ id, loc }: { id: string; loc: Loc }) {
           <div className="ttl">
             <h1 tabIndex={-1} ref={h1}>
               {detail.name} <Badge tone={st.tone}>{st.label}</Badge>
+              {hasHold && (
+                <>
+                  {' '}
+                  <Badge tone="warning">有客戶等待放行</Badge>
+                </>
+              )}
               {detail.review_status === 'PENDING' && (
                 <>
                   {' '}
@@ -302,6 +346,27 @@ export function JourneyPage({ id, loc }: { id: string; loc: Loc }) {
         </div>
       )}
       <LifecycleNotice detail={detail} />
+      {result && result.hold.journey_id === id && (
+        <HoldFlash key={result.hold.hold_id} done={result} here onClose={() => setResult(null)} />
+      )}
+      {hasHold && <HoldBars isAdmin={isAdmin} holds={holds} onAct={(hold, mode) => setAsking({ hold, mode })} />}
+      {asking && asking.hold.journey_id === id && (
+        <HoldDialog
+          key={asking.hold.hold_id}
+          hold={asking.hold}
+          mode={asking.mode}
+          onClose={(changed) => {
+            setAsking(null)
+            if (changed) reloadHolds()
+          }}
+          onDone={(r) => {
+            // 換頁後才回來的結果，不可關掉別的對話框
+            setAsking((a) => (a?.hold.hold_id === r.hold.hold_id ? null : a))
+            setResult(r)
+            reloadHolds()
+          }}
+        />
+      )}
       {deleting && <DeleteDialog id={id} name={detail.name} onClose={() => setDeleting(false)} onReload={reloadAll} />}
       <ActionDialogs
         open={open}
@@ -310,6 +375,7 @@ export function JourneyPage({ id, loc }: { id: string; loc: Loc }) {
         onClose={() => setOpen(null)}
         onReload={reloadAll}
         onDone={reloadAll}
+        stopNote={stopNote(hasHold, holds.data?.items)}
       />
       {detail.description && (
         <div className="card">
@@ -359,6 +425,7 @@ export function JourneyPage({ id, loc }: { id: string; loc: Loc }) {
                 stats={statItems}
                 panel
               />
+              <UsedAudiences audiences={def.data.audiences} />
             </>
           )}
         </>

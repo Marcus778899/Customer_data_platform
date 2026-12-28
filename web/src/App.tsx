@@ -2,6 +2,7 @@ import { Component, useCallback, useEffect, useMemo, useState, type ReactNode } 
 import { ApiError, getMe, logout, setForbiddenHandler, setUnauthorizedHandler } from './api/client'
 import type { CurrentUser } from './api/types'
 import { AuthContext } from './auth'
+import { HoldsProvider } from './components/HoldsProvider'
 import { PRODUCT_NAME, Shell, type NavKey } from './components/Shell'
 import { ErrorBox } from './components/ui'
 import { AudienceEditPage } from './pages/audience/AudienceEditPage'
@@ -10,6 +11,7 @@ import { AudienceVersionPage } from './pages/audience/AudienceVersionPage'
 import { AudienceViewPage } from './pages/audience/AudienceViewPage'
 import { CustomerPage } from './pages/CustomerPage'
 import { CustomerSearchPage } from './pages/CustomerSearchPage'
+import { EntryHoldsPage } from './pages/entry-holds/EntryHoldsPage'
 import { EnrollmentBrowsePage } from './pages/EnrollmentBrowsePage'
 import { FieldPropsPage } from './pages/fields/FieldPropsPage'
 import { FieldsPage } from './pages/fields/FieldsPage'
@@ -36,6 +38,7 @@ type AuthState =
 function currentNav(pathname: string): NavKey {
   if (pathname === '/' || pathname === '/enrollments' || pathname === '/journeys' || pathname.startsWith('/journeys/'))
     return 'journeys'
+  if (pathname === '/entry-holds') return 'holds'
   if (pathname === '/customers' || pathname.startsWith('/customers/') || pathname.startsWith('/enrollments/'))
     return 'customers'
   if (pathname === '/audience' || pathname.startsWith('/audience/')) return 'audience'
@@ -196,6 +199,7 @@ export function App() {
   else if (pathname === '/' && new URLSearchParams(search).has('q')) page = null
   else if (pathname === '/') page = <JourneyListPage loc={loc} />
   else if (pathname === '/journeys') page = <JourneyListPage loc={loc} />
+  else if (pathname === '/entry-holds') page = <EntryHoldsPage loc={loc} />
   else if (pathname === '/journeys/new') page = <NewDraftPage />
   else if (reviewRoute) page = <ReviewPage id={decodeURIComponent(reviewRoute[1])} />
   else if (historyRoute) page = <HistoryPage id={decodeURIComponent(historyRoute[1])} />
@@ -217,9 +221,11 @@ export function App() {
 
   return (
     <AuthContext.Provider value={authInfo}>
-      <Shell current={currentNav(pathname)} menuKey={here}>
-        <PageBoundary resetKey={here}>{page}</PageBoundary>
-      </Shell>
+      <HoldsProvider pathname={pathname}>
+        <Shell current={currentNav(pathname)} menuKey={here}>
+          <PageBoundary resetKey={here}>{page}</PageBoundary>
+        </Shell>
+      </HoldsProvider>
     </AuthContext.Provider>
   )
 }
