@@ -16,6 +16,7 @@ import type { Call, Def } from '../../journey-canvas-ui/fixtures'
 import { journeyVersion } from '../../journey-customer-ui/fixtures'
 import { dialog, mustAction, REF_AMY, ref } from '../../journey-review-ui/fixtures'
 import { expectNoTypingCodes } from '../../canvas-dictionary-ui/fixtures'
+import { addNode, nodeButton } from '../../journey-canvas-ui/fixtures'
 import { pickAudience, radio } from '../../canvas-audience-ui/fixtures'
 import { addKind, button, h1, navLink, options, control as byLabel, pick, saved, type as fill } from '../../audience-builder-ui/fixtures'
 import {
@@ -37,16 +38,47 @@ const API = `/api/v1/journeys/${JID}`
 const WANG = user({ user_id: '01JD0USER0000000000000003', email: 'wang@example.com', display_name: '王小華', role: 'ADMIN' })
 const SEEN = '2026-12-20T02:00:00Z'
 const AUD_NAME = '常去信義店的客戶'
+const TYPABLE = ['受眾名稱', '說明（選填）', '值']
 const COUNT = 42
 
+/** 受眾可用的比較（fields.md §1 STRING 那一列）；旅程的由 fieldDef 依表帶出 */
+const STRING_OPS = ['EQ', 'NEQ', 'CONTAINS', 'NOT_CONTAINS', 'STARTS_WITH', 'ENDS_WITH', 'IN', 'NOT_IN', 'IS_NULL', 'IS_NOT_NULL']
+const stringField = (key: string, name: string | null, over: Parameters<typeof fieldDef>[3] = {}) => ({
+  ...fieldDef(key, name, 'STRING', over), operators: STRING_OPS,
+})
+
 const dictionary = (): Dictionary => ({
-  events: [eventDef('order_completed', '完成訂單'), eventDef('store_visited', null, 'PENDING')],
+  events: [
+    eventDef('order_completed', '完成訂單'),
+    eventDef('store_visited', null, 'PENDING'),
+    eventDef('tmp_event', null, 'PENDING'),
+  ],
   fields: [
-    fieldDef('tier', '會員等級', 'STRING'),
-    fieldDef('fav_store', null, 'STRING', { status: 'PENDING', sensitivity: 'PII' }),
-    fieldDef('tmp_flag', null, 'STRING', { status: 'PENDING', sensitivity: 'PII' }),
+    stringField('tier', '會員等級'),
+    stringField('fav_store', null, { status: 'PENDING', sensitivity: 'PII' }),
+    stringField('tmp_flag', null, { status: 'PENDING', sensitivity: 'PII' }),
   ],
 })
+
+/** 必填出口（journeys.md §4）；沒列到的節點型別一律當錯，免得新節點被放過 */
+const PORTS: Record<string, string[]> = {
+  StartNode: ['next'], EventSourceNode: ['next'], AudienceSourceNode: ['next'], ConditionNode: ['yes', 'no'], EndNode: [],
+}
+const PORT_LABEL: Record<string, string> = { next: '下一步', yes: '是', no: '否' }
+const issuesOf = (definition: Def | null) => {
+  const nodes = definition?.nodes ?? []
+  const ids = new Set(nodes.map((n) => n.id))
+  return nodes.flatMap((n, i) => {
+    const issue = (field: string, message: string) => ({ field: `definition.nodes[${i}].${field}`, message, rule: 4, node_id: n.id })
+    if (!PORTS[n.type]) return [issue('type', `「${n.name ?? n.id}」的節點型別不支援。`)]
+    return PORTS[n.type].flatMap((port) => {
+      const to = [n.outputs[port]].flat()
+      return to.every((id) => typeof id === 'string' && ids.has(id))
+        ? []
+        : [issue(`outputs.${port}`, `「${n.name ?? n.id}」的「${PORT_LABEL[port]}」出口還沒有連線。`)]
+    })
+  })
+}
 
 interface Definition { tree: unknown; exclusions: unknown[] }
 interface World {
@@ -139,7 +171,10 @@ function world() {
       w.definition = b.definition
       return json(draft())
     }),
-    [`POST ${API}/draft/validate`]: guard(() => json({ valid: true, errors: [], warnings: [], transactional_nodes: [] })),
+    [`POST ${API}/draft/validate`]: guard(() => {
+      const errors = issuesOf(w.definition)
+      return json({ valid: !errors.length, errors, warnings: [], transactional_nodes: [] })
+    }),
     [`GET ${API}/draft/audience-counts`]: () => {
       const entries = (w.definition?.nodes ?? []).filter((n) => n.type === 'AudienceSourceNode')
       return json({
@@ -150,6 +185,13 @@ function world() {
     [`GET ${API}/reviews`]: () => json({ items: w.review ? [w.review] : [], next_cursor: null }),
     [`POST ${API}/draft/submit`]: guard((c) => {
       if ((c.body as { revision: number }).revision !== w.revision) return problem(409, 'DRAFT_CONFLICT')
+      const errors = issuesOf(w.definition)
+      if (errors.length) {
+        return json(
+          { type: 'about:blank', title: 'x', status: 400, code: 'VALIDATION_FAILED', detail: '草稿沒有通過檢查。', request_id: 'REQ-VALIDATION', errors },
+          400,
+        )
+      }
       w.review = {
         review_id: RID, journey_id: JID, action: 'PUBLISH', status: 'PENDING', revision: w.revision, base_version: null, note: null,
         submitted_by: ref(api.me!.user_id, api.me!.display_name), submitted_at: SEEN, decided_by: null, decided_at: null, reason: null,
@@ -188,6 +230,14 @@ const withCsrf = (calls: Call[], n: number) => {
   for (const c of calls) expect(c.headers['x-xsrf-token'], `${c.method} ${c.path} 的 CSRF 標頭`).toBeTruthy()
 }
 const fieldChoices = () => options(byLabel('欄位'))
+/** 下拉裡可選的文字（不含「請選擇」那一格）。比整份清單：沒啟用的項目沒有顯示名稱，比代碼永遠比不到 */
+const listed = (select: HTMLElement) =>
+  [...(select as HTMLSelectElement).options].filter((o) => o.value !== '').map((o) => o.textContent?.trim())
+/** 畫面上所有能打字的格子叫什麼：多出任何一格（例如手打代碼）就對不起來 */
+const typable = () =>
+  [...document.querySelectorAll<HTMLInputElement>('main input:not([type="radio"]):not([type="checkbox"]), main textarea')].map(
+    (el) => el.getAttribute('aria-label') ?? el.labels?.[0]?.textContent?.trim(),
+  )
 
 describe('管理員啟用 → 編輯者建受眾與旅程 → 另一位管理員核准 → 放行與略過', () => {
   it('整條流程的路徑、內容、CSRF 標頭符合契約；沒啟用的選不到、全程不手打代碼', async () => {
@@ -224,7 +274,10 @@ describe('管理員啟用 → 編輯者建受眾與旅程 → 另一位管理員
     await h1('新的受眾')
     await addKind(u, '客戶資料')
     await waitFor(() => expect(fieldChoices()).toContain('常去門市'))
-    expect(fieldChoices().join()).not.toContain('tmp_flag')
+    expect(fieldChoices()).toEqual(['會員等級', '常去門市'])
+    await addKind(u, '客戶做過的事')
+    await waitFor(() => expect(options(byLabel('事件'))).toContain('到店'))
+    expect(options(byLabel('事件'))).toEqual(['完成訂單', '到店'])
 
     // 3) 編輯者建受眾
     as(api, AMY, '/audience/new')
@@ -232,18 +285,26 @@ describe('管理員啟用 → 編輯者建受眾與旅程 → 另一位管理員
     await u.type(await screen.findByLabelText('受眾名稱'), AUD_NAME)
     await addKind(u, '客戶資料')
     await pick(u, '欄位', '常去門市')
-    expect(fieldChoices()).not.toContain('tmp_flag')
+    expect(fieldChoices()).toEqual(['會員等級', '常去門市'])
     await pick(u, '比較', '等於')
     await fill(u, '值', '信義店')
-    expect(screen.queryByRole('textbox', { name: /欄位|事件/ })).toBeNull()
+    await addKind(u, '客戶做過的事')
+    await pick(u, '事件', '到店')
+    expect(options(byLabel('事件'))).toEqual(['完成訂單', '到店'])
+    await pick(u, '算什麼', '有沒有做過')
+    expect(typable()).toEqual(TYPABLE)
     await u.click(button('儲存受眾'))
     await saved(AUD_NAME)
     const made = writesTo(api, 'POST', '/api/v1/audiences')
     withCsrf(made, 1)
     expect(made[0].body).toMatchObject({ name: AUD_NAME, definition: { exclusions: [] } })
-    expect(JSON.stringify((made[0].body as { definition: Definition }).definition.tree)).toContain(
-      '"field":"fav_store","operator":"EQ","value":"信義店"',
-    )
+    expect((made[0].body as { definition: Definition }).definition.tree).toEqual({
+      op: 'AND',
+      children: [
+        { type: 'attribute', field: 'fav_store', operator: 'EQ', value: '信義店' },
+        { type: 'behavior', event: 'store_visited', occurrence: 'ANY' },
+      ],
+    })
 
     // 4) 編輯者建旅程：事件下拉有剛啟用的事件；改用受眾進入，下拉選剛建的受眾
     as(api, AMY, '/journeys/new')
@@ -252,12 +313,28 @@ describe('管理員啟用 → 編輯者建受眾與旅程 → 另一位管理員
     await screen.findByRole('complementary', { name: '節點庫' })
     await u.click(await screen.findByRole('button', { name: '做了某件事' }))
     const events = (await screen.findByRole('combobox', { name: /哪件事|事件名稱/ })) as HTMLSelectElement
-    await waitFor(() => expect([...events.options].map((o) => o.textContent)).toContain('到店'))
+    await waitFor(() => expect(listed(events)).toContain('到店'))
+    expect(listed(events)).toEqual(['完成訂單', '到店'])
     await choose(events, ['store_visited'])
     expectNoTypingCodes()
     await u.click(radio('進入某個受眾'))
     await pickAudience('哪個受眾', AUD_NAME)
     expectNoTypingCodes()
+
+    // 新欄位用在旅程的條件節點；出口全部接到「結束」（漏接時假後端照契約擋送審）
+    await addNode('條件')
+    await u.click(screen.getByRole('button', { name: /^(加入第一個條件|加入(欄位)?條件)$/ }))
+    await waitFor(() => expect(listed(byLabel('欄位'))).toContain('常去門市'))
+    expect(listed(byLabel('欄位'))).toEqual(['會員等級', '常去門市'])
+    await choose(byLabel('欄位'), ['fav_store'])
+    await choose(byLabel('比較'), ['EQ'])
+    await u.type(byLabel<HTMLInputElement>('值'), '信義店')
+    expectNoTypingCodes()
+    await addNode('結束')
+    await u.click(nodeButton('分流'))
+    for (const port of ['是', '否']) await choose(screen.getByLabelText(port), ['結束 1'])
+    await u.click(nodeButton('進入條件'))
+    await choose(screen.getByLabelText('進入後'), ['條件 1'])
     await u.click(screen.getByRole('button', { name: /^儲存草稿/ }))
     await waitFor(() => expect(bodyText()).toMatch(/已儲存（\d{2}:\d{2}）/))
     const put = writesTo(api, 'PUT', `${API}/draft`)
@@ -268,6 +345,11 @@ describe('管理員啟用 → 編輯者建受眾與旅程 → 另一位管理員
     const entries = nodes.filter((n) => n.type === 'AudienceSourceNode')
     expect(entries).toHaveLength(1)
     expect(entries[0].config.segment_id).toBe(SID)
+    const conditions = nodes.filter((n) => n.type === 'ConditionNode')
+    expect(conditions).toHaveLength(1)
+    expect(conditions[0].config.condition).toEqual({ op: 'AND', children: [{ type: 'attribute', field: 'fav_store', operator: 'EQ', value: '信義店' }] })
+    expect(issuesOf({ nodes } as Def)).toEqual([])
+    expect(entries[0].outputs.next).toBe(conditions[0].id)
 
     // 5) 送審前看得到人數
     await u.click(screen.getByRole('button', { name: '送審' }))
