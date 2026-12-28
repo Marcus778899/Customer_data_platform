@@ -1094,3 +1094,37 @@ fieldset.cd-sub { border: 0; min-width: 0; }
 .node.many .n-vars + .n-type, .node.many .n-vars + .n-stat { margin-top: auto; margin-bottom: auto; }
 /* 圖示鈕在窄螢幕寬高都要有觸控大小 */
 @media (max-width: 640px) { .zbar .btn.sm { min-width: var(--touch-target); } }
+
+/* 旅程接受眾（canvas-audience-ui）：進入方式、人數、面板裡的受眾（docs/ui/audience/index.html jc-*） */
+.way { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 0; margin: 0; padding: 0; min-width: 0; }
+.way legend { font-size: var(--text-sm); font-weight: 600; padding: 0; margin-bottom: var(--space-1); }
+.way label { display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--touch-target); padding: 0 var(--space-2); border: 1px solid var(--color-border-strong); font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
+.way label:first-of-type { border-radius: var(--radius-sm) 0 0 var(--radius-sm); } .way label:last-of-type { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; border-left: 0; }
+.way label:hover { background: var(--color-bg); }
+.way label:has(input:checked) { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-primary-text); }
+.way label:has(input:focus-visible) { box-shadow: var(--focus-ring); position: relative; }
+.way input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; }
+.wont { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--space-3); align-items: center; padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--color-info-bg); color: var(--color-info-fg); }
+.wont strong { font-size: var(--text-xl); line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wont p { margin: 0; font-size: var(--text-sm); line-height: 1.5; text-wrap: pretty; } .wont b { display: block; }
+.wonts { display: grid; gap: var(--space-2); }
+.wont.quiet { background: var(--color-neutral-bg); color: var(--color-neutral-fg); }
+.wont.fail { background: var(--color-warning-bg); color: var(--color-warning-fg); grid-template-columns: minmax(0, 1fr) auto; }
+.side-panel .cd-ref { border-left: 3px solid var(--color-border-strong); padding-left: var(--space-3); }
+.wont > p:only-child { grid-column: 1 / -1; }
+.wont .btn { min-height: var(--touch-target); }
+.side-panel .cd-ref { border-left: 3px solid var(--color-border-strong); padding-left: var(--space-3); }
+.seg-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+.seg-line > select { width: 100%; }
+.seg-line > .field { grid-column: 1 / -1; min-width: 0; }
+/* 窄畫布：兩顆進入方式不能被連線提示（.coach，z-index 5）蓋住 */
+.empty-hint { width: max-content; max-width: calc(100% - var(--space-5)); z-index: 6; }
+.empty-hint .btn { width: 100%; margin-top: var(--space-2); display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); }
+.deb { border: 0; margin: 0; padding: 0; min-width: 0; }
+.deb legend { padding: 0; margin-bottom: var(--space-1); font-size: var(--text-sm); font-weight: 600; }
+.deb .row { flex-wrap: nowrap; }
+.side-panel .deb input.d { width: 88px; }
+.side-panel .deb select { width: auto; }
+.rv-main { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.rv-main .cd-ref a { display: inline-block; margin-left: var(--space-2); }
+.rv-main th, .rv-main .chg { white-space: nowrap; }

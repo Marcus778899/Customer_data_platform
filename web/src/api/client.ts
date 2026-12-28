@@ -3,6 +3,7 @@
 import type {
   CurrentUser,
   Audience,
+  AudienceCounts,
   AudienceSummary,
   AudienceVersion,
   Definition,
@@ -221,6 +222,10 @@ export const submitDraft = (id: string, revision: number, note?: string) =>
   request<Review>('POST', `/api/v1/journeys/${enc(id)}/draft/submit`, {
     body: note ? { revision, note } : { revision },
   })
+
+/** 每個受眾入口已在受眾內、發佈後不會進入的人數（journeys.md §4.2）；失敗只影響那一塊 */
+export const getAudienceCounts = (id: string) =>
+  request<AudienceCounts>('GET', `/api/v1/journeys/${enc(id)}/draft/audience-counts`, { pageOn403: false })
 
 // ---------- 審核與停止（journeys.md §3.2、§3.5）；錯誤交給對話框自己顯示 ----------
 const reviewPath = (id: string, reviewId: string, action: string) =>

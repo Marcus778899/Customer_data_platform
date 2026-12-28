@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { FILTER_OPS, opMenuLabel, OP_GROUPS } from '../../../src/canvas/eventFilter'
 import { type Cond, type CondLeaf } from '../../../src/canvas/model'
-import { buildExamples, conditionSentence, evalLeaf, evalTree, exampleFor, fragment, hasBadNot, hasUnsupported, isAttrLeaf, leavesOf, parseSample, prune, sampleFields, sampleValue } from '../../../src/canvas/tryEval'
+import { buildExamples, conditionSentence, evalLeaf, evalTree, exampleFor, fragment, hasBadNot, hasUnsupported, isAttrLeaf, keyOf, leavesOf, parseSample, prune, sampleFields, sampleValue } from '../../../src/canvas/tryEval'
 
 const MISSING = undefined
 // 契約 docs/contracts/journeys.md §4.1 共用測試向量（逐條）：[#, actual, operator, value, 結果]
@@ -79,7 +79,8 @@ describe('整理條件與句子', () => {
     expect(isAttrLeaf(leaf('EQ', 'x'))).toBe(true)
     expect(isAttrLeaf({ type: 'behavior' })).toBe(false)
     expect(isAttrLeaf(null)).toBe(false)
-    expect(hasUnsupported({ op: 'AND', children: [leaf('EQ', 'x'), { type: 'segment' }] })).toBe(true)
+    expect(hasUnsupported({ op: 'AND', children: [leaf('EQ', 'x'), { type: 'behavior' }] })).toBe(true)
+    expect(hasUnsupported({ op: 'AND', children: [leaf('EQ', 'x'), { type: 'segment' }] })).toBe(false)
     expect(hasUnsupported({ op: 'AND', children: [leaf('EQ', 'x')] })).toBe(false)
     expect(hasUnsupported(null)).toBe(true)
     expect(hasUnsupported({ op: 'AND' })).toBe(false)
@@ -87,7 +88,7 @@ describe('整理條件與句子', () => {
   it('prune 去掉未選欄位與空群組；leavesOf 依序攤平', () => {
     const c: Cond = { op: 'AND', children: [leaf('EQ', 'x', ''), { op: 'OR', children: [leaf('EQ', 'y', '')] }, leaf('EQ', 'gold')] }
     const p = prune(c)!
-    expect(leavesOf(p).map((l) => l.field)).toEqual(['tier'])
+    expect(leavesOf(p).map(keyOf)).toEqual(['tier'])
     expect(prune({ op: 'AND', children: [] })).toBeNull()
     expect(prune({ type: 'segment' } as unknown as Cond)).toBeNull()
   })

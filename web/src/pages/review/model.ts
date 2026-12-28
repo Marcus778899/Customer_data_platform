@@ -156,24 +156,26 @@ function stable(v: unknown): string {
   return JSON.stringify(v) ?? 'null'
 }
 
-export function diffNodes(base: { nodes: JourneyNode[] } | null, draft: DraftDefinition): NodeChange[] {
+export type Summarize = (n: JourneyNode, side: 'before' | 'after') => string
+
+export function diffNodes(base: { nodes: JourneyNode[] } | null, draft: DraftDefinition, summarize: Summarize = (n) => summaryOf(n)): NodeChange[] {
   const before = new Map((base?.nodes ?? []).map((n) => [n.id, n]))
   const after = new Map(draft.nodes.map((n) => [n.id, n]))
   const out: NodeChange[] = []
   for (const n of draft.nodes) {
     const old = before.get(n.id)
-    if (!old) out.push({ id: n.id, change: 'added', name: displayName(n), before: null, after: summaryOf(n) })
+    if (!old) out.push({ id: n.id, change: 'added', name: displayName(n), before: null, after: summarize(n, 'after') })
     else if ((old.name ?? null) !== (n.name ?? null) || stable(old.config) !== stable(n.config))
       out.push({
         id: n.id,
         change: 'modified',
         name: displayName(n),
-        before: `${displayName(old)}・${summaryOf(old)}`,
-        after: `${displayName(n)}・${summaryOf(n)}`,
+        before: `${displayName(old)}・${summarize(old, 'before')}`,
+        after: `${displayName(n)}・${summarize(n, 'after')}`,
       })
   }
   for (const n of base?.nodes ?? [])
-    if (!after.has(n.id)) out.push({ id: n.id, change: 'removed', name: displayName(n), before: summaryOf(n), after: null })
+    if (!after.has(n.id)) out.push({ id: n.id, change: 'removed', name: displayName(n), before: summarize(n, 'before'), after: null })
   return out
 }
 

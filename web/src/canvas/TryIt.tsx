@@ -1,8 +1,8 @@
 // 條件面板底部「試試看」：只用使用者輸入的樣本判斷，不讀客戶、不呼叫 API（docs/ui/canvas-interaction.md §3）。
 import { useId, useState } from 'react'
 import { useCanvasDict, useNames } from './dictionary'
-import { type CondGroup, type CondLeaf } from './model'
-import { buildExamples, evalTree, fragment, hasBadNot, hasUnsupported, isFilled, leavesOf, nameOf, prune, sampleFields, sampleValue, type ExampleRow, type KindOf } from './tryEval'
+import { audienceLabel, isSegLeaf, type CondGroup, type Leaf } from './model'
+import { buildExamples, evalTree, fragment, hasBadNot, hasUnsupported, isFilled, keyOf, leavesOf, memberText, nameOf, prune, sampleFields, sampleValue, segmentOfKey, type ExampleRow, type KindOf } from './tryEval'
 
 const PATH_CHECK = 'M20 6 9 17l-5-5'
 const PATH_X = 'M18 6 6 18M6 6l12 12'
@@ -46,7 +46,12 @@ export function TryIt({ cond, entry }: { cond: CondGroup; entry: readonly string
   const uid = useId()
   const names = useNames()
   const { condField } = useCanvasDict()
-  const namer = names && ((field: string) => names.condField(field, entry))
+  const namer =
+    names &&
+    ((field: string) => {
+      const segment = segmentOfKey(field)
+      return segment === null ? names.condField(field, entry) : audienceLabel(segment, names)
+    })
   const kindOf: KindOf = (field) => {
     const def = condField(field, entry)
     return def && { type: def.data_type, allowed: def.allowed_values }
@@ -57,12 +62,13 @@ export function TryIt({ cond, entry }: { cond: CondGroup; entry: readonly string
   const leaves = root ? leavesOf(root) : []
   const fields = sampleFields(leaves, namer, kindOf)
   const asNum = new Map(fields.map((f) => [f.field, f.asNumber]))
-  const actualOf = (l: CondLeaf) => sampleValue(samples[l.field] ?? '', kindOf(l.field)?.type, asNum.get(l.field))
+  const actualOf = (l: Leaf) => (isSegLeaf(l) ? samples[keyOf(l)] === 'true' : sampleValue(samples[l.field] ?? '', kindOf(l.field)?.type, asNum.get(l.field)))
   const examples = !unsupported && root ? buildExamples(root, namer, kindOf) : null
   const badNot = !!root && hasBadNot(root)
   const pass = !unsupported && root ? evalTree(root, actualOf) : false
   const results = leaves.map((l) => evalTree(l, actualOf))
-  const shownSample = (l: CondLeaf) => {
+  const shownSample = (l: Leaf) => {
+    if (isSegLeaf(l)) return memberText(samples[keyOf(l)] === 'true')
     const t = (samples[l.field] ?? '').trim()
     if (t === '') return '沒填'
     return kindOf(l.field)?.type === 'BOOLEAN' ? (t === 'true' ? '是' : '否') : samples[l.field]
@@ -76,7 +82,7 @@ export function TryIt({ cond, entry }: { cond: CondGroup; entry: readonly string
       </summary>
       <div className="try-body">
         {unsupported ? (
-          <p className="hint">這個條件裡有試算不支援的項目（客戶行為、客群），無法在這裡試算。</p>
+          <p className="hint">這個條件裡有試算不支援的項目（客戶行為），無法在這裡試算。</p>
         ) : !root ? (
           <p className="hint">先加入條件並選好欄位，就能在這裡試算。</p>
         ) : null}
@@ -106,7 +112,12 @@ export function TryIt({ cond, entry }: { cond: CondGroup; entry: readonly string
             {fields.map((f, i) => (
               <label key={f.field} htmlFor={`${uid}-${i}`}>
                 {f.name}
-                {kindOf(f.field)?.type === 'BOOLEAN' ? (
+                {segmentOfKey(f.field) !== null ? (
+                  <select id={`${uid}-${i}`} value={samples[f.field] ?? 'false'} onChange={(e) => setSamples((s) => ({ ...s, [f.field]: e.target.value }))}>
+                    <option value="true">{memberText(true)}</option>
+                    <option value="false">{memberText(false)}</option>
+                  </select>
+                ) : kindOf(f.field)?.type === 'BOOLEAN' ? (
                   <select id={`${uid}-${i}`} value={samples[f.field] ?? ''} onChange={(e) => setSamples((s) => ({ ...s, [f.field]: e.target.value }))}>
                     <option value="">沒填</option>
                     <option value="true">是</option>
@@ -136,7 +147,7 @@ export function TryIt({ cond, entry }: { cond: CondGroup; entry: readonly string
                   <li key={i} className={results[i] ? 'p' : 'f'}>
                     <Ico d={results[i] ? PATH_CHECK : PATH_X} />
                     <span>
-                      『{nameOf(l.field, namer)}』{fragment(l)} <small>（你填的：{shownSample(l)}）</small>
+                      『{nameOf(keyOf(l), namer)}』{fragment(l)} <small>（你填的：{shownSample(l)}）</small>
                     </span>
                   </li>
                 ))}

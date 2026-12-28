@@ -3,7 +3,7 @@
 import type { DataType } from '../api/types'
 import { COMPARE_OPS, opNoValue, opValueText } from './eventFilter'
 import { asNumber } from './leaf'
-import { condValueText, eventFieldLabel, fieldLabel, isGroup, type Cond, type CondGroup, type CondLeaf } from './model'
+import { condValueText, eventFieldLabel, fieldLabel, isGroup, isSegLeaf, type Cond, type CondGroup, type CondLeaf, type Leaf } from './model'
 
 export type FieldNamer = (field: string) => string
 /** 欄位型別（fields.md）；查不到回 undefined，改由值推測 */
@@ -13,15 +13,21 @@ export interface FieldKindInfo {
 }
 export type KindOf = (field: string) => FieldKindInfo | undefined
 
-/** 可以判斷的葉節點（attribute）；behavior、segment 等不支援 */
+/** 欄位條件的葉節點（attribute） */
 export const isAttrLeaf = (c: unknown): c is CondLeaf =>
   typeof c === 'object' && c !== null && !('op' in c) && (c as { type?: unknown }).type === 'attribute'
 
-/** 樹裡有沒有試算不支援的葉節點（behavior、segment、其他） */
+const SEGMENT_KEY = 'segment:'
+/** 試算的樣本鍵：欄位用欄位寫法，受眾判斷用 segment:<id> */
+export const keyOf = (l: Leaf) => (isSegLeaf(l) ? `${SEGMENT_KEY}${l.segment_id}` : l.field)
+export const segmentOfKey = (key: string) => (key.startsWith(SEGMENT_KEY) ? key.slice(SEGMENT_KEY.length) : null)
+export const memberText = (member: boolean) => (member ? '在裡面' : '不在裡面')
+
+/** 樹裡有沒有試算不支援的葉節點（behavior、其他） */
 export function hasUnsupported(c: unknown): boolean {
   if (typeof c !== 'object' || c === null) return true
   if ('op' in c) return ((c as CondGroup).children ?? []).some(hasUnsupported)
-  return !isAttrLeaf(c)
+  return !isAttrLeaf(c) && !isSegLeaf(c)
 }
 
 // ---------- 判斷（§4 比較語意） ----------
@@ -62,15 +68,18 @@ export function evalLeaf(actual: unknown, operator: string, value: unknown): boo
   }
 }
 
+/** 一個葉節點對某個實際值成不成立；受眾判斷的實際值是「在不在」 */
+const evalOne = (l: Leaf, actual: unknown) => (isSegLeaf(l) ? (actual === true) === l.is_member : evalLeaf(actual, l.operator, l.value))
+
 /** 整棵條件樹；getActual 取每個葉節點的實際值 */
-export function evalTree(c: Cond, getActual: (leaf: CondLeaf) => unknown): boolean {
+export function evalTree(c: Cond, getActual: (leaf: Leaf) => unknown): boolean {
   if (isGroup(c)) {
     // 同引擎 ConditionEvaluator：空群組不成立；NOT 恰好一個子條件才可能成立
     if (c.children.length === 0) return false
     if (c.op === 'NOT') return c.children.length === 1 && !evalTree(c.children[0], getActual)
     return c.op === 'OR' ? c.children.some((x) => evalTree(x, getActual)) : c.children.every((x) => evalTree(x, getActual))
   }
-  return evalLeaf(getActual(c), c.operator, c.value)
+  return evalOne(c, getActual(c))
 }
 
 // ---------- 樣本轉型 ----------
@@ -99,44 +108,49 @@ const numberish = (v: unknown) => typeof v === 'number' || (Array.isArray(v) && 
 /** 欄位白話名：常見欄位用對照；事件屬性（trigger.properties.<鍵>）有白話名寫白話名、沒有就寫代碼 */
 export const nameOf = (field: string, namer?: FieldNamer): string => {
   if (namer) return namer(field)
+  if (segmentOfKey(field) !== null) return '指定的受眾'
   const named = fieldLabel(field)
   return named === field && field.startsWith('trigger.properties.') ? eventFieldLabel(field.slice('trigger.properties.'.length)) : named
 }
 
 // ---------- 整理條件 ----------
-/** 去掉不符合 keep 的葉節點（預設：還沒選欄位）與因此清空的群組；草稿本身照原樣寫入。全空回 null */
-export function prune(c: Cond, keep: (leaf: CondLeaf) => boolean = (l) => !!l.field): Cond | null {
+const hasSubject = (l: Leaf) => (isSegLeaf(l) ? !!l.segment_id : !!l.field)
+
+/** 去掉不符合 keep 的葉節點（預設：還沒選欄位或受眾）與因此清空的群組；草稿本身照原樣寫入。全空回 null */
+export function prune(c: Cond, keep: (leaf: Leaf) => boolean = hasSubject): Cond | null {
   if (isGroup(c)) {
     const children = c.children.map((x) => prune(x, keep)).filter((x): x is Cond => x !== null)
     return children.length ? { ...c, children } : null
   }
-  return isAttrLeaf(c) && keep(c) ? c : null
+  return (isAttrLeaf(c) || isSegLeaf(c)) && keep(c) ? c : null
 }
 
 /** 欄位、比較、值都有了：試算只看填完的條件，沒填完的不能當成「不成立」 */
-export const isFilled = (l: CondLeaf) =>
-  !!l.field &&
-  !!l.operator &&
-  (opNoValue(l.operator) || !(l.value === undefined || l.value === null || l.value === '' || (Array.isArray(l.value) && l.value.length === 0)))
+export const isFilled = (l: Leaf) =>
+  isSegLeaf(l)
+    ? !!l.segment_id
+    : !!l.field && !!l.operator && (opNoValue(l.operator) || !(l.value === undefined || l.value === null || l.value === '' || (Array.isArray(l.value) && l.value.length === 0)))
 
-export function leavesOf(c: Cond): CondLeaf[] {
+export function leavesOf(c: Cond): Leaf[] {
   return isGroup(c) ? c.children.flatMap(leavesOf) : [c]
 }
 
 /** 每個欄位一個樣本輸入；值是 number（或全數字陣列）的條件，該欄位的樣本當數字 */
-export function sampleFields(leaves: CondLeaf[], namer?: FieldNamer, kindOf?: KindOf): { field: string; name: string; asNumber: boolean }[] {
+export function sampleFields(leaves: Leaf[], namer?: FieldNamer, kindOf?: KindOf): { field: string; name: string; asNumber: boolean }[] {
   const out = new Map<string, { field: string; name: string; asNumber: boolean }>()
   for (const l of leaves) {
-    const cur = out.get(l.field)
-    const type = kindOf?.(l.field)?.type
-    out.set(l.field, { field: l.field, name: nameOf(l.field, namer), asNumber: type ? type === 'NUMBER' : (cur?.asNumber ?? false) || numberish(l.value) })
+    const key = keyOf(l)
+    const cur = out.get(key)
+    const type = isSegLeaf(l) ? 'BOOLEAN' : kindOf?.(key)?.type
+    out.set(key, { field: key, name: nameOf(key, namer), asNumber: type ? type === 'NUMBER' : (cur?.asNumber ?? false) || numberish((l as CondLeaf).value) })
   }
   return [...out.values()]
 }
 
 // ---------- 句子 ----------
 /** 一個條件的白話片段：「大於 500」「有填」「是」；還沒選比較或填值用「…」 */
-export function fragment(l: CondLeaf): string {
+export function fragment(l: Leaf): string {
+  if (isSegLeaf(l)) return memberText(l.is_member)
   if (!l.operator) return '…'
   const text = opValueText(l.operator, l.value ?? '')
   return text.endsWith(' ') ? `${text}…` : text
@@ -147,6 +161,7 @@ const LEAD: Record<CondGroup['op'], string> = { AND: '全部符合', OR: '任一
 /** 面板頂端的句子：「客戶要全部符合：『購物車金額』大於 500；『會員等級』等於 gold。」 */
 export function conditionSentence(root: Cond, namer?: FieldNamer): string {
   const part = (c: Cond, nested: boolean): string => {
+    if (isSegLeaf(c)) return `${c.is_member ? '在' : '不在'}『${nameOf(keyOf(c), namer)}』裡`
     if (!isGroup(c)) return `『${nameOf(c.field, namer)}』${fragment(c)}`
     const body = c.children.map((x) => part(x, true)).join('；')
     return nested ? `（${LEAD[c.op]}：${body}）` : body
@@ -174,7 +189,11 @@ const shownValue = (v: unknown) =>
   v === undefined ? '沒填' : typeof v === 'boolean' ? (v ? '是' : '否') : Array.isArray(v) ? v.join('、') : condValueText(v)
 
 /** 讓這個條件成立（ok）或不成立的樣本值（附說明）；比大小時剛好等於的邊界會寫「剛好等於不算／也算」 */
-export function exampleFor(l: CondLeaf, ok: boolean, kind?: FieldKindInfo): ExampleValue {
+export function exampleFor(l: Leaf, ok: boolean, kind?: FieldKindInfo): ExampleValue {
+  if (isSegLeaf(l)) {
+    const member = ok ? l.is_member : !l.is_member
+    return { value: member, shown: memberText(member), note: '' }
+  }
   const v = l.value
   const out = (value: unknown, note = ''): ExampleValue => ({ value, shown: shownValue(value), note })
   const op = l.operator
@@ -202,11 +221,12 @@ export function exampleFor(l: CondLeaf, ok: boolean, kind?: FieldKindInfo): Exam
     }
     return by[op][ok ? 0 : 1]
   }
-  const some = kind?.type === 'NUMBER' ? 100 : (kind?.allowed[0] ?? 'gold')
+  const dates = kind?.type === 'DATE' ? ['2026-01-15', '2025-06-30'] : kind?.type === 'DATETIME' ? ['2026-01-15T09:00:00+08:00', '2025-06-30T18:00:00+08:00'] : null
+  const some = dates ? dates[0] : kind?.type === 'NUMBER' ? 100 : (kind?.allowed[0] ?? 'gold')
   const first = Array.isArray(v) ? v[0] : v
   const outside = Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'number') ? Math.max(...(v as number[])) + 1 : OUTSIDE
   const listed = Array.isArray(v) ? v : [v]
-  const other = typeof first === 'number' ? first + 1 : (kind?.allowed.find((a) => !listed.includes(a)) ?? altText(first))
+  const other = typeof first === 'number' ? first + 1 : (dates?.find((d) => d !== first) ?? kind?.allowed.find((a) => !listed.includes(a)) ?? altText(first))
   switch (op) {
     case 'EQ':
       return out(ok ? first : other)
@@ -248,8 +268,8 @@ export interface Examples {
   tooMany?: boolean
 }
 
-const boundary = (l: CondLeaf, v: unknown): string => {
-  if (typeof v !== 'number' || v !== l.value) return ''
+const boundary = (l: Leaf, v: unknown): string => {
+  if (isSegLeaf(l) || typeof v !== 'number' || v !== l.value) return ''
   return l.operator === 'GT' || l.operator === 'LT' ? '剛好等於不算' : l.operator === 'GTE' || l.operator === 'LTE' ? '剛好等於也算' : ''
 }
 const MAX_COMBOS = 20000
@@ -278,7 +298,13 @@ export function buildExamples(root: Cond, namer?: FieldNamer, kindOf?: KindOf): 
         out.push(v)
       }
     }
-    const mine = leaves.filter((l) => l.field === f.field)
+    const mine = leaves.filter((l) => keyOf(l) === f.field)
+    if (segmentOfKey(f.field) !== null) {
+      mine.forEach((l) => add(exampleFor(l, true).value))
+      ;[true, false].forEach(add)
+      return out
+    }
+    const attrs = mine as CondLeaf[]
     const kind = kindOf?.(f.field)
     // 是或否、多選清單的樣本只能是布林、清單
     if (kind?.type === 'BOOLEAN' || kind?.type === 'ARRAY') {
@@ -286,7 +312,7 @@ export function buildExamples(root: Cond, namer?: FieldNamer, kindOf?: KindOf): 
       mine.forEach((l) => add(exampleFor(l, false, kind).value))
       if (kind.type === 'BOOLEAN') [true, false].forEach(add)
       else {
-        const items = [...new Set(mine.flatMap((l) => (l.operator === 'CONTAINS' && l.value !== undefined ? [l.value] : [])))]
+        const items = [...new Set(attrs.flatMap((l) => (l.operator === 'CONTAINS' && l.value !== undefined ? [l.value] : [])))]
         items.forEach((v) => add([v]))
         if (items.length > 1) add(items)
         add(['其他值'])
@@ -297,7 +323,7 @@ export function buildExamples(root: Cond, namer?: FieldNamer, kindOf?: KindOf): 
     // 先放各條件的成立／不成立範例值（決定預設呈現），再補上涵蓋每個判斷區間的代表值
     mine.forEach((l) => add(exampleFor(l, true, kind).value))
     mine.forEach((l) => add(exampleFor(l, false, kind).value))
-    const consts = mine.flatMap((l) => (Array.isArray(l.value) ? l.value : l.value === undefined ? [] : [l.value]))
+    const consts = attrs.flatMap((l) => (Array.isArray(l.value) ? l.value : l.value === undefined ? [] : [l.value]))
     const nums = [...new Set(consts.filter((v): v is number => typeof v === 'number' && Number.isFinite(v)))].sort((x, y) => x - y)
     nums.forEach(add)
     nums.slice(1).forEach((n, i) => add((nums[i] + n) / 2))
@@ -310,7 +336,7 @@ export function buildExamples(root: Cond, namer?: FieldNamer, kindOf?: KindOf): 
     strs.forEach((t) => add(`${t}_plus`))
     // 同欄位多個「包含」：要有同時包含各常數的字串，也要有「少幾個常數」的字串（讓不會符合那位只差一條）。
     // 2–4 個常數時取每個至少 2 個常數的子集、每種順序的串接（最多 60 個）；超過 4 個只串正序與倒序（已知限制）
-    const subs = [...new Set(mine.filter((l) => l.operator === 'CONTAINS' && typeof l.value === 'string').map((l) => l.value as string))]
+    const subs = [...new Set(attrs.filter((l) => l.operator === 'CONTAINS' && typeof l.value === 'string').map((l) => l.value as string))]
     if (subs.length > 1) {
       const perms = (xs: string[]): string[][] => (xs.length <= 1 ? [xs] : xs.flatMap((x, i) => perms([...xs.slice(0, i), ...xs.slice(i + 1)]).map((r) => [x, ...r])))
       if (subs.length <= 4) {
@@ -324,7 +350,7 @@ export function buildExamples(root: Cond, namer?: FieldNamer, kindOf?: KindOf): 
       }
     }
     // 只有數字常數的欄位不放文字代表值，避免範例出現不相干的文字
-    if (strs.length || !nums.length) {
+    if (kind?.type !== 'DATE' && kind?.type !== 'DATETIME' && (strs.length || !nums.length)) {
       let other = '其他值'
       for (let i = 2; strs.includes(other); i++) other = `其他值${i}`
       add(other)
@@ -340,28 +366,29 @@ export function buildExamples(root: Cond, namer?: FieldNamer, kindOf?: KindOf): 
     for (const v of cands[i]) walk(i + 1, [...cur, v])
   }
   walk(0, [])
-  const underNot = new Set<CondLeaf>()
+  const underNot = new Set<Leaf>()
   const markNot = (c: Cond, inNot: boolean) => {
     if (isGroup(c)) c.children.forEach((x) => markNot(x, inNot || c.op === 'NOT'))
     else if (inNot) underNot.add(c)
   }
   markNot(root, false)
-  const passOf = (vals: unknown[]) => evalTree(root, (l) => vals[fields.findIndex((f) => f.field === l.field)])
+  const valueOf = (vals: unknown[], l: Leaf) => vals[fields.findIndex((f) => f.field === keyOf(l))]
+  const passOf = (vals: unknown[]) => evalTree(root, (l) => valueOf(vals, l))
   const results = combos.map((vals) => ({ vals, pass: passOf(vals) }))
   const yes = results.find((r) => r.pass)
   const diff = (a: unknown[], b: unknown[]) => a.filter((v, i) => JSON.stringify(v) !== JSON.stringify(b[i])).length
   const noList = results.filter((r) => !r.pass)
   // 不會符合那位：先比有幾個欄位跟會符合那位不同，再比有幾條不合（同分取候選順序在前者）
-  const badCount = (vals: unknown[]) => leaves.filter((l) => evalLeaf(vals[fields.findIndex((f) => f.field === l.field)], l.operator, l.value) === underNot.has(l)).length
+  const badCount = (vals: unknown[]) => leaves.filter((l) => evalOne(l, valueOf(vals, l)) === underNot.has(l)).length
   const key = (r: (typeof noList)[number]) => (yes ? diff(r.vals, yes.vals) : 0) * 1000 + badCount(r.vals)
   const no = noList.reduce<(typeof noList)[number] | undefined>((best, r) => (!best || key(r) < key(best) ? r : best), undefined)
   const rows = (vals: unknown[], base: unknown[] | null): ExampleRow[] =>
     fields.map((f, i) => {
-      const mine = leaves.filter((l) => l.field === f.field)
+      const mine = leaves.filter((l) => keyOf(l) === f.field)
       const v = vals[i]
       const changed = base !== null && JSON.stringify(v) !== JSON.stringify(base[i])
       const reasons = mine.flatMap((l) => {
-        const ok = evalLeaf(v, l.operator, l.value)
+        const ok = evalOne(l, v)
         if (underNot.has(l)) return ok ? [`不合：不可以是${fragment(l)}`] : []
         if (ok) return []
         const b = boundary(l, v)
@@ -371,7 +398,7 @@ export function buildExamples(root: Cond, namer?: FieldNamer, kindOf?: KindOf): 
         field: f.field,
         name: f.name,
         value: v,
-        shown: shownValue(v),
+        shown: segmentOfKey(f.field) !== null ? memberText(v === true) : shownValue(v),
         notes: base === null ? [...new Set(mine.map((l) => boundary(l, v)).filter(Boolean))] : [],
         bads: changed ? [...new Set(reasons)] : [],
       }

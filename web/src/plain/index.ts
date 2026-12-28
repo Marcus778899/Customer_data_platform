@@ -47,6 +47,7 @@ export const outPortText = lookup({
 export const nodeTypeText = lookup({
   StartNode: '開始',
   EventSourceNode: '進入旅程',
+  AudienceSourceNode: '進入旅程',
   WaitDelayNode: '等待',
   SendMessageNode: '發送訊息',
   EndNode: '旅程結束',
@@ -84,6 +85,8 @@ export function stepTitle(nodeType: string, nodeName: string | null, delay?: str
       return base
     case 'EventSourceNode':
       return nodeName ? `${nodeName}，${base}` : base
+    case 'AudienceSourceNode':
+      return nodeName ? `${nodeName}，${base}` : `符合受眾條件，${base}`
     case 'WaitDelayNode':
       if (delay && isoDurationText(delay) !== delay) return `等 ${isoDurationText(delay)}`
       return waitNameText(nodeName) ?? nodeName ?? base

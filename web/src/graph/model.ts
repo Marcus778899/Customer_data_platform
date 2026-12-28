@@ -13,6 +13,7 @@ export type Category = 'source' | 'wait' | 'branch' | 'send' | 'action' | 'end'
 const CATEGORY: Record<string, [Category, string]> = {
   StartNode: ['source', '來源'],
   EventSourceNode: ['source', '來源'],
+  AudienceSourceNode: ['source', '來源'],
   WaitDelayNode: ['wait', '等待'],
   WaitForEventNode: ['wait', '等待'],
   ConditionNode: ['branch', '分流'],
@@ -26,7 +27,7 @@ const CATEGORY: Record<string, [Category, string]> = {
 export const categoryOf = (type: string): [Category, string] => CATEGORY[type] ?? ['action', '動作']
 
 /** 文字版節點清單用的簡短類型說明 */
-const TYPE_NOTE: Record<string, string> = { EventSourceNode: '事件來源', SendMessageNode: '發送' }
+const TYPE_NOTE: Record<string, string> = { EventSourceNode: '事件來源', AudienceSourceNode: '受眾來源', SendMessageNode: '發送' }
 
 export type NodeState = 'visited' | 'current' | 'cancelled' | 'stopped' | 'failed' | 'unvisited' | 'plain'
 
@@ -188,7 +189,9 @@ export function buildModel(def: JourneyVersion, overlay: TraceOverlay | null, st
   for (const n of def.nodes) g.setNode(n.id, { width: CARD_W, height: heightOf(n.id) })
   const rawEdges: { id: string; source: string; port: string; target: string }[] = []
   for (const n of def.nodes) {
-    for (const [port, target] of Object.entries(outsOf(n))) {
+    // 出口順序固定，outputs 的鍵順序不影響排版
+    const order = outputSpecs(n).map((s) => s.port)
+    for (const [port, target] of Object.entries(outsOf(n)).sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))) {
       if (!ids.has(target)) continue
       rawEdges.push({ id: edgeId(n.id, port), source: n.id, port, target })
       g.setEdge(n.id, target)
@@ -255,7 +258,7 @@ function textOrder(def: JourneyVersion): string[] {
     if (!n || seen.has(id)) continue
     seen.add(id)
     const note = TYPE_NOTE[n.type]
-    out.push(`${n.name ?? n.type}${note ? `（${note}）` : ''}`)
+    out.push(`${n.name ?? (n.type === 'AudienceSourceNode' ? nodeTypeText(n.type) : n.type)}${note ? `（${note}）` : ''}`)
     queue.unshift(...Object.values(outsOf(n)))
   }
   return out

@@ -5,7 +5,7 @@ import { useCanvasDict } from './dictionary'
 import { EventSelect } from './EventSelect'
 import { FieldsState, FieldStatusNote, NoFieldsNote } from './FieldNotes'
 import { FieldSelect } from './FieldSelect'
-import { entryEventNames, withSettings, type Def } from './model'
+import { entryEventNames, hasAudienceEntry, withSettings, type Def } from './model'
 import { removeAndFocus } from './rowFocus'
 import { useRowIds } from './useRowIds'
 import { useLocked } from './lock'
@@ -19,6 +19,13 @@ const MODES: { mode: string; label: string; hint: string }[] = [
   { mode: 'COOLDOWN', label: '隔一段時間才可再進入', hint: '例如 30 天內不重複進入' },
   { mode: 'DEDUP_KEY_WITH_COOLDOWN', label: '同一筆只進入一次，且要隔一段時間', hint: '兩個條件都要符合' },
   { mode: 'UNLIMITED', label: '不限制', hint: '每次事件都進入（可能重複打擾）' },
+]
+
+/** 受眾入口沒有事件屬性可去重（journeys.md §4.2 第 8 條），只剩三種 */
+const AUDIENCE_MODES: typeof MODES = [
+  { mode: 'ONCE', label: '每位客戶只進入一次', hint: '之後離開受眾再回來，也不會再進入' },
+  { mode: 'COOLDOWN', label: '隔一段時間才可再進入', hint: '例如離開受眾後又回來，且隔了 30 天' },
+  { mode: 'UNLIMITED', label: '不限制', hint: '每次重新進入受眾都會走一次' },
 ]
 
 interface Reentry {
@@ -41,6 +48,7 @@ export function SettingsPanel({ def, onChange, onClose, onCollapse }: { def: Def
   const locked = useLocked()
   const reentry = (def.settings.reentry ?? { mode: 'UNLIMITED' }) as Reentry
   const mode = reentry.mode ?? 'UNLIMITED'
+  const byAudience = hasAudienceEntry(def)
   const goal = def.settings.goal as { goal_id?: string; condition?: { event?: string } } | undefined
   const gx = (def.settings.global_exit ?? { conditions: [], on_match: 'EXITED' }) as { conditions?: ExitCond[]; on_match?: string }
   const conds = gx.conditions ?? []
@@ -83,7 +91,7 @@ export function SettingsPanel({ def, onChange, onClose, onCollapse }: { def: Def
 
       <fieldset className="field">
         <legend>同一位客戶可以再次進入嗎？</legend>
-        {MODES.map((m) => (
+        {(byAudience ? AUDIENCE_MODES : MODES).map((m) => (
           <div className="radio-row" key={m.mode}>
             <label>
               <input type="radio" name="reentry" checked={mode === m.mode} disabled={locked} aria-describedby={`${hid}-${m.mode}`} onChange={() => pickMode(m.mode)} /> {m.label}
@@ -94,7 +102,12 @@ export function SettingsPanel({ def, onChange, onClose, onCollapse }: { def: Def
           </div>
         ))}
       </fieldset>
-      {mode.includes('DEDUP_KEY') && (
+      {byAudience && mode.includes('DEDUP_KEY') && (
+        <p className="ferr" role="alert">
+          <span>原本的「同一個值只進入一次」要看事件屬性，用受眾進入時不能用。請重新選一種。</span>
+        </p>
+      )}
+      {!byAudience && mode.includes('DEDUP_KEY') && (
         <div className="field">
           <label htmlFor={`${hid}-key`}>判斷用的欄位</label>
           <FieldSelect
