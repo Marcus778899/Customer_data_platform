@@ -37,5 +37,6 @@ api/src/main/java/com/cdp/journey/JourneyDefinitionStore.java
 api/src/main/java/com/cdp/journey/JourneyQueryStore.java
 api/src/main/java/com/cdp/journey/JourneyReviewStore.java
 api/src/main/java/com/cdp/nodestats/NodeStatsStore.java
+api/src/main/java/com/cdp/profile/ProfileAttributeHook.java
 api/src/main/java/com/cdp/profile/ProfileReadStore.java
 api/src/main/java/com/cdp/query/EnrollmentQueryStore.java

@@ -35,21 +35,25 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class ProfileWriter {
 
-    static final Pattern ULID = Pattern.compile("[0-9A-HJKMNP-TV-Z]{26}");
+    public static final Pattern ULID = Pattern.compile("[0-9A-HJKMNP-TV-Z]{26}");
     private static final Pattern ATTRIBUTE_KEY = Pattern.compile("^[a-z][a-z0-9_]*$");
     private static final int MAX_ATTRIBUTES_BYTES = 32 * 1024;
     private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {};
+
+    /** 退訂欄位的交易級 advisory lock（spec 07「V20」）：客戶寫入取共享鎖，指定規則的交易取獨占鎖。 */
+    public static final String OPT_OUT_LOCK_KEY = "cdp.suppression.opt-out";
 
     private final JdbcClient jdbc;
     private final JsonMapper json;
     private final IdentifierNormalizer normalizer;
     private final Clock clock;
     private final FieldObserver fields;
+    private final List<ProfileAttributeHook> hooks;
 
-    /** 不做自動登記（單元測試用的最小建構式）。 */
+    /** 不做自動登記、不掛 hook（單元測試用的最小建構式）。 */
     public ProfileWriter(
             JdbcClient jdbc, JsonMapper json, IdentifierNormalizer normalizer, Clock clock) {
-        this(jdbc, json, normalizer, clock, null);
+        this(jdbc, json, normalizer, clock, null, List.of());
     }
 
     @Autowired
@@ -58,7 +62,9 @@ public class ProfileWriter {
             JsonMapper json,
             IdentifierNormalizer normalizer,
             Clock clock,
-            FieldObserver fields) {
+            FieldObserver fields,
+            List<ProfileAttributeHook> hooks) {
+        this.hooks = hooks;
         this.fields = fields;
         this.jdbc = jdbc;
         this.json = json;
@@ -86,6 +92,11 @@ public class ProfileWriter {
             throw invalid(errors);
         }
 
+        // 必須在任何列鎖之前：退訂欄位指定中就在這裡等，指定完才讀得到新規則
+        jdbc.sql("select pg_advisory_xact_lock_shared(hashtext(:key))")
+                .param("key", OPT_OUT_LOCK_KEY)
+                .query((rs, n) -> n)
+                .list();
         Instant now = clock.instant();
         insertBlank(profileId, now);
         // 同一客戶的併發寫入在這裡排隊
@@ -122,6 +133,9 @@ public class ProfileWriter {
                 // 以 PostgreSQL 的 jsonb 文字長度為準的 ck_profile_attributes_size
                 throw tooLarge();
             }
+        }
+        if (!merged.equals(existing)) {
+            hooks.forEach(hook -> hook.afterAttributesChanged(profileId, current, mergedJson));
         }
         if (fields != null) {
             // 自動登記字典（fields.md §2）：交易提交後只記進記憶體

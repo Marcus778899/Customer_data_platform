@@ -261,8 +261,12 @@ public class FieldService {
                 actorId);
     }
 
-    /** fields.md §4：受眾最新版本或旅程固定的受眾版本還在用時不可改型別。 */
+    /** fields.md §4：是退訂欄位、受眾最新版本或旅程固定的受眾版本還在用時不可改型別。 */
     private void requireTypeChangeable(String fieldId) {
+        // 退訂欄位只回這一句，不列受眾與旅程
+        if (store.hasActiveOptOutRule(fieldId)) {
+            throw new ApiException(ErrorCode.FIELD_IN_USE, "這個欄位是退訂欄位，不能改型別；請先移除退訂欄位的指定。");
+        }
         store.lockAudienceWrites();
         List<String> audiences = store.audienceNamesUsingField(fieldId).stream()
                 .limit(MAX_LISTED_IN_USE)

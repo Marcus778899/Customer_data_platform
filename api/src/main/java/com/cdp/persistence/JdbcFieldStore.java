@@ -323,6 +323,14 @@ public class JdbcFieldStore implements FieldStore {
     }
 
     @Override
+    public boolean hasActiveOptOutRule(String fieldId) {
+        return jdbc.sql("select exists(select 1 from suppression_rule where field_id = :id and status = 'ACTIVE')")
+                .param("id", fieldId)
+                .query(Boolean.class)
+                .single();
+    }
+
+    @Override
     public void lockAudienceWrites() {
         jdbc.sql(JdbcAudienceStore.WRITE_LOCK).query((rs, n) -> n).list();
     }
