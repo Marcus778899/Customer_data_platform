@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 /** entry-hold-ui 驗收條件 1、5：旅程頁的提示條、直接放行／略過、停止對話框、「用到的受眾」。 */
+import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
-  AMY, HOLDS, JID, RELEASE_TITLE, SEG_ACTIVE, SKIP_TITLE, VIEWER, WANG, cleanup, control, deferred, dlg, expectNoIds, findDialog,
+  AMY, HOLDS, J2, JID, RELEASE_TITLE, SEG_ACTIVE, SKIP_TITLE, VIEWER, WANG, cleanup, control, deferred, dlg, expectNoIds, findDialog,
   flashWith, hasControl, hold, holdCalls, holdWorld, journeyBackend, journeyVersion, json, main, mustAction, posts, problem,
-  resetEnv, screen, second, start, submitRelease, teardown, text, userEvent, waitFor, within,
+  journeyDetail, resetEnv, screen, second, start, submitRelease, teardown, text, userEvent, waitFor, within,
 } from './fixtures'
 import type { Hold, Routes } from './fixtures'
 
@@ -124,6 +125,49 @@ describe('管理員', () => {
   it('has_entry_hold 為否：沒有提示條與徽章', async () => {
     await openPage([], {})
     expect(main()).not.toMatch(/暫停中|入口還停著|有客戶等待放行/)
+  })
+})
+
+describe('換到別的旅程頁', () => {
+  const OTHER = `/api/v1/journeys/${J2}`
+  const otherRoutes: Routes = {
+    [`GET ${OTHER}`]: () => json(journeyDetail({ journey_id: J2, name: '生日月專屬優惠' })),
+    [`GET ${OTHER}/versions/3`]: () => json(journeyVersion(3, '等 3 天', { journey_id: J2 })),
+  }
+  /** 瀏覽器換到另一個旅程頁，再按上一頁回來 */
+  async function leaveAndReturn() {
+    act(() => {
+      window.history.pushState(null, '', `/journeys/${J2}`)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await screen.findByRole('heading', { level: 1, name: /生日月專屬優惠/ })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    act(() => window.history.back())
+    await screen.findByRole('heading', { level: 1, name: /棄單挽回/ })
+    await bar(/12,480 人等你決定/)
+  }
+
+  it('對話框開著時換頁：回來不再出現', async () => {
+    const { api } = await openPage([hold()], { routes: otherRoutes })
+    await userEvent.click(control(/^放行/, await bar(/12,480 人等你決定/)))
+    await findDialog(RELEASE_TITLE)
+    await leaveAndReturn()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(posts(api)).toEqual([])
+  })
+
+  it('送出中換頁：回來沒有可以再按一次的對話框', async () => {
+    const gate = deferred<Response>()
+    const { api } = await openPage([hold()], {
+      routes: { ...otherRoutes, [`POST ${HOLDS}/${hold().hold_id}/release`]: () => gate.promise },
+    })
+    await userEvent.click(control(/^放行/, await bar(/12,480 人等你決定/)))
+    await findDialog(RELEASE_TITLE)
+    await submitRelease()
+    await waitFor(() => expect(posts(api)).toHaveLength(1))
+    await leaveAndReturn()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(posts(api)).toHaveLength(1)
   })
 })
 
