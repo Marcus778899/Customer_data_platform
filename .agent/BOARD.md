@@ -129,6 +129,7 @@
 | 2026-12-28 | D-110 | v0.5.0 | 管理員解除後，來源重送同一個退訂值不再封鎖；要先變成沒退訂、再變回退訂才會 |
 | 2026-12-28 | D-111 | v0.5.0 | 標成高度敏感的欄位不能匯出，要給得先由管理員調低敏感等級 |
 | 2026-12-28 | D-112 | v0.5.0 | 名單做好之後才退訂的人，之後下載或出件區來讀時不給；同一份名單前後人數可能不同 |
+| 2026-12-28 | D-113 | v0.5.0 | 名單匯出設計 qa 3 次未過仍繼續：只改 cursor 例外的說法，核可過的規則不變 |
 
 ## 任務狀態
 
@@ -163,8 +164,8 @@
 | suppression-contract-clarify | architect | done | 0 | PR #429（甲方在 GitHub 直接合併） |
 | suppression-core-api | backend | done | 0 | PR #431 |
 | suppression-send-api | backend | done | 0 | PR #438 |
-| export-design | architect | blocked | 3 | PR #437；qa 第 3 次 FAIL（契約對已開 cursor 的例外寫窄了，1 項），依流程等甲方決定 D-113；第 3 次審查進行中 |
-| entry-hold-ui | frontend | in-progress | 0 | Issue #442；驗收測試已鎖定（8b0c0de），frontend 實作中 |
+| export-design | architect | qa-fail | 0 | PR #437；甲方選 D-113 A，已解除封鎖；architect 改 cursor 例外的說法中，之後 qa 複驗、審查 |
+| entry-hold-ui | frontend | qa-fail | 1 | PR #444；第 1 次 qa FAIL 3 項（放行／略過失敗後畫面說錯結果；沒有重複送出的問題），補測試後修正；CI 全過 |
 
 ## 卡住／待甲方決定
 
@@ -290,6 +291,8 @@
 - 下一張 designer 單（canvas-audience-ui 第 3 輪 qa）：審核頁字典載入失敗時事件顯示代碼、沒有提示與重試，字典還沒回來時代碼會先閃一下；跟「指定的受眾」載入中與失敗一起定
 - uat 目視（canvas-audience-ui）：審核頁同時有事件與受眾兩個入口時的「誰會進入」（要用 API 建立多入口旅程）；試算的「另有 N 項條件還沒填完，沒有算進去。」
 - v0.5.0 甲方驗收時要說明（名單匯出）：出件區讀取方不能用 postgres_fdw 直接接，DuckDB 等有隔離層級設定的工具要設成 READ COMMITTED；到期、收回當下已在跑的查詢與已開的 cursor 會讀完（撤銷帳號會直接中斷）；欄位在名單做好後才改成高度敏感，已做好的名單不變；資料庫備份不受 7／180 天控制。開 export-core-api、export-ui 時，接點照 .agent/tasks/export-design.md 檔尾兩次審查的「開單接點」
+- 下一張 designer 單追認 entry-hold-ui（.agent/reports/entry-hold-ui.json 的 open_questions）：規格沒寫的文案、surge.css 之外多加的四條樣式、「請求代碼」與「請求編號」兩種寫法要統一。uat 目視：送審與核准對話框的取消人數（worker 沒在瀏覽器看過）、開頁後才開始的暫停在停止對話框不會出現
+- 下一張 designer 單（entry-hold-ui qa）：逾時後重讀仍在等待時的說法，評估改成「還沒看到放行結果」；設計稿「再放行一次」那格補上說明欄
 
 ## 注意事項（踩過的坑）
 
