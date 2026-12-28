@@ -195,12 +195,14 @@
 | `403` | `ADMIN_KEY_JOURNEY_CREATE_DISABLED` | 第二版：`CDP_ADMIN_KEY_JOURNEY_CREATE` = `false` 時以管理金鑰呼叫 §3.1（`journeys.md` §3.3 第 3 列，D-061） | 改經草稿送審 |
 | `404` | `REVIEW_NOT_FOUND` | 第二版：`journeys.md` §3.2 | 這筆資料不存在 |
 | `404` | `AUDIENCE_NOT_FOUND`／`FIELD_NOT_FOUND`／`EVENT_DEFINITION_NOT_FOUND`／`ENTRY_HOLD_NOT_FOUND` | v0.5.0：`audience.md`、`fields.md`、`journeys.md` §4.3 | 這筆資料不存在 |
-| `409` | `AUDIENCE_CONFLICT`／`AUDIENCE_CYCLE`／`AUDIENCE_NAME_TAKEN`／`AUDIENCE_IN_USE` | v0.5.0：`audience.md` §2 | `AUDIENCE_CONFLICT`：重新載入；`AUDIENCE_CYCLE`：依 `errors` 標示欄位；其他顯示 `detail` |
+| `409` | `AUDIENCE_CONFLICT`／`AUDIENCE_CYCLE`／`AUDIENCE_NAME_TAKEN`／`AUDIENCE_IN_USE` | v0.5.0：`audience.md` §2（`AUDIENCE_CONFLICT` 另見 `export.md` §3） | `AUDIENCE_CONFLICT`：重新載入；`AUDIENCE_CYCLE`：依 `errors` 標示欄位；其他顯示 `detail` |
 | `409` | `DEFINITION_EXISTS`／`DISPLAY_NAME_TAKEN`／`FIELD_IN_USE` | v0.5.0：`fields.md` §2 | 顯示 `detail` |
 | `409` | `ENTRY_HOLD_CHANGED`／`ENTRY_HOLD_CLOSED` | v0.5.0：`journeys.md` §4.3 | 重新載入後再決定 |
 | `404` | `SUPPRESSION_NOT_FOUND`／`SUPPRESSION_IMPORT_NOT_FOUND`／`SUPPRESSION_RULE_NOT_FOUND` | v0.5.0：`suppression.md` | 這筆資料不存在 |
 | `409` | `SUPPRESSION_LIFTED`／`SUPPRESSION_CHANGED`／`SUPPRESSION_RULE_EXISTS`／`SUPPRESSION_RULE_REMOVED`／`SUPPRESSION_RULE_ACTIVE` | v0.5.0：`suppression.md` §3、§5、§6 | 重新載入後再決定 |
-| `503` | `AUDIENCE_QUERY_TIMEOUT` | v0.5.0：受眾計算逾時（`audience.md` §2、`journeys.md` §4.2） | 提示稍後再試或簡化條件 |
+| `404` | `EXPORT_NOT_FOUND`／`OUTBOUND_READER_NOT_FOUND` | v0.5.0：`export.md` §3 | 這筆資料不存在 |
+| `409` | `EXPORT_IN_PROGRESS`／`EXPORT_NOT_READY`／`EXPORT_CSV_EXPIRED`／`EXPORT_EXPIRED`／`OUTBOUND_READER_REVOKED` | v0.5.0：`export.md` §3 | 顯示 `detail`，重新載入這份匯出 |
+| `503` | `AUDIENCE_QUERY_TIMEOUT` | v0.5.0：受眾計算逾時（`audience.md` §2、`journeys.md` §4.2、`export.md` §3 預覽） | 提示稍後再試或簡化條件 |
 | `429` | `LOGIN_RATE_LIMITED` | v0.2.0：登入失敗達上限（`auth.md` §3）；回應帶 `Retry-After` | 顯示稍後再試，不自動重試；`Retry-After` 可直接讀（同源，不受 CORS 暴露標頭限制；dev proxy 與部署的反向代理須原樣轉送） |
 | `405` | `METHOD_NOT_ALLOWED` | 路由存在、方法不符；回應帶 `Allow` 標頭 | — |
 | `406` | `NOT_ACCEPTABLE` | `Accept` 不接受 `application/json` | — |
@@ -216,11 +218,11 @@
 
 `POST /api/v1/auth/login` body `{ "email": "…", "password": "…" }` → `204`（帳密錯 → `401` `INVALID_CREDENTIALS`；欄位與回應見 `auth.md` §3、§5；BE-06 合併前仍是 §1.2 的 `username`）；以下 §4 範例皆帶 `CDP_SESSION` cookie
 
-`GET /api/v1/enrollments?q=01JCXYZPROFILE00000000001&status=WAITING,COMPLETED` → `200`
+`GET /api/v1/enrollments?q=01JCXYZPR0F11E000000000001&status=WAITING,COMPLETED` → `200`
 
 ```json
 { "items": [ { "enrollment_id": "01JCXYZENROLL000000000001", "journey_id": "01JCXYZJOURNEY0000000001", "journey_version": 2,
-  "journey_name": "棄單挽回", "profile_id": "01JCXYZPROFILE00000000001", "status": "WAITING",
+  "journey_name": "棄單挽回", "profile_id": "01JCXYZPR0F11E000000000001", "status": "WAITING",
   "current_node_id": "wait_1", "current_node_name": "等 3 天", "current_node_type": "WaitDelayNode",
   "enrolled_at": "2026-10-18T02:00:00Z", "updated_at": "2026-10-18T02:00:00Z", "terminated_at": null } ],
   "next_cursor": null }
@@ -230,7 +232,7 @@
 
 ```json
 { "enrollment_id": "01JCXYZENROLL000000000001", "journey_id": "01JCXYZJOURNEY0000000001", "journey_version": 2,
-  "journey_name": "棄單挽回", "profile_id": "01JCXYZPROFILE00000000001", "status": "WAITING",
+  "journey_name": "棄單挽回", "profile_id": "01JCXYZPR0F11E000000000001", "status": "WAITING",
   "current_node_id": "wait_1", "current_node_name": "等 3 天", "current_node_type": "WaitDelayNode",
   "enrolled_at": "2026-10-18T02:00:00Z", "updated_at": "2026-10-18T02:00:00Z", "terminated_at": null,
   "termination_reason": null,
@@ -257,7 +259,7 @@
   "detail": "找不到這筆 Enrollment。", "request_id": "01JCXYZREQ0000000000000001" }
 ```
 
-`POST /api/v1/events`（`Authorization: Bearer <CDP_INGEST_API_KEY 的值>`）body = spec 01 §8 第一個範例加上 `"identity": { "profile_id": "01JCXYZPROFILE00000000001" }` → `202` `{ "event_id": "01JCXYZ8K3M4N5P6Q7R8S9T0AB", "status": "ACCEPTED", "errors": [] }`
+`POST /api/v1/events`（`Authorization: Bearer <CDP_INGEST_API_KEY 的值>`）body = spec 01 §8 第一個範例加上 `"identity": { "profile_id": "01JCXYZPR0F11E000000000001" }` → `202` `{ "event_id": "01JCXYZ8K3M4N5P6Q7R8S9T0AB", "status": "ACCEPTED", "errors": [] }`
 
 `GET /api/v1/enrollments?q=x`（未帶憑證）→ `401`
 

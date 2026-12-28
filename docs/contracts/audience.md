@@ -3,7 +3,7 @@
 <!-- 前後端唯一的真相。設計取捨見 docs/design/audience.md；語意正本 spec 06；規則 docs/domain/rules.md「受眾」；DDL 語意 spec 07 §12「V17」「V19」。受眾接旅程的節點設定在 journeys.md §4.2 -->
 
 - 通用規則、錯誤格式與錯誤碼：`journey-engine.md` §1、§5；角色：`auth.md` §2；可用的欄位與事件：`fields.md`
-- 只有動態受眾（存條件、成員隨資料變動）；匯出名單由之後的設計單另定；封鎖名單（`suppression.md`）不影響受眾的成員、人數與樣本
+- 只有動態受眾（存條件、成員隨資料變動）；匯出名單見 `export.md`；封鎖名單（`suppression.md`）不影響受眾的成員、人數與樣本
 - 白話說明由前端依條件與 `display_name` 產生（句型見 `docs/ui/audience.md`），API 不回
 
 ## §1 資料模型
@@ -175,7 +175,7 @@
 ```json
 { "columns": [ { "key": "c1", "path": "definition.tree.children[0]", "kind": "ATTRIBUTE", "label": "會員等級", "data_type": "ENUM" },
     { "key": "c2", "path": "definition.tree.children[1]", "kind": "BEHAVIOR", "label": "完成訂單", "data_type": "NUMBER" } ],
-  "items": [ { "profile_id": "01JCXYZPROFILE00000000001", "profile_name": "王小明",
+  "items": [ { "profile_id": "01JCXYZPR0F11E000000000001", "profile_name": "王小明",
     "profile_identifier": { "type": "EMAIL", "value": "a***@example.com", "masked": true },
     "values": { "c1": { "value": "GOLD", "masked": false }, "c2": { "value": 62300, "masked": false } } } ],
   "as_of": "2026-12-26T03:00:00Z" }

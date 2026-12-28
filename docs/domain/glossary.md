@@ -48,3 +48,7 @@
 | 退訂欄位 | `suppression_rule` | 退訂欄位 | 管理員指定的客戶屬性與代表退訂的值；資料變成退訂值就自動封鎖 | D-102、`suppression.md` §5 |
 | 行銷訊息／交易通知 | `MessageType`（`MARKETING`／`TRANSACTIONAL`） | 行銷訊息／交易通知 | 發送節點的訊息類型：促銷、關懷、活動是行銷；訂單、出貨、驗證碼這類客戶必須收到的是交易通知 | D-103、`journeys.md` §4.4 |
 | 未發送（略過） | `SKIPPED`、`skip_reason`（`SUPPRESSED`） | 未發送（原因：客戶在封鎖名單上） | 判斷後決定不發，跟「已取消」（旅程停止或中途結束）不同 | `journeys.md` §4.4 |
+| 匯出、名單快照 | `Export`（`audience_export`）、`audience_export_member` | 匯出名單／（快照由 designer 定） | 某個時間點的受眾名單，做好就不再變動；CSV 與出件區都讀這一份 | D-104、`export.md` |
+| 匯出紀錄 | `Export`、`ExportEvent` | 匯出紀錄 | 誰、何時、哪個受眾、幾筆、誰下載過、放給誰；不含名單內容，一直保留 | D-104 |
+| 出件區 | `outbound`（schema） | 出件區 | 讓客戶自己的工具來讀名單的唯讀區；跟「收件區」方向相反 | D-105、`export.md` §6 |
+| 出件區帳號 | `OutboundReader`、群組角色 `cdp_outbound_reader` | （由 designer 定） | 每個讀取方一個資料庫帳號，只讀得到放給它的名單 | D-105 |
