@@ -127,6 +127,8 @@
 | 2026-12-25 | D-108 | v0.5.0 | 進入受眾單次新進超過 1,000 人（可調）先暫停，管理員放行或略過 |
 | 2026-12-28 | D-109 | v0.5.0 | 封錯一整批人時管理員可一次解除那一批：必填原因、逐筆留紀錄，另有別筆封鎖的人仍封鎖 |
 | 2026-12-28 | D-110 | v0.5.0 | 管理員解除後，來源重送同一個退訂值不再封鎖；要先變成沒退訂、再變回退訂才會 |
+| 2026-12-28 | D-111 | v0.5.0 | 標成高度敏感的欄位不能匯出，要給得先由管理員調低敏感等級 |
+| 2026-12-28 | D-112 | v0.5.0 | 名單做好之後才退訂的人，之後下載或出件區來讀時不給；同一份名單前後人數可能不同 |
 
 ## 任務狀態
 
@@ -152,7 +154,7 @@
 | audience-entry-engine | backend | done | 0 | PR #412 |
 | canvas-card-ui | frontend | done | 2 | PR #413 |
 | entry-baseline-design | architect | done | 0 | PR #416 |
-| canvas-audience-ui | frontend | in-progress | 1 | PR #432；審查 4 項的測試已鎖定（930d51a），frontend 修正中 |
+| canvas-audience-ui | frontend | review | 1 | PR #432；qa PASS、review APPROVE（2ded2bc），等 CI 後合併 |
 | advance-retry-fix | backend | done | 0 | PR #420 |
 | suppression-design | architect | done | 1 | PR #419 |
 | field-type-lock-api | backend | done | 1 | PR #422 |
@@ -160,8 +162,8 @@
 | suppression-ui | designer | done | 1 | PR #427 |
 | suppression-contract-clarify | architect | done | 0 | PR #429（甲方在 GitHub 直接合併） |
 | suppression-core-api | backend | done | 0 | PR #431 |
-| suppression-send-api | backend | qa | 0 | PR #438；backend 完成（db4d4d5），qa B 與 CI 中 |
-| export-design | architect | qa | 0 | PR #437；qa 驗證中；D-111、D-112 待甲方決定 |
+| suppression-send-api | backend | done | 0 | PR #438 |
+| export-design | architect | in-progress | 1 | PR #437；甲方 2026-12-28 核可設計，D-111、D-112 都選 A；architect 定稿中，之後 qa 複驗、architect 審查 |
 
 ## 卡住／待甲方決定
 
@@ -283,6 +285,9 @@
 - 下一張 designer 單定文案（canvas-audience-ui qa 建議 1～4，見 .agent/tasks/canvas-audience-ui.md 檔尾追加）：切成受眾入口後，引用事件屬性的條件列誤寫「請管理員啟用欄位」；進度步驟「他在「X」裡，走「否」」讀起來像因果；審核頁「誰會進入」漏列事件入口（多入口、API 建立時）；核准對話框讀草稿失敗時人數區沒有說明。追認試算的「另有 N 項條件還沒填完，沒有算進去。」
 - 開 entry-hold-ui、canvas-message-type-ui 時：接點照 .agent/tasks/canvas-audience-ui.md 檔尾追加的 architect 審查。entry-hold-ui 的負責檔案要加 web/src/pages/JourneyEditorPage.tsx，並補核准對話框讀草稿失敗的狀態（不再等 designer 定文案）；canvas-message-type-ui 要用到 useDraftEditor.ts，transactional_nodes 型別由 suppression-list-ui 設成選填
 - 下一張 designer 單（canvas-audience-ui 審查）：間接引用的受眾換版在審核頁差異怎麼寫；審核頁受眾明細載入中與查詢失敗都寫「指定的受眾」；追認「誰會進入」事件入口的句子。受眾入口下事件屬性條件的文案定案後，後端 JourneyDependencyCheck 的訊息要一起改
+- v0.5.0 部署注意：升級時要先停掉舊版程式再起新版，不可新舊同時執行（舊版不查封鎖，會把行銷訊息送給被封鎖的人）；V20 與 suppression-send-api 必須同一版發佈。suppression-integration、suppression-list-ui、canvas-message-type-ui、audience-perf-test 開單時，接點照 .agent/reports/suppression-send-api.review.md；下張 architect 單在 journeys.md §4.4 補「事件派發的重試有上限（D-024）」
+- 下一張 designer 單（canvas-audience-ui 第 3 輪 qa）：審核頁字典載入失敗時事件顯示代碼、沒有提示與重試，字典還沒回來時代碼會先閃一下；跟「指定的受眾」載入中與失敗一起定
+- uat 目視（canvas-audience-ui）：審核頁同時有事件與受眾兩個入口時的「誰會進入」（要用 API 建立多入口旅程）；試算的「另有 N 項條件還沒填完，沒有算進去。」
 
 ## 注意事項（踩過的坑）
 
