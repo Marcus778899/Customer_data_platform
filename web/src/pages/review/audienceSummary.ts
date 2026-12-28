@@ -1,6 +1,7 @@
 // 審核頁差異表裡用到受眾的節點：寫受眾名稱與固定的版本（畫面不出現 ID）
 import type { Audience, JourneyNode, JourneyVersion } from '../../api/types'
 import { condOf, onlySegment, profileFilterOf, summaryOf } from '../../canvas/model'
+import type { Names } from '../../canvas/dictionary'
 import { segmentsOf } from './audienceRefs'
 import type { Summarize } from './model'
 
@@ -15,7 +16,17 @@ export const pinnedVersion = (a: Audience | undefined, journeyId: string): numbe
 
 export const versionText = (v: number | undefined) => (v === undefined ? '' : `（第 ${v} 版）`)
 
-export function audienceSummarize(journeyId: string, base: JourneyVersion | null, info: ReadonlyMap<string, Audience>): Summarize {
+/** 節點直接用到的任一受眾，上線版本與這次固定的版本都查得到而且不同 */
+export const audienceRepinned =
+  (journeyId: string, base: JourneyVersion | null, info: ReadonlyMap<string, Audience>) =>
+  (n: JourneyNode): boolean =>
+    segmentsOf(n).some((id) => {
+      const old = base?.audiences?.find((a) => a.segment_id === id)?.version
+      const now = pinnedVersion(info.get(id), journeyId)
+      return old !== undefined && now !== undefined && old !== now
+    })
+
+export function audienceSummarize(journeyId: string, base: JourneyVersion | null, info: ReadonlyMap<string, Audience>, names?: Names): Summarize {
   const mention = (id: string, side: 'before' | 'after'): AudienceMention => {
     const old = base?.audiences?.find((a) => a.segment_id === id)
     const current = info.get(id)
@@ -25,19 +36,19 @@ export function audienceSummarize(journeyId: string, base: JourneyVersion | null
   }
   return (n: JourneyNode, side) => {
     const ids = segmentsOf(n)
-    if (ids.length === 0) return summaryOf(n)
+    if (ids.length === 0) return summaryOf(n, names)
     const text = (id: string, lead: string, tail = '') => `${lead}「${mention(id, side).name}」${tail}${versionText(mention(id, side).version)}`
     const list = () => ids.map((id) => text(id, '')).join('、')
     if (n.type === 'AudienceSourceNode') return text(ids[0], '進入受眾', '時')
     if (n.type === 'ConditionNode') {
       const only = onlySegment(condOf(n))
-      return only ? text(only.segment_id, only.is_member ? '在' : '不在', '裡') : `${summaryOf(n)}；用到受眾${list()}`
+      return only ? text(only.segment_id, only.is_member ? '在' : '不在', '裡') : `${summaryOf(n, names)}；用到受眾${list()}`
     }
     const limit = n.type === 'EventSourceNode' ? profileFilterOf(n) : undefined
     if (limit) {
       const rest = { ...n, config: { ...n.config, profile_filter: null } }
-      return `${summaryOf(rest)}；${text(limit.segment_id, limit.is_member ? '只限' : '排除')}`
+      return `${summaryOf(rest, names)}；${text(limit.segment_id, limit.is_member ? '只限' : '排除')}`
     }
-    return `${summaryOf(n)}；用到受眾${list()}`
+    return `${summaryOf(n, names)}；用到受眾${list()}`
   }
 }

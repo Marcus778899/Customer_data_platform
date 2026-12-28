@@ -158,14 +158,20 @@ function stable(v: unknown): string {
 
 export type Summarize = (n: JourneyNode, side: 'before' | 'after') => string
 
-export function diffNodes(base: { nodes: JourneyNode[] } | null, draft: DraftDefinition, summarize: Summarize = (n) => summaryOf(n)): NodeChange[] {
+export function diffNodes(
+  base: { nodes: JourneyNode[] } | null,
+  draft: DraftDefinition,
+  summarize: Summarize = (n) => summaryOf(n),
+  /** 名稱與設定沒變、但固定的受眾版本換了，也算修改 */
+  repinned: (n: JourneyNode) => boolean = () => false,
+): NodeChange[] {
   const before = new Map((base?.nodes ?? []).map((n) => [n.id, n]))
   const after = new Map(draft.nodes.map((n) => [n.id, n]))
   const out: NodeChange[] = []
   for (const n of draft.nodes) {
     const old = before.get(n.id)
     if (!old) out.push({ id: n.id, change: 'added', name: displayName(n), before: null, after: summarize(n, 'after') })
-    else if ((old.name ?? null) !== (n.name ?? null) || stable(old.config) !== stable(n.config))
+    else if ((old.name ?? null) !== (n.name ?? null) || stable(old.config) !== stable(n.config) || repinned(n))
       out.push({
         id: n.id,
         change: 'modified',

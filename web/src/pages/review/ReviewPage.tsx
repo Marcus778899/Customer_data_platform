@@ -1,8 +1,10 @@
 // 管理員審核頁（rv-review）：送審資訊、跟前一版比的變更摘要、核准或退回
-import { useCallback, useId, useMemo, useState } from 'react'
+import { useCallback, useId, useState } from 'react'
 import { ApiError, getDraft, getJourney, getJourneyVersion } from '../../api/client'
 import { useAuth } from '../../auth'
 import type { Draft, JourneyDetail, JourneyVersion, Review } from '../../api/types'
+import { useDictionary } from '../../audience/useDictionary'
+import { namesFrom } from '../../canvas/dictionary'
 import { AppLink } from '../../components/AppLink'
 import { Crumbs } from '../../components/Shell'
 import { Badge, ErrorBox, Time } from '../../components/ui'
@@ -11,7 +13,7 @@ import { navigate } from '../../router'
 import { useFetch } from '../../useFetch'
 import { ActionDialogs, type OpenDialog } from './ActionDialogs'
 import { audienceEntries, segmentsOf } from './audienceRefs'
-import { audienceSummarize } from './audienceSummary'
+import { audienceRepinned, audienceSummarize } from './audienceSummary'
 import { DraftCounts } from './DraftCounts'
 import { HeaderActions } from './HeaderActions'
 import { CHANGE_LABEL, diffNodes, headerReason, reviewPageActions, type ActionKey } from './model'
@@ -49,7 +51,11 @@ export function ReviewPage({ id }: { id: string }) {
   const reasonId = useId()
 
   const info = useAudienceInfo(data?.draft ? data.draft.definition.nodes.flatMap(segmentsOf) : [])
-  const changes = useMemo(() => (data?.draft ? diffNodes(data.base, data.draft.definition, audienceSummarize(id, data.base, info)) : []), [data, id, info])
+  const dict = useDictionary()
+  const names = namesFrom(dict)
+  const changes = data?.draft
+    ? diffNodes(data.base, data.draft.definition, audienceSummarize(id, data.base, info, names), audienceRepinned(id, data.base, info))
+    : []
 
   const crumbs = (last: string) => <Crumbs items={[{ label: '旅程', to: '/journeys' }, { label: last }]} />
   const back = (
@@ -227,7 +233,7 @@ export function ReviewPage({ id }: { id: string }) {
           {roleNotice}
           <div className="au-ed">
             <div className="rv-main">
-              <WhoEnters journeyId={id} entries={entries} info={info} />
+              <WhoEnters journeyId={id} nodes={draft.definition.nodes} names={names} info={info} dict={dict} />
               {diff}
             </div>
             <div className="au-side">

@@ -19,6 +19,7 @@ import {
   hasAudienceEntry,
   hasEntry,
   isEntry,
+  newId,
   displayName,
   makeNode,
   nodeById,
@@ -373,7 +374,9 @@ function Editor({ id }: { id: string }) {
     const current = nodeById(def!, nodeId)
     if (!current || current.type === type || locked) return
     const kept = stash.current.get(nodeId)
-    const next: DefNode = { ...(kept ?? makeNode(def!, type)), name: current.name, outputs: current.outputs }
+    // 收起來的 ID 可能在這段期間被別的節點用掉（多入口旅程）：內容照舊、ID 另取
+    const taken = !!kept && def!.nodes.some((n) => n.id === kept.id)
+    const next: DefNode = { ...(kept ?? makeNode(def!, type)), ...(taken && { id: newId(def!, type) }), name: current.name, outputs: current.outputs }
     stash.current.set(next.id, current)
     const swap = (t: string) => (t === current.id ? next.id : t)
     edit(

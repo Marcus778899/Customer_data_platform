@@ -1113,7 +1113,6 @@ fieldset.cd-sub { border: 0; min-width: 0; }
 .side-panel .cd-ref { border-left: 3px solid var(--color-border-strong); padding-left: var(--space-3); }
 .wont > p:only-child { grid-column: 1 / -1; }
 .wont .btn { min-height: var(--touch-target); }
-.side-panel .cd-ref { border-left: 3px solid var(--color-border-strong); padding-left: var(--space-3); }
 .seg-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
 .seg-line > select { width: 100%; }
 .seg-line > .field { grid-column: 1 / -1; min-width: 0; }
