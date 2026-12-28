@@ -164,8 +164,8 @@
 | suppression-contract-clarify | architect | done | 0 | PR #429（甲方在 GitHub 直接合併） |
 | suppression-core-api | backend | done | 0 | PR #431 |
 | suppression-send-api | backend | done | 0 | PR #438 |
-| export-design | architect | qa-fail | 0 | PR #437；甲方選 D-113 A，已解除封鎖；architect 改 cursor 例外的說法中，之後 qa 複驗、審查 |
-| entry-hold-ui | frontend | qa-fail | 1 | PR #444；第 1 次 qa FAIL 3 項（放行／略過失敗後畫面說錯結果；沒有重複送出的問題），補測試後修正；CI 全過 |
+| export-design | architect | done | 0 | PR #437 |
+| entry-hold-ui | frontend | in-progress | 1 | PR #444；補的測試已鎖定（011a585），frontend 修正中 |
 
 ## 卡住／待甲方決定
 
@@ -293,6 +293,7 @@
 - v0.5.0 甲方驗收時要說明（名單匯出）：出件區讀取方不能用 postgres_fdw 直接接，DuckDB 等有隔離層級設定的工具要設成 READ COMMITTED；到期、收回當下已在跑的查詢與已開的 cursor 會讀完（撤銷帳號會直接中斷）；欄位在名單做好後才改成高度敏感，已做好的名單不變；資料庫備份不受 7／180 天控制。開 export-core-api、export-ui 時，接點照 .agent/tasks/export-design.md 檔尾兩次審查的「開單接點」
 - 下一張 designer 單追認 entry-hold-ui（.agent/reports/entry-hold-ui.json 的 open_questions）：規格沒寫的文案、surge.css 之外多加的四條樣式、「請求代碼」與「請求編號」兩種寫法要統一。uat 目視：送審與核准對話框的取消人數（worker 沒在瀏覽器看過）、開頁後才開始的暫停在停止對話框不會出現
 - 下一張 designer 單（entry-hold-ui qa）：逾時後重讀仍在等待時的說法，評估改成「還沒看到放行結果」；設計稿「再放行一次」那格補上說明欄
+- 開 export-outbound-api 時：接點照 .agent/tasks/export-design.md 檔尾與 .agent/reports/export-design.review.md（第 4 次審查）；撤銷腳本需要核心帳號先被授權 pg_signal_backend（超級使用者執行一次，寫進 README 與腳本檔頭），撤銷驗收分有、沒有這個權限兩次跑；不可讓腳本把讀取帳號授權給自己。v0.5.0 部署注意：核心資料庫帳號不是超級使用者時，要先授權 pg_signal_backend，否則撤銷出件區帳號中斷不了連線。下張 architect 單順手：export.md §6 補「WITH HOLD 在提交前到期也是 0 列」、rules.md 第 7 條、DESIGN-04 第 109 行過時處
 
 ## 注意事項（踩過的坑）
 
