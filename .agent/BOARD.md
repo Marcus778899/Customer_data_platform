@@ -160,6 +160,7 @@
 | suppression-ui | designer | done | 1 | PR #427 |
 | suppression-contract-clarify | architect | done | 0 | PR #429（甲方在 GitHub 直接合併） |
 | suppression-core-api | backend | done | 0 | PR #431 |
+| suppression-send-api | backend | in-progress | 0 | Issue #435；qa 寫驗收測試中 |
 
 ## 卡住／待甲方決定
 
