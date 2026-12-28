@@ -3,8 +3,7 @@ package com.cdp.engine.model;
 import java.time.Instant;
 
 /**
- * G4 發送歷史的一筆（02 §7）。traceSeq = 產生它的 EnrollmentTrace.seq（冪等鍵的 visitSeq）。 v0.1.0
- * 無模板表，messageType 為 null。
+ * G4 發送歷史的一筆（02 §7）。traceSeq = 產生它的 EnrollmentTrace.seq（冪等鍵的 visitSeq）。 舊紀錄的 messageType 為 null。
  */
 public record DeliveryRecord(
         String nodeId,

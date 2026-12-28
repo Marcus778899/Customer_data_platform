@@ -127,6 +127,9 @@
 | 2026-12-25 | D-108 | v0.5.0 | 進入受眾單次新進超過 1,000 人（可調）先暫停，管理員放行或略過 |
 | 2026-12-28 | D-109 | v0.5.0 | 封錯一整批人時管理員可一次解除那一批：必填原因、逐筆留紀錄，另有別筆封鎖的人仍封鎖 |
 | 2026-12-28 | D-110 | v0.5.0 | 管理員解除後，來源重送同一個退訂值不再封鎖；要先變成沒退訂、再變回退訂才會 |
+| 2026-12-28 | D-111 | v0.5.0 | 標成高度敏感的欄位不能匯出，要給得先由管理員調低敏感等級 |
+| 2026-12-28 | D-112 | v0.5.0 | 名單做好之後才退訂的人，之後下載或出件區來讀時不給；同一份名單前後人數可能不同 |
+| 2026-12-28 | D-113 | v0.5.0 | 名單匯出設計 qa 3 次未過仍繼續：只改 cursor 例外的說法，核可過的規則不變 |
 
 ## 任務狀態
 
@@ -152,7 +155,7 @@
 | audience-entry-engine | backend | done | 0 | PR #412 |
 | canvas-card-ui | frontend | done | 2 | PR #413 |
 | entry-baseline-design | architect | done | 0 | PR #416 |
-| canvas-audience-ui | frontend | review | 1 | PR #432；第 2 輪 qa PASS、CI 全過，architect 審查中 |
+| canvas-audience-ui | frontend | done | 1 | PR #432 |
 | advance-retry-fix | backend | done | 0 | PR #420 |
 | suppression-design | architect | done | 1 | PR #419 |
 | field-type-lock-api | backend | done | 1 | PR #422 |
@@ -160,7 +163,9 @@
 | suppression-ui | designer | done | 1 | PR #427 |
 | suppression-contract-clarify | architect | done | 0 | PR #429（甲方在 GitHub 直接合併） |
 | suppression-core-api | backend | done | 0 | PR #431 |
-| suppression-send-api | backend | in-progress | 0 | Issue #435；qa 寫驗收測試中 |
+| suppression-send-api | backend | done | 0 | PR #438 |
+| export-design | architect | qa-fail | 0 | PR #437；甲方選 D-113 A，已解除封鎖；architect 改 cursor 例外的說法中，之後 qa 複驗、審查 |
+| entry-hold-ui | frontend | qa-fail | 1 | PR #444；第 1 次 qa FAIL 3 項（放行／略過失敗後畫面說錯結果；沒有重複送出的問題），補測試後修正；CI 全過 |
 
 ## 卡住／待甲方決定
 
@@ -280,6 +285,14 @@
 - 開 suppression-list-ui 時：三種重讀結果、超過 100 筆、整批解除用哪一句，做法照 .agent/reports/suppression-ui.review.md（第 2 次審查，APPROVE 56fc73b）「前端單採用的做法」；下一張 designer 單追認：退訂欄位那一批的說明拆成兩點、「這次沒有解除」的開頭
 - 開 suppression-send-api 與名單匯出設計單時：接點照 .agent/tasks/suppression-core-api.md 檔尾追加（architect 審查）。重點：suppression-send-api 必須跟 V20 同一版發佈，已跑過 V20 的開發環境上線前先查一次草稿有沒有 message_type 鍵；匯出設計要定清楚快照建好後才被封鎖的人看不看得到（會改變 D-102、D-104 的意思就問甲方）。audience-perf-test 加量：封鎖名單兩個總數、已解除清單、matched=false 篩選、指定退訂欄位時客戶寫入等多久
 - 下一張 designer 單定文案（canvas-audience-ui qa 建議 1～4，見 .agent/tasks/canvas-audience-ui.md 檔尾追加）：切成受眾入口後，引用事件屬性的條件列誤寫「請管理員啟用欄位」；進度步驟「他在「X」裡，走「否」」讀起來像因果；審核頁「誰會進入」漏列事件入口（多入口、API 建立時）；核准對話框讀草稿失敗時人數區沒有說明。追認試算的「另有 N 項條件還沒填完，沒有算進去。」
+- 開 entry-hold-ui、canvas-message-type-ui 時：接點照 .agent/tasks/canvas-audience-ui.md 檔尾追加的 architect 審查。entry-hold-ui 的負責檔案要加 web/src/pages/JourneyEditorPage.tsx，並補核准對話框讀草稿失敗的狀態（不再等 designer 定文案）；canvas-message-type-ui 要用到 useDraftEditor.ts，transactional_nodes 型別由 suppression-list-ui 設成選填
+- 下一張 designer 單（canvas-audience-ui 審查）：間接引用的受眾換版在審核頁差異怎麼寫；審核頁受眾明細載入中與查詢失敗都寫「指定的受眾」；追認「誰會進入」事件入口的句子。受眾入口下事件屬性條件的文案定案後，後端 JourneyDependencyCheck 的訊息要一起改
+- v0.5.0 部署注意：升級時要先停掉舊版程式再起新版，不可新舊同時執行（舊版不查封鎖，會把行銷訊息送給被封鎖的人）；V20 與 suppression-send-api 必須同一版發佈。suppression-integration、suppression-list-ui、canvas-message-type-ui、audience-perf-test 開單時，接點照 .agent/reports/suppression-send-api.review.md；下張 architect 單在 journeys.md §4.4 補「事件派發的重試有上限（D-024）」
+- 下一張 designer 單（canvas-audience-ui 第 3 輪 qa）：審核頁字典載入失敗時事件顯示代碼、沒有提示與重試，字典還沒回來時代碼會先閃一下；跟「指定的受眾」載入中與失敗一起定
+- uat 目視（canvas-audience-ui）：審核頁同時有事件與受眾兩個入口時的「誰會進入」（要用 API 建立多入口旅程）；試算的「另有 N 項條件還沒填完，沒有算進去。」
+- v0.5.0 甲方驗收時要說明（名單匯出）：出件區讀取方不能用 postgres_fdw 直接接，DuckDB 等有隔離層級設定的工具要設成 READ COMMITTED；到期、收回當下已在跑的查詢與已開的 cursor 會讀完（撤銷帳號會直接中斷）；欄位在名單做好後才改成高度敏感，已做好的名單不變；資料庫備份不受 7／180 天控制。開 export-core-api、export-ui 時，接點照 .agent/tasks/export-design.md 檔尾兩次審查的「開單接點」
+- 下一張 designer 單追認 entry-hold-ui（.agent/reports/entry-hold-ui.json 的 open_questions）：規格沒寫的文案、surge.css 之外多加的四條樣式、「請求代碼」與「請求編號」兩種寫法要統一。uat 目視：送審與核准對話框的取消人數（worker 沒在瀏覽器看過）、開頁後才開始的暫停在停止對話框不會出現
+- 下一張 designer 單（entry-hold-ui qa）：逾時後重讀仍在等待時的說法，評估改成「還沒看到放行結果」；設計稿「再放行一次」那格補上說明欄
 
 ## 注意事項（踩過的坑）
 

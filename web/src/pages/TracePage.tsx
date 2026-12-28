@@ -227,7 +227,7 @@ function DetailBody({
         </p>
       )}
 
-      <Advanced d={d} />
+      <Advanced d={d} def={okDef} />
     </div>
   )
 }

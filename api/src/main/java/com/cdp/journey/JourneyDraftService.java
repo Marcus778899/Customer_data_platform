@@ -39,6 +39,7 @@ public class JourneyDraftService {
     private final IdGenerator ids;
     private final Clock clock;
     private final JsonMapper json;
+    private final JourneyDefinitionStore definitions;
 
     public JourneyDraftService(
             JourneyStore journeys,
@@ -49,7 +50,9 @@ public class JourneyDraftService {
             UserRefs users,
             IdGenerator ids,
             Clock clock,
-            JsonMapper json) {
+            JsonMapper json,
+            JourneyDefinitionStore definitions) {
+        this.definitions = definitions;
         this.journeys = journeys;
         this.reviews = reviews;
         this.validator = validator;
@@ -159,9 +162,12 @@ public class JourneyDraftService {
         if (row.draft() == null) {
             throw new ApiException(ErrorCode.DRAFT_NOT_FOUND, "這個旅程目前沒有草稿。");
         }
+        JourneyDefinition base =
+                row.latestVersion() == null ? null : definitions.find(journeyId, row.latestVersion()).orElse(null);
         return validator
                 .validate(row.draft())
-                .with(dependencies.check(row.draft(), journeyId, row.latestVersion(), caller.admin()));
+                .with(dependencies.check(row.draft(), journeyId, row.latestVersion(), caller.admin()))
+                .withTransactionalNodes(TransactionalNodes.list(validator.normalize(row.draft()), base));
     }
 
     // ---------- 內部 ----------

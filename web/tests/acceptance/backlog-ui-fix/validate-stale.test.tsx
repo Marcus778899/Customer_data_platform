@@ -32,7 +32,7 @@ describe('F-34 補好條件後，舊的錯誤數不再顯示', () => {
     expect(bodyText()).toContain('1 個錯誤要修正才能送審')
     // 補上條件（修好）
     await selectNode('是 VIP？')
-    const add = await screen.findByRole('button', { name: '加入條件' })
+    const add = await screen.findByRole('button', { name: /^加入(欄位)?條件$/ })
     await userEvent.click(add)
     await waitFor(() => expect(bodyText()).not.toMatch(/有 1 個錯誤/))
     expect(bodyText()).not.toMatch(/1 個錯誤要修正才能送審/)
@@ -47,7 +47,7 @@ describe('F-34 補好條件後，舊的錯誤數不再顯示', () => {
     await userEvent.click(screen.getByRole('button', { name: '驗證' }))
     await waitFor(() => expect(nodeButton('是 VIP？').textContent).toContain('有錯誤'))
     await selectNode('是 VIP？')
-    await userEvent.click(await screen.findByRole('button', { name: '加入條件' }))
+    await userEvent.click(await screen.findByRole('button', { name: /^加入(欄位)?條件$/ }))
     await waitFor(() => expect(nodeButton('是 VIP？').textContent).not.toContain('有錯誤'))
     await userEvent.click(screen.getByRole('button', { name: '驗證' }))
     await waitFor(() => expect(ed.api.calls.filter((c) => c.path === `${DRAFT_PATH}/validate`).length).toBeGreaterThanOrEqual(2))

@@ -42,6 +42,7 @@ public class JourneyReviewService {
     private final Clock clock;
 
     private final AudienceEntries entries;
+    private final JourneyDefinitionStore definitions;
 
     public JourneyReviewService(
             JourneyStore journeys,
@@ -53,7 +54,9 @@ public class JourneyReviewService {
             UserRefs users,
             IdGenerator ids,
             Clock clock,
-            AudienceEntries entries) {
+            AudienceEntries entries,
+            JourneyDefinitionStore definitions) {
+        this.definitions = definitions;
         this.entries = entries;
         this.journeys = journeys;
         this.reviews = reviews;
@@ -98,6 +101,8 @@ public class JourneyReviewService {
             throw validationFailed(report.errors());
         }
         Map<String, Integer> pins = audiences.pin(segments);
+        JourneyDefinition base =
+                row.latestVersion() == null ? null : definitions.find(journeyId, row.latestVersion()).orElse(null);
         JourneyReview review =
                 new JourneyReview(
                         ids.newId(),
@@ -112,7 +117,9 @@ public class JourneyReviewService {
                         null,
                         null,
                         null,
-                        null);
+                        null,
+                        // 比對與核准時建立的版本用同一份整理過的內容
+                        TransactionalNodes.list(validator.normalize(row.draft()), base));
         try {
             reviews.insert(review);
         } catch (DuplicateKeyException e) {

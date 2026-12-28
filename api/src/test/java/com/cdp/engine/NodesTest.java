@@ -8,6 +8,8 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
+import com.cdp.engine.model.MessageType;
+import com.cdp.engine.model.SkipReason;
 import com.cdp.engine.model.TriggerSnapshot;
 import com.cdp.engine.model.WakeCondition;
 import com.cdp.engine.model.WakeSignal;
@@ -86,6 +88,56 @@ class NodesTest {
         assertThat(r.effects().get(0)).isInstanceOf(Effect.SendMessage.class);
         assertThat(r.effects().get(0).idempotencyKey()).isNull();
         assertThat(r.decisionReason()).doesNotContain("x@y.z");
+    }
+
+    private static NodeContext suppressed(Map<String, Object> config) {
+        NodeContext c = ctx("s", config, null);
+        return new NodeContext(
+                c.enrollmentId(), c.profileId(), c.nodeId(), c.config(), c.profileFields(), c.segmentMemberships(),
+                c.behaviorResults(), c.deliveryHistory(), c.trigger(), c.variables(), c.enrolledAt(), c.wakeSignal(),
+                c.now(), c.journeyId(), c.audienceVersions(), true);
+    }
+
+    private static Map<String, Object> sendConfig(Object messageType) {
+        Map<String, Object> config = new java.util.HashMap<>(Map.of("template_id", "tpl", "channel_id", "ch"));
+        config.put("message_type", messageType);
+        return config;
+    }
+
+    @Test
+    void sendMessage_marketingToSuppressed_isSkippedWithReason() {
+        for (Object type : new Object[] {null, "MARKETING"}) {
+            NodeResult r = new SendMessageNode().execute(suppressed(sendConfig(type)));
+            assertThat(r.outPort()).isEqualTo("skipped");
+            assertThat(r.effects())
+                    .containsExactly(new Effect.RecordSkippedMessage(
+                            null, "tpl", "ch", MessageType.MARKETING, SkipReason.SUPPRESSED));
+            assertThat(r.decisionReason()).contains("封鎖");
+            assertThat(r.evaluated())
+                    .containsEntry("message_type", "MARKETING")
+                    .containsEntry("skip_reason", "SUPPRESSED");
+        }
+    }
+
+    @Test
+    void sendMessage_transactional_ignoresSuppression() {
+        SendMessageNode node = new SendMessageNode();
+        NodeResult r = node.execute(suppressed(sendConfig("TRANSACTIONAL")));
+        assertThat(r.outPort()).isEqualTo("sent");
+        assertThat(((Effect.SendMessage) r.effects().get(0)).messageType()).isEqualTo(MessageType.TRANSACTIONAL);
+        assertThat(node.requirements(new NodeConfig(sendConfig("TRANSACTIONAL"))).needsSuppression()).isFalse();
+        assertThat(node.requirements(new NodeConfig(sendConfig(null))).needsSuppression()).isTrue();
+    }
+
+    @Test
+    void sendMessage_validatesMessageType() {
+        SendMessageNode node = new SendMessageNode();
+        for (Object ok : new Object[] {null, "MARKETING", "TRANSACTIONAL"}) {
+            assertThat(node.validate(new NodeConfig(sendConfig(ok)), null).errors()).isEmpty();
+        }
+        for (Object bad : new Object[] {"", "marketing", "PROMOTION", 1, true}) {
+            assertThat(node.validate(new NodeConfig(sendConfig(bad)), null).errors()).hasSize(1);
+        }
     }
 
     @Test

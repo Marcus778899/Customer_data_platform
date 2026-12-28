@@ -15,6 +15,7 @@ import org.springframework.stereotype.Repository;
 import com.cdp.journey.JourneyReview;
 import com.cdp.journey.JourneyReviewStore;
 import com.cdp.journey.ReviewStatus;
+import com.cdp.journey.TransactionalNode;
 import com.cdp.journey.UserRef;
 import com.cdp.query.PageCursor;
 
@@ -29,12 +30,15 @@ public class JdbcJourneyReviewStore implements JourneyReviewStore {
     static final String SELECT =
             "select r.review_id, r.journey_id, r.action, r.status, r.revision, r.base_version, r.note,"
                     + " r.submitted_by, sb.display_name as submitted_name, r.submitted_at,"
-                    + " r.decided_by, db.display_name as decided_name, r.decided_at, r.reason, r.version"
+                    + " r.decided_by, db.display_name as decided_name, r.decided_at, r.reason, r.version,"
+                    + " r.transactional_nodes::text as transactional_nodes"
                     + " from journey_review r"
                     + " left join app_user sb on sb.user_id = r.submitted_by"
                     + " left join app_user db on db.user_id = r.decided_by";
 
     private static final TypeReference<Map<String, Integer>> VERSIONS = new TypeReference<>() {};
+
+    private static final TypeReference<List<TransactionalNode>> NODES = new TypeReference<>() {};
 
     private final JdbcClient jdbc;
     private final JsonMapper json;
@@ -67,9 +71,9 @@ public class JdbcJourneyReviewStore implements JourneyReviewStore {
         jdbc.sql(
                         "insert into journey_review (review_id, journey_id, action, status, revision,"
                                 + " base_version, note, submitted_by, submitted_at, decided_by, decided_at,"
-                                + " reason, version) values (:id, :journey, :action, :status, :revision,"
-                                + " :base, :note, :submittedBy, :submittedAt, :decidedBy, :decidedAt,"
-                                + " :reason, :version)")
+                                + " reason, version, transactional_nodes) values (:id, :journey, :action, :status,"
+                                + " :revision, :base, :note, :submittedBy, :submittedAt, :decidedBy, :decidedAt,"
+                                + " :reason, :version, cast(:nodes as jsonb))")
                 .param("id", r.reviewId())
                 .param("journey", r.journeyId())
                 .param("action", r.action())
@@ -83,6 +87,7 @@ public class JdbcJourneyReviewStore implements JourneyReviewStore {
                 .param("decidedAt", ts(r.decidedAt()))
                 .param("reason", r.reason())
                 .param("version", r.version())
+                .param("nodes", json.writeValueAsString(r.transactionalNodes()))
                 .update();
     }
 
@@ -155,7 +160,7 @@ public class JdbcJourneyReviewStore implements JourneyReviewStore {
         return spec.query((rs, n) -> map(rs)).list();
     }
 
-    static JourneyReview map(ResultSet rs) throws SQLException {
+    private JourneyReview map(ResultSet rs) throws SQLException {
         return new JourneyReview(
                 rs.getString("review_id"),
                 rs.getString("journey_id"),
@@ -169,7 +174,8 @@ public class JdbcJourneyReviewStore implements JourneyReviewStore {
                 user(rs.getString("decided_by"), rs.getString("decided_name")),
                 instant(rs, "decided_at"),
                 rs.getString("reason"),
-                integer(rs, "version"));
+                integer(rs, "version"),
+                json.readValue(rs.getString("transactional_nodes"), NODES));
     }
 
     static UserRef user(String id, String name) {

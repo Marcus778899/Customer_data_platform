@@ -45,7 +45,8 @@ class JourneyDraftServiceTest {
                     users,
                     () -> "01JOURNEYID",
                     Clock.fixed(NOW, ZoneOffset.UTC),
-                    JsonMapper.builder().build());
+                    JsonMapper.builder().build(),
+                    mock(JourneyDefinitionStore.class));
 
     private static JourneyRow row(JourneyStatus status, Map<String, Object> draft, int revision) {
         return new JourneyRow(

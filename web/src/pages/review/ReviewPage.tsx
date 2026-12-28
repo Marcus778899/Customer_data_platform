@@ -1,8 +1,10 @@
 // 管理員審核頁（rv-review）：送審資訊、跟前一版比的變更摘要、核准或退回
-import { useCallback, useId, useMemo, useState } from 'react'
+import { useCallback, useId, useState } from 'react'
 import { ApiError, getDraft, getJourney, getJourneyVersion } from '../../api/client'
 import { useAuth } from '../../auth'
 import type { Draft, JourneyDetail, JourneyVersion, Review } from '../../api/types'
+import { useDictionary } from '../../audience/useDictionary'
+import { namesFrom } from '../../canvas/dictionary'
 import { AppLink } from '../../components/AppLink'
 import { Crumbs } from '../../components/Shell'
 import { Badge, ErrorBox, Time } from '../../components/ui'
@@ -10,8 +12,13 @@ import { JOURNEY_STATUS } from '../../format'
 import { navigate } from '../../router'
 import { useFetch } from '../../useFetch'
 import { ActionDialogs, type OpenDialog } from './ActionDialogs'
+import { audienceEntries, segmentsOf } from './audienceRefs'
+import { audienceRepinned, audienceSummarize } from './audienceSummary'
+import { DraftCounts } from './DraftCounts'
 import { HeaderActions } from './HeaderActions'
 import { CHANGE_LABEL, diffNodes, headerReason, reviewPageActions, type ActionKey } from './model'
+import { useAudienceInfo } from './useAudienceInfo'
+import { WhoEnters } from './WhoEnters'
 
 interface Loaded {
   detail: JourneyDetail
@@ -43,7 +50,12 @@ export function ReviewPage({ id }: { id: string }) {
   const [open, setOpen] = useState<OpenDialog>(null)
   const reasonId = useId()
 
-  const changes = useMemo(() => (data?.draft ? diffNodes(data.base, data.draft.definition) : []), [data])
+  const info = useAudienceInfo(data?.draft ? data.draft.definition.nodes.flatMap(segmentsOf) : [])
+  const dict = useDictionary()
+  const names = namesFrom(dict)
+  const changes = data?.draft
+    ? diffNodes(data.base, data.draft.definition, audienceSummarize(id, data.base, info, names), audienceRepinned(id, data.base, info))
+    : []
 
   const crumbs = (last: string) => <Crumbs items={[{ label: '旅程', to: '/journeys' }, { label: last }]} />
   const back = (
@@ -121,6 +133,58 @@ export function ReviewPage({ id }: { id: string }) {
     reload()
   }
 
+  const entries = audienceEntries(draft.definition.nodes)
+  const noteCard = (
+    <div className="card">
+      <p style={{ margin: 0 }}>
+        {review.note ? <>說明：「{review.note}」</> : '沒有送審說明。'}
+        {base !== null ? `核准前上線的仍是 v${base}。` : ''}
+      </p>
+    </div>
+  )
+  const roleNotice = user.role !== 'ADMIN' && (
+    <div className="msg info notice">
+      <p>你可以查看送審內容；若是你送的，可在旅程頁撤回送審。</p>
+    </div>
+  )
+  const diff = (
+    <div className="card">
+      <h2 className="sec">{base !== null ? `跟 v${base} 比，這次改了什麼` : '這次送審的內容'}</h2>
+      <p>
+        新增 {count('added')} 個節點・修改 {count('modified')} 個節點・刪除 {count('removed')} 個節點
+      </p>
+      {changes.length > 0 ? (
+        <div className="scroll">
+          <table className="stack">
+            <caption>節點變更明細</caption>
+            <thead>
+              <tr>
+                <th scope="col">節點</th>
+                <th scope="col">變更</th>
+                <th scope="col">{base !== null ? `v${base}` : '之前'}</th>
+                <th scope="col">v{next}（這次送審）</th>
+              </tr>
+            </thead>
+            <tbody>
+              {changes.map((c) => (
+                <tr key={c.id}>
+                  <td data-label="節點">{c.name}</td>
+                  <td data-label="變更">
+                    <span className={`chg chg-${c.change}`}>{CHANGE_LABEL[c.change]}</span>
+                  </td>
+                  <td data-label="之前">{c.before ?? '—'}</td>
+                  <td data-label="這次送審">{c.after ?? '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="muted">節點沒有變更（可能只改了旅程設定或名稱）。</p>
+      )}
+    </div>
+  )
+
   return (
     <>
       <Crumbs items={[{ label: '旅程', to: '/journeys' }, { label: detail.name, to: `/journeys/${dj}` }, { label: `審核 v${next}` }]} />
@@ -158,52 +222,27 @@ export function ReviewPage({ id }: { id: string }) {
           </p>
         )}
       </header>
-      <div className="card">
-        <p style={{ margin: 0 }}>
-          {review.note ? <>說明：「{review.note}」</> : '沒有送審說明。'}
-          {base !== null ? `核准前上線的仍是 v${base}。` : ''}
-        </p>
-      </div>
-      {user.role !== 'ADMIN' && (
-        <div className="msg info notice">
-          <p>你可以查看送審內容；若是你送的，可在旅程頁撤回送審。</p>
-        </div>
-      )}
-      <div className="card">
-        <h2 className="sec">{base !== null ? `跟 v${base} 比，這次改了什麼` : '這次送審的內容'}</h2>
-        <p>
-          新增 {count('added')} 個節點・修改 {count('modified')} 個節點・刪除 {count('removed')} 個節點
-        </p>
-        {changes.length > 0 ? (
-          <div className="scroll">
-            <table className="stack">
-              <caption>節點變更明細</caption>
-              <thead>
-                <tr>
-                  <th scope="col">節點</th>
-                  <th scope="col">變更</th>
-                  <th scope="col">{base !== null ? `v${base}` : '之前'}</th>
-                  <th scope="col">v{next}（這次送審）</th>
-                </tr>
-              </thead>
-              <tbody>
-                {changes.map((c) => (
-                  <tr key={c.id}>
-                    <td data-label="節點">{c.name}</td>
-                    <td data-label="變更">
-                      <span className={`chg chg-${c.change}`}>{CHANGE_LABEL[c.change]}</span>
-                    </td>
-                    <td data-label="之前">{c.before ?? '—'}</td>
-                    <td data-label="這次送審">{c.after ?? '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      {entries.length === 0 ? (
+        <>
+          {noteCard}
+          {roleNotice}
+          {diff}
+        </>
+      ) : (
+        <>
+          {roleNotice}
+          <div className="au-ed">
+            <div className="rv-main">
+              <WhoEnters journeyId={id} nodes={draft.definition.nodes} names={names} info={info} dict={dict} />
+              {diff}
+            </div>
+            <div className="au-side">
+              <DraftCounts journeyId={id} entries={entries} nameOf={(segmentId) => info.get(segmentId)?.name} action="核准" />
+              {noteCard}
+            </div>
           </div>
-        ) : (
-          <p className="muted">節點沒有變更（可能只改了旅程設定或名稱）。</p>
-        )}
-      </div>
+        </>
+      )}
       <ActionDialogs open={open} detail={detail} review={review} onClose={() => setOpen(null)} onDone={done} onReload={reloadAll} />
     </>
   )

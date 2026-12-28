@@ -143,6 +143,8 @@ export interface JourneyVersion {
   nodes: JourneyNode[]
   layout: { nodes: Record<string, { x: number; y: number }> } | null
   published_at: string
+  /** 這個版本用到的受眾（含間接引用）與固定的版本（journeys.md §1）；舊後端沒有 */
+  audiences?: { segment_id: string; name: string; version: number }[]
 }
 
 // 型別對應 docs/contracts/profiles.md §1（IdentifierType 可能出現未知值，以 string 接）
@@ -435,4 +437,11 @@ export interface Sample {
 }
 export interface PlatformSettings {
   time_zone: string
+}
+
+// ---------- 送審前人數（journeys.md §4.2） ----------
+export interface AudienceCounts {
+  items: { node_id: string; segment_id: string; name: string; version: number; count: number }[]
+  cancelled_holds: { node_id: string; waiting_count: number }[]
+  as_of: string
 }

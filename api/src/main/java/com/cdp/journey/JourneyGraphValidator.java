@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Component;
 
+import com.cdp.engine.model.MessageType;
 import com.cdp.engine.node.builtin.AudienceSourceNode;
 import com.cdp.engine.node.condition.ConditionEvaluator;
 
@@ -241,6 +242,7 @@ public class JourneyGraphValidator {
                 case "SendMessageNode" -> {
                     checkMessageId(config.get("template_id"), base + ".config.template_id", "範本 ID", id);
                     checkMessageId(config.get("channel_id"), base + ".config.channel_id", "管道 ID", id);
+                    checkMessageType(config.get("message_type"), base + ".config.message_type", id);
                     allowedPorts.add("skipped");
                 }
                 case "WaitForEventNode" -> {
@@ -508,6 +510,14 @@ public class JourneyGraphValidator {
             String t = s.strip();
             if (t.isEmpty() || t.length() > 100 || !MESSAGE_ID.matcher(t).matches()) {
                 err(field, what + "須為 1 到 100 字，只含英數字與 _ . : -。", null, id);
+            }
+        }
+
+        private void checkMessageType(Object value, String field, String id) {
+            if (value != null
+                    && !MessageType.MARKETING.name().equals(value)
+                    && !MessageType.TRANSACTIONAL.name().equals(value)) {
+                err(field, "訊息類型只能是行銷訊息（MARKETING）或交易通知（TRANSACTIONAL）。", null, id);
             }
         }
 

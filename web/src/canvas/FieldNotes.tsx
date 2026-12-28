@@ -15,7 +15,7 @@ export function FieldStatusNote({ field, def }: { field: string; def: FieldDefin
 }
 
 /** 清單還沒回來：先顯示骨架；失敗或 3 秒未回換成警告＋重試（journey-builder.md「載入與失敗」） */
-export function ListState({ what, loading, failed }: { what: '欄位' | '事件'; loading: boolean; failed: boolean }) {
+export function ListState({ what, loading, failed }: { what: '欄位' | '事件' | '受眾'; loading: boolean; failed: boolean }) {
   const { dict } = useCanvasDict()
   const [slow, setSlow] = useState(false)
   if (slow && !loading) setSlow(false)

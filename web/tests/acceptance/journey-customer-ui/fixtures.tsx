@@ -90,7 +90,7 @@ export function journeyDetail(over: Record<string, unknown> = {}) {
       { version: 2, published_at: '2026-10-12T03:05:00Z' },
       { version: 1, published_at: '2026-10-01T02:00:00Z' },
     ],
-    stopped_at: null, stop_reason: null, stopped_by: null, ...over,
+    stopped_at: null, stop_reason: null, stopped_by: null, has_entry_hold: false, ...over,
   }
 }
 /** 直線旅程：開始 → 加入購物車 → 等 N 天 → 提醒信 → 結束（spec 03 §4；StartNode 不寫軌跡） */
@@ -104,7 +104,7 @@ export function journeyVersion(version = 3, waitName = '等 3 天', over: Record
       { id: 'send_1', type: 'SendMessageNode', name: '提醒信', config: { template_id: 'tpl_cart_reminder', channel_id: 'ch_email' }, outputs: { sent: 'end_1' } },
       { id: 'end_1', type: 'EndNode', name: '結束', config: {}, outputs: {} },
     ],
-    layout: null, published_at: '2026-10-18T01:12:00Z', ...over,
+    layout: null, published_at: '2026-10-18T01:12:00Z', audiences: [], ...over,
   }
 }
 

@@ -13,19 +13,26 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.RecoverableDataAccessException;
 import org.springframework.dao.TransientDataAccessException;
+import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.cdp.audience.DbErrors;
 import com.cdp.common.fault.FaultInjector;
 import com.cdp.common.fault.FaultPoint;
 import com.cdp.delivery.channel.ChannelAdapter;
 import com.cdp.engine.EffectExecutor;
+import com.cdp.engine.model.DeliveryRecord;
+import com.cdp.engine.model.DeliveryStatus;
+import com.cdp.engine.model.MessageType;
+import com.cdp.engine.model.SkipReason;
 import com.cdp.engine.node.Effect;
+import com.cdp.suppression.Suppressions;
 
 /**
  * 冪等 consumer（INIT-01 紅線 3）。單一交易：insertIfAbsentAndLock → 已 SENT/CANCELLED 即結束 → outbox 列 CANCELLED 或 KillSwitch → CANCELLED →
- * EffectExecutor → 提交 → FaultPoint.CONSUMER_AFTER_COMMIT → ack。無法解析 → DLQ；DB 不可用 →
+ * 行銷訊息且客戶在封鎖名單 → SKIPPED → EffectExecutor → 提交 → FaultPoint.CONSUMER_AFTER_COMMIT → ack。無法解析 → DLQ；DB 不可用 →
  * ImmediateRequeueAmqpException。
  */
 @Component
@@ -42,6 +49,7 @@ public class DeliveryConsumer {
     private final Clock clock;
     private final ChannelAdapter channel;
     private final DeliveryProperties properties;
+    private final Suppressions suppressions;
 
     public DeliveryConsumer(
             OutboxStore outbox,
@@ -52,7 +60,9 @@ public class DeliveryConsumer {
             FaultInjector faults,
             Clock clock,
             ChannelAdapter channel,
-            DeliveryProperties properties) {
+            DeliveryProperties properties,
+            Suppressions suppressions) {
+        this.suppressions = suppressions;
         this.outbox = outbox;
         this.tasks = tasks;
         this.killSwitch = killSwitch;
@@ -115,7 +125,7 @@ public class DeliveryConsumer {
                                 effect.templateId(),
                                 effect.channelId(),
                                 channel.channelType(),
-                                null,
+                                effect.messageType(),
                                 DeliveryTaskStatus.PENDING,
                                 null,
                                 null,
@@ -133,7 +143,61 @@ public class DeliveryConsumer {
             tasks.markCancelled(key, CancelReason.JOURNEY_STOPPED, now);
             return;
         }
+        if (effect.messageType() == MessageType.MARKETING && suppressed(entry.enrollmentId())) {
+            skip(task, now);
+            return;
+        }
         executor.execute(entry.enrollmentId(), effect);
+    }
+
+    /**
+     * 查不到就不送（journeys.md §4.4）。暫時性與否依 {@link DbErrors}：鎖逾時（55P03）不會被 Spring 轉成
+     * TransientDataAccessException，不改判會進 DLQ。
+     */
+    private boolean suppressed(String enrollmentId) {
+        try {
+            return suppressions.isEnrollmentSuppressed(enrollmentId);
+        } catch (DataAccessException e) {
+            if (DbErrors.isTransient(e)) {
+                throw new TransientDataAccessResourceException(
+                        "suppression lookup failed: " + DbErrors.describe(e), e);
+            }
+            throw e;
+        }
+    }
+
+    private void skip(DeliveryTask task, Instant now) {
+        tasks.update(
+                new DeliveryTask(
+                        task.idempotencyKey(),
+                        task.enrollmentId(),
+                        task.journeyId(),
+                        task.journeyVersion(),
+                        task.nodeId(),
+                        task.visitSeq(),
+                        task.templateId(),
+                        task.channelId(),
+                        task.channelType(),
+                        task.messageType(),
+                        DeliveryTaskStatus.SKIPPED,
+                        SkipReason.SUPPRESSED,
+                        null,
+                        now,
+                        task.createdAt(),
+                        now));
+        tasks.appendDeliveryHistory(
+                task.enrollmentId(),
+                new DeliveryRecord(
+                        task.nodeId(),
+                        task.visitSeq(),
+                        task.templateId(),
+                        task.channelType(),
+                        task.channelId(),
+                        task.messageType(),
+                        DeliveryStatus.SKIPPED,
+                        SkipReason.SUPPRESSED,
+                        now,
+                        null));
     }
 
     @SuppressWarnings("unchecked")
@@ -149,7 +213,12 @@ public class DeliveryConsumer {
             throw new AmqpRejectAndDontRequeueException(
                     "unparsable payload for " + entry.idempotencyKey());
         }
+        // 升級前排入的 payload 沒有 message_type：當行銷
+        MessageType messageType =
+                MessageType.TRANSACTIONAL.name().equals(p.get("message_type"))
+                        ? MessageType.TRANSACTIONAL
+                        : MessageType.MARKETING;
         return new Effect.SendMessage(
-                entry.idempotencyKey(), template, channel, (Map<String, Object>) variables);
+                entry.idempotencyKey(), template, channel, (Map<String, Object>) variables, messageType);
     }
 }

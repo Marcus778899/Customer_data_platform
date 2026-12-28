@@ -30,6 +30,7 @@ export function ActionDialogs({
       return (
         <ApproveDialog
           {...common}
+          journeyId={id}
           version={(detail.latest_version ?? 0) + 1}
           publishedVersion={detail.latest_version}
           run={(note) => approveReview(id, rid, note)}

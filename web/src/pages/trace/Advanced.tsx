@@ -1,9 +1,10 @@
 import type { KeyboardEvent, ReactNode } from 'react'
-import type { Delivery, EnrollmentDetail } from '../../api/types'
+import type { Delivery, EnrollmentDetail, JourneyVersion, TraceEntry } from '../../api/types'
 import { CodeText, KeyValues } from '../../components/KeyValues'
 import { CopyButton } from '../../components/ui'
 import { formatLocal, utcOffsetLabel } from '../../format'
 import { cancelWhy, deliveryStatusText, localizeIsoInText } from '../../plain'
+import { audienceOf, membershipsOf } from './model'
 
 const both = (iso: string) => `${formatLocal(iso, true)}（UTC ${iso}）`
 
@@ -30,11 +31,29 @@ const resultText = (x: Delivery) => `${deliveryStatusText(x.status)}（${x.statu
 const cancelReasonText = (x: Delivery) =>
   x.cancel_reason ? `${cancelWhy(x.cancel_reason) || '未知'}（${x.cancel_reason}）` : '未記錄（v0.3.0 前的紀錄）'
 
+const audienceText = (def: JourneyVersion | null, segmentId: unknown) => {
+  const a = audienceOf(def, segmentId)
+  return a ? `${a.name}（第 ${a.version} 版）` : '指定的受眾'
+}
+
+/** 判斷值裡的受眾 ID 換成名稱（D-080：畫面不出現受眾 ID） */
+function evaluatedOf(s: TraceEntry, def: JourneyVersion | null): Record<string, unknown> {
+  const out = { ...s.evaluated }
+  if ('segment_id' in out) {
+    out.segment_id = audienceText(def, out.segment_id)
+  }
+  const used = membershipsOf(s)
+  if (used.length) out.segment_memberships = Object.fromEntries(used.map(([id, member], i) => [audienceOf(def, id)?.name ?? `指定的受眾 ${i + 1}`, member]))
+  return out
+}
+
 /** 進階資訊：ID、技術名稱、UTC 原值、判斷值、系統原因文字、觸發事件（預設收合） */
-export function Advanced({ d }: { d: EnrollmentDetail }) {
+export function Advanced({ d, def = null }: { d: EnrollmentDetail; def?: JourneyVersion | null }) {
   const masked = new Set(d.masked_paths)
   const t = d.trigger_snapshot
   const wc = d.wake_condition
+  const byAudience = t.source_type === 'AUDIENCE'
+  const entry = byAudience ? d.trace.find((s) => s.node_type === 'AudienceSourceNode') : undefined
   return (
     <details className="card adv">
       <summary onKeyDown={toggleOnEnter}>進階資訊（給技術人員排查問題用）</summary>
@@ -75,6 +94,7 @@ export function Advanced({ d }: { d: EnrollmentDetail }) {
       )}
       <h4>每一步的技術細節</h4>
       {d.trace.map((s, i) => {
+        const evaluated = evaluatedOf(s, def)
         const delivery = s.node_type === 'SendMessageNode' ? d.delivery_history.find((x) => x.trace_seq === s.seq) : undefined
         return (
         <div key={s.seq} className="tech-step">
@@ -107,10 +127,10 @@ export function Advanced({ d }: { d: EnrollmentDetail }) {
               </>
             )}
           </dl>
-          {Object.keys(s.evaluated).length > 0 && (
+          {Object.keys(evaluated).length > 0 && (
             <details>
-              <summary>判斷時取得的值（{Object.keys(s.evaluated).length}）</summary>
-              <KeyValues data={s.evaluated} basePath={`trace[${i}].evaluated`} masked={masked} />
+              <summary>判斷時取得的值（{Object.keys(evaluated).length}）</summary>
+              <KeyValues data={evaluated} basePath={`trace[${i}].evaluated`} masked={masked} />
             </details>
           )}
         </div>
@@ -118,21 +138,23 @@ export function Advanced({ d }: { d: EnrollmentDetail }) {
       })}
       <h4>觸發事件</h4>
       <dl className="kv">
-        <Row k="事件">
-          {t.event_name}（{both(t.occurred_at)}）
-        </Row>
+        <Row k="事件">{byAudience ? '進入受眾' : `${t.event_name}（${both(t.occurred_at)}）`}</Row>
+        {byAudience && <Row k="檢查時間">{both(t.occurred_at)}</Row>}
+        {entry && <Row k="受眾">{audienceText(def, entry.evaluated.segment_id)}</Row>}
         <Row k="事件 ID">
           <span className="mono">{t.event_id}</span>
         </Row>
-        <Row k="來源類型">
-          <span className="mono">{t.source_type}</span>
-        </Row>
+        <Row k={byAudience ? '觸發來源' : '來源類型'}>{byAudience ? '受眾' : <span className="mono">{t.source_type}</span>}</Row>
       </dl>
-      <h4>事件屬性</h4>
-      {Object.keys(t.properties).length > 0 ? (
-        <KeyValues data={t.properties} basePath="trigger_snapshot.properties" masked={masked} />
-      ) : (
-        <p className="muted">此事件沒有屬性。</p>
+      {!(byAudience && Object.keys(t.properties).length === 0) && (
+        <>
+          <h4>事件屬性</h4>
+          {Object.keys(t.properties).length > 0 ? (
+            <KeyValues data={t.properties} basePath="trigger_snapshot.properties" masked={masked} />
+          ) : (
+            <p className="muted">此事件沒有屬性。</p>
+          )}
+        </>
       )}
       <h4>客戶屬性快照</h4>
       {Object.keys(t.profile_snapshot).length > 0 ? (
