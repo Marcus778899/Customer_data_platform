@@ -48,7 +48,8 @@ class JourneyReviewServiceTest {
                     users,
                     () -> "01REVIEWID",
                     Clock.fixed(NOW, ZoneOffset.UTC),
-                    mock(com.cdp.audience.AudienceEntries.class));
+                    mock(com.cdp.audience.AudienceEntries.class),
+                    mock(JourneyDefinitionStore.class));
 
     private static Map<String, Object> node(String id, String type, Map<String, Object> cfg, Map<String, Object> outs) {
         Map<String, Object> n = new LinkedHashMap<>();

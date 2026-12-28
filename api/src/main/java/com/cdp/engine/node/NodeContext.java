@@ -24,10 +24,47 @@ public record NodeContext(
         WakeSignal wakeSignal,
         Instant now,
         String journeyId,
-        Map<String, Integer> audienceVersions) {
+        Map<String, Integer> audienceVersions,
+        boolean suppressed) {
 
     public NodeContext {
         audienceVersions = audienceVersions == null ? Map.of() : audienceVersions;
+    }
+
+    /** 不需要封鎖判斷的 15 欄建構式。 */
+    public NodeContext(
+            String enrollmentId,
+            String profileId,
+            String nodeId,
+            NodeConfig config,
+            Map<String, Object> profileFields,
+            Map<String, Boolean> segmentMemberships,
+            Map<String, Object> behaviorResults,
+            List<DeliveryRecord> deliveryHistory,
+            TriggerSnapshot trigger,
+            Map<String, Object> variables,
+            Instant enrolledAt,
+            WakeSignal wakeSignal,
+            Instant now,
+            String journeyId,
+            Map<String, Integer> audienceVersions) {
+        this(
+                enrollmentId,
+                profileId,
+                nodeId,
+                config,
+                profileFields,
+                segmentMemberships,
+                behaviorResults,
+                deliveryHistory,
+                trigger,
+                variables,
+                enrolledAt,
+                wakeSignal,
+                now,
+                journeyId,
+                audienceVersions,
+                false);
     }
 
     /** 沒有固定受眾版本的 14 欄建構式。 */
