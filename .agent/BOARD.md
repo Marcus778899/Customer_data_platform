@@ -179,7 +179,8 @@
 | suppression-integration | frontend | done | 0 | PR #467 |
 | export-integration-api | backend | done | 0 | PR #473 |
 | export-create-ui | frontend | done | 1 | PR #476 |
-| export-integration-ui | frontend | in-progress | 0 | Issue #478；qa 寫前端流程測試中 |
+| export-integration-ui | frontend | review | 0 | PR #481（d1a4d62）；前端 5864 條全過；CI、qa、architect 進行中 |
+| ui-ratify | designer | in-progress | 1 | PR #482 第 2 輪：qa 8、architect 必修 4、視覺評審 3，已合併成 11 列一次退回；designer 修正中。之後拆兩張前端單（ratify-journey-ui、ratify-forms-ui）可同時做 |
 
 ## 卡住／待甲方決定
 
@@ -344,6 +345,7 @@
 - 2026-12-29 export-integration-api 已合併（PR #473）：布告欄驗收條件 4（匯出部分）、5、6 的後端已由真流程證明，畫面留給 export-integration-ui 與 uat。#470 三處已改好可關（請甲方）；backlog #475（舊測試沒比對錯誤碼）。跑過舊版收回區塊的開發環境，pg_advisory_unlock_all 仍是收回狀態，正式環境不受影響
 - 經驗（export-create-ui 第 1 次審查）：有「結果不明」的畫面，開單時的窮舉表要多一格「回應剛到、畫面還沒更新完時按 Esc」。測試的按鍵包在 act 裡抓不到，要在 act 外面送。寫入狀態一律走同一個函式、讀取一律讀 ref。uat 要在真瀏覽器試：切斷網路後送出、連按 Esc，頁面要留著「不確定」。開 export-integration-ui 時：流程、假後端注意事項、不必重複的，照 export-create-ui 第 1 次 architect 審查「開單接點」（之後追加到派工單檔尾）
 - 下一張 designer 單追認 export-create-ui（.agent/reports/export-create-ui.json 的 open_questions）：定案標〔新〕的文案、「這次沒有開始製作。可以再按一次。」、設計稿沒畫的四個樣子、屬性說明小字；百萬級人數在 768～1440 換成兩行（欄寬 7em）；被 409 擋、開框取消後又換版時上方與右欄的說法；docs/ui/export.md 的「AUDIENCE_NOT_FOUND 回列表」改成定案列 5。uat 目視：768、1024 右欄主按鈕只佔半寬、太長的請求編號換行（連按 Esc 前端已在真瀏覽器試過，不用再做）
+- ui-ratify 合併後的排程（architect 拆單建議，.agent/tasks/ui-ratify.md 檔尾第 1 次審查）：ratify-journey-ui（畫布、審核、旅程進度、流程圖、app.css；ui-ratify 合併後可開）與 ratify-forms-ui（放行、封鎖、欄位、匯出、受眾、登入；另等 PR #481）檔案不重疊、可同時做；WA/entry-hold-ui/ 兩張都有用到，開單要列到檔案。一張 architect 單 contract-tidy-2：journeys.md §4.2 補 A1 兩種例外（文字已寫好）＋布告欄各處「下張 architect 單」順手項目；合併後開後端小單改 JourneyDependencyCheck。entry-hold-ui 審查建議 3～5 已由 PR #459 做完，不用再排
 
 ## 注意事項（踩過的坑）
 
