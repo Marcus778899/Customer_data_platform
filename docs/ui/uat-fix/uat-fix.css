@@ -21,6 +21,8 @@ table.stack:not(.fm-list, .sup-list, .ex-rd) td { vertical-align: baseline; }
 @media (min-width: 641px) { .sup-cols label { grid-template-columns: auto minmax(96px, 9fr) minmax(0, 11fr); } }
 
 /* 新增 */
+/* F-6 缺的那一格不拆成兩行 */
+.au-say .gap { white-space: nowrap; }
 /* F-19 最後一行不留一兩個字 */
 body { text-wrap: pretty; }
 h1, h2, h3, h4, td, .ct-n strong.none { text-wrap: balance; }
