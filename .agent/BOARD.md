@@ -185,8 +185,8 @@
 | audience-perf-release | backend | in-progress | 0 | JIT 修正用正式程式確認通過（4b55dca）：單人判斷第 95 百分位 2.2 秒 → 5～9 毫秒，其他沒有變慢；大資料量指令清單寫好，等甲方約時間（約 3 小時，其中約 1.5 小時電腦要獨占） |
 | submit-check-api | backend | done | 1 | PR #488 |
 | member-check-jit-fix | backend | done | 1 | PR #492 |
-| ratify-journey-ui | frontend | in-progress | 0 | #495：驗收測試已鎖定（a5f7098，333 條，213 條待實作），frontend 實作中 |
-| ratify-forms-ui | frontend | in-progress | 0 | PR #500（b365416）：前端 6588 條全過；qa、architect 進行中；PR #498 合併後要 sync 再等 CI |
+| ratify-journey-ui | frontend | in-progress | 0 | #495：驗收測試照仲裁修正並重新鎖定（e0671f6，65 條待實作），frontend 改審核頁差異表中 |
+| ratify-forms-ui | frontend | done | 0 | PR #500 |
 | ratify-trace-ui | frontend | done | 0 | PR #498 |
 
 ## 卡住／待甲方決定
@@ -363,6 +363,8 @@
 - 下一張 designer 單（ratify-trace-ui）：docs/ui/enrollment-trace.md「狀態與互動」的 404 改成「請求編號」；取消原因三種混在一起時，括號內兩個數字加起來小於總則數要不要補句；A12-4 補「手上混有不同結果時 N 只算那一句講的那一種」。uat 目視：旅程進度頁 375 寬較長句子的斷行、數字與單位不拆行
 - uat 要看（旅程進度頁，.agent/reports/ratify-trace-ui.review.md「開單接點」7 項，等 ratify-journey-ui 合併後）：四種寬度的長句與數字不拆行、一筆進度超過 50 則訊息時三處數字一致、載入途中按重新整理、斷網後重試、剛排入還沒處理完的訊息、404 寫請求編號。下一張 designer 單評估：旅程剛走完的幾秒內就寫「請聯絡技術人員」，要不要改成請人稍後重新整理
 - 做 #493 時一起定（ratify-forms-ui qa）：指定退訂欄位、移除、標記封鎖的對話框關掉再打開後，要不要記得先前那一次結果不明；現在只有放行、解除、整批解除會記得，標記封鎖重開後遇到 404 會寫「沒有加入」。manager 2026-12-29 裁定 ratify-forms-ui 照現況、不擴大範圍
+- uat 要看（放行、封鎖、匯出、受眾，.agent/reports/ratify-forms-ui.review.md 第 6 節 10 項，等 ratify-journey-ui 合併後）：匯出上方兩段與右欄底色、三種放行對話框、改型別被擋、指定退訂欄位的藍底提示、只用鍵盤移除與復原、Safari 的「⋯」、真的斷網與後端 5xx、換頁進等待放行不會閃很多次、生日條件用真資料。下一張 designer 單：請求編號兩種寫法要不要統一；「不篩選了」按下後焦點不見（併入 #471）
+- 發版前請 security 一起看（ratify-journey-ui 仲裁）：審核頁的差異表會寫出條件的值，可能是個資；檢視者以上本來就讀得到草稿與版本，權限沒有放寬。下一張 designer 單：把仲裁檔第 4 節（A5-4 與三處補句）貼進 docs/ui/ratify-v0.5.0.md；第一次送審沒有上一版時「這次有沒有換版本看不出來」要不要改短；受眾條件句讀不到的說明
 
 ## 注意事項（踩過的坑）
 
