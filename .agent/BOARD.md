@@ -180,9 +180,10 @@
 | export-integration-api | backend | done | 0 | PR #473 |
 | export-create-ui | frontend | done | 1 | PR #476 |
 | export-integration-ui | frontend | done | 0 | PR #481 |
-| ui-ratify | designer | qa-fail | 2 | PR #482 第 2 輪（a333022）：architect APPROVE；qa FAIL 3（第 2 次）→ 仲裁中；視覺評審進行中。之後前端單拆三張：ratify-trace-ui、ratify-journey-ui、ratify-forms-ui，檔案不重疊 |
+| ui-ratify | designer | in-progress | 2 | PR #482 第 3 輪（f59015c）：仲裁文字與視覺評審 3 個小項都貼上；qa、architect、視覺評審複查與 CI 進行中 |
 | submit-check-contract | architect | done | 1 | PR #484 |
-| audience-perf-release | backend | in-progress | 0 | Issue #486；backend 寫環境與腳本，先跑小資料量就停；大資料量要等其他 agent 停、跟甲方約時間 |
+| audience-perf-release | backend | in-progress | 0 | 小資料量全部跑通（e053a03）：升級約 36 秒、其他都在時限內；發現單人受眾判斷被 PostgreSQL JIT 拖到 2.2 秒（關掉後 5～9 毫秒），要開後端單修。補 JIT 對照中；大資料量約 1.5～2 小時，等修正合併、其他 agent 停、跟甲方約時間 |
+| submit-check-api | backend | in-progress | 1 | PR #488 第 2 輪：1715 個測試只有 1 個失敗，是驗收測試寫錯（金鑰建立不收條件節點），qa A 修正中；之後 backend 補 2 種單元測試情境。產品程式沒有要改的，architect 已 APPROVE f8f1f4d |
 
 ## 卡住／待甲方決定
 
@@ -352,6 +353,8 @@
 - 2026-12-29 名單匯出全部合併（後端 #449 #453 #468 #473，前端 #469 #476 #481）。開 ratify-forms-ui 時另帶 .agent/reports/export-integration-ui.qa.md 建議 1（同一句寫兩次的兩種順序，跟審查建議 2 同一處）、2（假後端時間）、3（註解）
 - 效能測試的量測清單已合成一份：.agent/reports/audience-perf-test-plan.md（27 項，建議拆三張），取代布告欄各處「開 audience-perf-test 時」的備註。發版前一定要有結果：1、2（升級時間）、3（人數與樣本）、13（指定退訂欄位時客戶寫入等多久）、16（#408）、18（100 萬人預覽）、26（出件區整份讀完）。開單前先定誰來跑（make perf 要 .env，agent 讀不到），等 architect 審查 PR #484 時一起給建議
 - 效能測試改成開 1 張 audience-perf-release（backend，full；負責檔案 tools/perf/**、docs/perf/v0.5.0.md），由 agent 跑、甲方不用跑：另開 tools/perf/compose.yaml＋假值的 tools/perf/perf.env，不讀 .env、不掛 docker socket、不開 port、Maven 快取用自己的 volume。開單接點照 .agent/reports/submit-check-contract.review.md「誰來跑」「最少開幾張單」；發版前必要項改成 1、2、3、5、6（縮小版）、18、26（取代前一則）。第一步先查 Docker 分到多少記憶體（至少 8 GB）並確認守衛放行。寫腳本可跟其他單同時做，真正在量時不能有其他 agent 跑測試、電腦不能休眠。#408 看第 5 項結果再決定。v0.5.0 部署注意：升級後不要再跑舊版；指定退訂欄位在離峰做
+- 開三張前端單（ratify-journey-ui、ratify-forms-ui、ratify-trace-ui）時：列、負責檔案、測試照合併後的 docs/ui/ratify-v0.5.0.md 1.1、1.2、1.4；背景照抄 .agent/tasks/ui-ratify.md 檔尾第 2 次審查的「開單接點」（純函式、窮舉狀態、容易漏）與仲裁檔第 3 節（A15-3 做法）；驗收測試一律列到檔案；forms、trace 的目視排在 journey 合併後。ui-ratify 合併後把 L-1～L-9 開 backlog（L-8 併入 #471）。工具摩擦（2026-12-29）：視覺評審的瀏覽器操作卡住 40 分鐘沒有回報，之後派有瀏覽器的 agent 時限定時間，並看輸出檔有沒有在動
+- 效能測試小資料量結果（docs/perf/v0.5.0.md，分支 chore/audience-perf-release）：單人受眾判斷第 95 百分位 2.2 秒，原因是 PostgreSQL JIT 編譯，關掉後 5～9 毫秒 → 發版前開後端單修（AudienceMembership 的 savepoint 內關 jit、查完還原），範圍等 JIT 對照結果。#408 目前不需改，大資料量量完定案。第 17 項（1 萬筆推進失敗時挑下一筆 4.2 秒）與延後項目開 backlog。跑大資料量前：先停共用開發環境的 cdp 容器（要甲方同意），電腦不可休眠
 
 ## 注意事項（踩過的坑）
 
