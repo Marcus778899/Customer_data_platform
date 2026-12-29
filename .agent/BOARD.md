@@ -179,6 +179,7 @@
 | suppression-integration | frontend | done | 0 | PR #467 |
 | export-integration-api | backend | done | 0 | PR #473 |
 | export-create-ui | frontend | done | 1 | PR #476 |
+| export-integration-ui | frontend | in-progress | 0 | Issue #478；qa 寫前端流程測試中 |
 
 ## 卡住／待甲方決定
 
