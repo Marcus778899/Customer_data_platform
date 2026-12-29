@@ -32,6 +32,7 @@ table.stack:not(.fm-list, .sup-list, .ex-rd) td { vertical-align: baseline; }
 /* F-19 最後一行不留一兩個字 */
 body { text-wrap: pretty; }
 h1, h2, h3, h4, td, .ct-n strong.none { text-wrap: balance; }
+table.ex-list td:nth-child(n + 3) small { text-wrap: balance; } /* 人數那一欄不改，會把數字跟單位拆開 */
 .h1-nm { display: inline-block; max-width: 100%; text-wrap: balance; }
 @media (min-width: 641px) { td:has(> .cust-sub) { min-width: 7em; } }
 /* F-10 連結樣子的按鈕停用時沒有灰底 */

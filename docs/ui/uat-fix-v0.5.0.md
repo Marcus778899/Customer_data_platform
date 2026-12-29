@@ -140,6 +140,8 @@
 body { text-wrap: pretty; }
 h1, h2, h3, h4, td, .ct-n strong.none { text-wrap: balance; }
 .h1-nm { display: inline-block; max-width: 100%; text-wrap: balance; }
+/* 匯出紀錄的小字自己寫了 pretty；只改後兩欄，人數那一欄改了會把「1,248」跟「人」拆開 */
+table.ex-list td:nth-child(n + 3) small { text-wrap: balance; }
 /* F-16 */
 form.search.card { margin-bottom: var(--space-4); }
 @media (min-width: 641px) { td:has(> .cust-sub) { min-width: 7em; } }
@@ -297,6 +299,6 @@ F-1 已經改好（README）。F-2～F-23 全部要改，在第 2 節：旅程�
 
 ## 6. 檢查
 
-- 設計稿在 375、768、1024、1440 跑過版面腳本並看過截圖：是；沒有左右捲動。腳本剩下 `.sr` 隱藏文字、流程圖與 375 節點庫的框內捲動、大數字與標題徽章的基線對齊（刻意）；圖示全部來自 Lucide
+- 設計稿在 375、768、1024、1440 跑過版面腳本：沒有左右捲動。截圖看過：375、1440 全部；768、1024 看清單、欄位與匯出、標頭三區，按鈕、流程圖、受眾句子這兩個寬度只跑腳本。腳本剩下 `.sr` 隱藏文字、流程圖與 375 節點庫的框內捲動、大數字與標題徽章的基線對齊（刻意）；圖示全部來自 Lucide
 - 清單對齊、流程圖三種排法、停用按鈕、篩選列、最後一行，都用真頁面的內容配上新樣式在瀏覽器量過（768、1440；篩選列與最後一行是四種寬度）
 - 沒做到：Safari 沒有看（`text-wrap` 較舊的版本不支援，會照舊折行）；到期自己換畫面只用測試跑過，實際等到期要由 uat 看（把 `CDP_EXPORT_CSV_RETENTION` 調短）
