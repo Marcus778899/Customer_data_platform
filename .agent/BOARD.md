@@ -177,6 +177,7 @@
 | export-records-ui | frontend | done | 2 | PR #469 |
 | outbound-reader-fix | backend | done | 0 | PR #468 |
 | suppression-integration | frontend | done | 0 | PR #467 |
+| export-integration-api | backend | review | 0 | PR #473（11774ee）；README 三處（#470）已改；10 個整合測試第一次由 CI 執行，qa、architect 進行中 |
 
 ## 卡住／待甲方決定
 
