@@ -178,7 +178,7 @@
 | outbound-reader-fix | backend | done | 0 | PR #468 |
 | suppression-integration | frontend | done | 0 | PR #467 |
 | export-integration-api | backend | done | 0 | PR #473 |
-| export-create-ui | frontend | in-progress | 0 | Issue #474；驗收測試已鎖定（d2a5621，997 條，粗略實作上全綠）；frontend 實作中 |
+| export-create-ui | frontend | done | 1 | PR #476 |
 
 ## 卡住／待甲方決定
 
@@ -341,6 +341,8 @@
 - 下一張 designer 單追認 export-records-ui 第 1～3 輪的文案（.agent/reports/export-records-ui.json 的 open_questions）；按鈕消失後焦點放哪裡一起定（#471）。uat 目視（匯出紀錄）：下載在 Chrome、Safari、Edge 遇到錯誤回應時留在原頁；人數很多的名單，收回後放著 20 秒，那一列不會再出現；用鍵盤走一次「結果不明 → Esc」「重試」。經驗：有「結果不明」的畫面，開單前先請 architect 把狀態 × 離開方式 × 收到回應的時機窮舉成表，再派 qa 寫測試（export-records-ui 因此多走兩輪）
 - 開 export-integration-ui、audience-perf-test 時：接點照 export-integration-api 第 1 次 architect 審查（.agent/reports/export-integration-api.review.md「開單接點」，之後追加到派工單檔尾）。重點：假後端的「製作中」由測試決定何時做好，不可用計時；用腳本建帳號時容器從 SharedContainers.postgres() 拿。uat 要實跑：把 CDP_EXPORT_CSV_RETENTION 調成幾分鐘，等它真的過期，看下載按鈕與說明；從另一台機器或外部工具用腳本建的帳號讀一次名單（測試沒有走加密與 pg_hba.conf）
 - 2026-12-29 export-integration-api 已合併（PR #473）：布告欄驗收條件 4（匯出部分）、5、6 的後端已由真流程證明，畫面留給 export-integration-ui 與 uat。#470 三處已改好可關（請甲方）；backlog #475（舊測試沒比對錯誤碼）。跑過舊版收回區塊的開發環境，pg_advisory_unlock_all 仍是收回狀態，正式環境不受影響
+- 經驗（export-create-ui 第 1 次審查）：有「結果不明」的畫面，開單時的窮舉表要多一格「回應剛到、畫面還沒更新完時按 Esc」。測試的按鍵包在 act 裡抓不到，要在 act 外面送。寫入狀態一律走同一個函式、讀取一律讀 ref。uat 要在真瀏覽器試：切斷網路後送出、連按 Esc，頁面要留著「不確定」。開 export-integration-ui 時：流程、假後端注意事項、不必重複的，照 export-create-ui 第 1 次 architect 審查「開單接點」（之後追加到派工單檔尾）
+- 下一張 designer 單追認 export-create-ui（.agent/reports/export-create-ui.json 的 open_questions）：定案標〔新〕的文案、「這次沒有開始製作。可以再按一次。」、設計稿沒畫的四個樣子、屬性說明小字；百萬級人數在 768～1440 換成兩行（欄寬 7em）；被 409 擋、開框取消後又換版時上方與右欄的說法；docs/ui/export.md 的「AUDIENCE_NOT_FOUND 回列表」改成定案列 5。uat 目視：768、1024 右欄主按鈕只佔半寬、太長的請求編號換行（連按 Esc 前端已在真瀏覽器試過，不用再做）
 
 ## 注意事項（踩過的坑）
 
