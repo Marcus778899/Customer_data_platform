@@ -31,7 +31,7 @@
 | 步驟 | 標題／說明 | 取不到資料時 |
 |---|---|---|
 | `AudienceSourceNode`（圖示 `target`） | 「進入受眾『X』，進入旅程」／「平台檢查時發現他開始符合這個受眾（第 N 版）。」；N＝第一筆 `evaluated.segment_version`，X＝這個版本 `JourneyVersion.audiences` 裡同 `segment_id` 的 `name` | 定義或名稱取不到：標題「＜節點名＞，進入旅程」、說明不寫受眾名稱；節點名也沒有：「符合受眾條件，進入旅程」 |
-| `ConditionNode` 有 `segment_memberships` | 「他在『X』裡，走『是』。」「他不在『X』裡，走『否』。」；多個受眾一個一句，搭配其他條件時接在原本說明後 | 名稱取不到：「他在條件指定的受眾裡」 |
+| `ConditionNode` 有 `segment_memberships` | 「判斷時他在『X』裡、不在『Y』裡。整個條件的結果是走『否』。」；先列判斷再寫走向，受眾不是唯一的原因，不寫成因果 | 名稱取不到：「判斷時他在條件指定的受眾裡。」 |
 | 進階資訊 | 觸發來源「受眾」（`source_type` = `AUDIENCE`）、觸發事件「進入受眾」（`audience_entered`）、檢查時間（`occurred_at`）、受眾名稱與版本 | 不顯示受眾 ID（D-080）；`properties` 為空就不列 |
 
 時間用這一步的 `entered_at`。等管理員放行後才進入的客戶，`entered_at` 會晚於檢查時間；兩個時間都在進階資訊，主畫面不另外說明（API 沒有標記是不是放行的）。摘要卡、清單頁不變。
