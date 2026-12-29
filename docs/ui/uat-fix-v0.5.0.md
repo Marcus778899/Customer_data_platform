@@ -1,9 +1,9 @@
 # v0.5.0 使用者測試後的修正（uat-fix-ui；Issue #504）
 
-- 前端照第 2 節改，分兩張單：2.1 旅程類（含全部的 `app.css`）、2.2 表單類。兩張的程式檔與測試檔不重疊，先合哪一張都不會壞；2.2 的 F-4、F-21 要等 2.1 合併後才看得到完整效果
+- 前端照第 2 節改，分三張單：2.1 旅程類（含全部的 `app.css`）、2.2 表單類（句子寫法在 2.4）、2.3 匯出到期。三張的程式檔與測試檔都不重疊，先合哪一張都不會壞；2.2 的 F-4、F-21 要等 2.1 合併後才看得到完整效果
 - 第 1 節是五條共同做法，之後的新畫面也照這個做；第 2 節的表只寫要改哪裡。每一項的結論在第 3 節
 - 縮寫：`S/`＝`web/src/`、`WA/`＝`web/tests/acceptance/`、`WU/`＝`web/tests/unit/`。X、Y 是名稱，N 是數字。行號找不到時，找引號裡的原文
-- 測試欄：這裡的改法已經在副本試做、跑過前端整套（7,307 條，37 條變紅），**變紅的只有表上寫的 12 個檔**，其他照過。沒寫到的就是沒有測試斷言新樣子，要補一條
+- 測試欄：這裡的改法已經在副本試做、跑過前端整套一次，**變紅的只有表上寫的 13 個檔**（40 條），照表改完重跑都通過。沒寫到的就是沒有測試斷言新樣子，要補一條
 - 設計稿：`uat-fix/index.html`（畫面代碼寫在每格左上角）。它的樣式 `uat-fix/uat-fix.css` 是蓋在現在的 `app.css` 上，不要整份貼
 
 ## 1. 共同做法
@@ -12,20 +12,20 @@
 
 - 每一格的第一行對齊基線：大字人數、徽章、連結、一般字都一樣；第二行以後（小字說明）各自往下
 - 做法：`table.stack td` 一律 `vertical-align: baseline`。人數那一格先載入後填字，外層要是 `display: block`，不可以是 `inline-block`（會用自己的底線當基線，差 21.6px）
-- 套用：受眾列表、旅程列表、客戶頁的旅程清單、匯出紀錄、旅程進度清單（測試沒有列到，量到一樣差 3.2px）、樣本對話框、發送紀錄。改後在 768、1440 量過都是 0
-- 照舊不動：欄位、事件（本來就對齊）；封鎖名單、上傳紀錄、出件區帳號（刻意靠上，量過差 0）；對話框裡的表格（垂直置中）；640px 以下的卡片式排法
+- 套用：受眾列表、旅程列表、客戶頁的旅程清單、匯出紀錄、旅程進度清單（測試沒有列到，量到一樣差 3.2px）、發送紀錄；改後在 768、1440 量過都是 0。同一條規則還會改到客戶搜尋結果、客戶頁的識別碼、審核頁的差異表：每格都是一般字，看起來不變
+- 照舊不動：欄位、事件（本來就對齊）；封鎖名單、上傳紀錄、出件區帳號（刻意靠上，量過差 0）；對話框裡的表格，含受眾樣本（垂直置中，`app.css` 850）；640px 以下的卡片式排法
 
 ### 1.2 按不了的按鈕只有一種樣子（F-10）
 
 | | 樣子 | 什麼時候用 |
 |---|---|---|
-| 不能按 | 灰底、灰字、灰框、`not-allowed`，不變淡（字的對比 7:1）；不管原本是主要、次要還是危險按鈕 | 角色不能、狀態不適合、還沒填完 |
+| 不能按 | 灰底、灰字、淺灰框、`not-allowed`，不變淡（字的對比 5.5:1）；不管原本是主要、次要、危險還是中性按鈕，也不管放在頁面、對話框還是錯誤框裡 | 角色不能、狀態不適合、還沒填完 |
 | 不能按的文字連結（`.btn.link`） | 沒有底、沒有框，灰字 | 同上 |
 | 正在送出（`.btn-busy`） | 維持原本的顏色、變淡、`progress`，字換成「…中」 | 按下去、還沒回來 |
 
 - 原因寫在旁邊或下面一行（既有做法，不變）
-- 原生 `disabled` 的 `.btn`（畫布唯讀時的面板）一起套用；已選中的分段按鈕（`.seg .btn[aria-pressed="true"]`）停用時仍是藍色，看得出選了哪個
-- 字已經換成「…中」、但沒有加 `btn-busy` 的按鈕（登入、修改密碼、查詢、載入更多、審核與刪除的確認鈕）會變成「不能按」的灰色，可以接受，不用逐一加
+- 原生 `disabled` 的 `.btn`（畫布唯讀時的面板）一起套用；已選中的分段按鈕（`.seg .btn[aria-pressed="true"]`）停用時是深灰底白字：看得出選了哪個，又不像主要按鈕
+- 送出中的樣子只看有沒有 `btn-busy`：有就照第三列（同時有 `off` 也一樣，例：`ExportPage.tsx`「下載 CSV」、`Unconfirmed.tsx`）；沒有加的，送出中一律是「不能按」的灰色，不論字有沒有換成「…中」（登入、查詢、載入更多、欄位的啟用、驗證旅程、儲存草稿、離開時的儲存與放棄、重新整理…）。那段時間本來就按不了，可以接受，不用逐一加
 - 不在這條裡：節點庫的項目、「⋯」選單的項目、篩選鈕 `.chip`、下拉
 
 ### 1.3 誰、什麼時候（F-13）
@@ -36,12 +36,12 @@
 | 標題下的一行（`.meta2`） | 「時間 動作」一項、「名字」一項，用「・」隔開 | 第 1 版・12-20 10:00 修改・陳柏翰 |
 | 表格的一格 | 第一行時間、第二行名字（`small`），還有原因就第三行 | 12-29 10:20／陳柏翰／「客戶來電要求恢復」 |
 
-- 沒有名字寫「管理金鑰」（既有）；沒有時間就只寫名字
+- 沒有名字寫「管理金鑰」（既有）；沒有時間就只寫名字。例外：編輯草稿的標頭（F-11）沒有名字就不寫那一項，草稿只有登入的人能存，不會是管理金鑰
 - 本來就對、不用改：`JourneyPage.tsx`、`ReviewPage.tsx`、`AudienceViewPage.tsx`、`AudienceVersionPage.tsx`、`AudienceListPage.tsx`、`ExportPage.tsx`、`ExportTable.tsx`、`Outbound.tsx`；`Banners.tsx`「草稿已被 X 在 … 修改」是被動句，照舊；時間軸（審核紀錄、匯出的紀錄、客戶頁的封鎖）照各自的排法
 
 ### 1.4 最後一行不留一、兩個字（F-19）
 
-- 整站的字：`text-wrap: pretty`。標題（`h1`～`h4`）、表格的格子、右欄的大字提示：`text-wrap: balance`
+- 整站的字：`text-wrap: pretty`。標題（`h1`～`h4`）、表格的格子、右欄的大字提示：`text-wrap: balance`。平均分行會把數字跟單位拆開的格子（受眾說明「3 次」、匯出紀錄的「1,248 人」）維持 `pretty`
 - 旅程名稱後面跟著徽章的標題，名稱自己包 `<span className="h1-nm">`，名稱在裡面平均分行；不包的話，徽章會讓最後一個字單獨掉下去
 - 做不到、可以接受：最後一行剩一個完整的詞（「刪除」「節點」），或文字太長、瀏覽器不平均分行（balance 在 Chrome 只管 6 行以內）。不支援的瀏覽器照舊折行，不影響閱讀
 - 不用另外插入 `<br>` 或不斷行空白
@@ -56,7 +56,7 @@
 | 指定退訂欄位 | 加入一個值（既有） |
 | 登入、修改密碼、搜尋 | 送出（本來就是，不用改） |
 
-- 用中文輸入法選字時按的 Enter 不算；焦點在按鈕、下拉、勾選框上照瀏覽器原本的
+- 用中文輸入法選字時按的 Enter 不算（`isComposing` 或 `keyCode === 229`；Safari 按下去時 `isComposing` 已經是 `false`）；焦點在按鈕、下拉、勾選框上照瀏覽器原本的
 - 舊錯誤：改了哪一格，哪一格的紅字就消失；其他格的留著。「沒有儲存成功…」這種整張表單的錯誤，留到下一次送出
 
 ## 2. 要改（前端）
@@ -65,43 +65,72 @@
 
 | | |
 |---|---|
-| `S/` 負責檔案 | `canvas/Canvas.tsx`、`canvas/NodePanel.tsx`、`canvas/Banners.tsx`、`graph/model.ts`、`graph/FlowGraph.tsx`、`pages/JourneyPage.tsx`、`pages/JourneyEditorPage.tsx`、`pages/review/ReviewPage.tsx`、`pages/trace/model.ts`、`styles/app.css` |
-| 要改的既有測試（11 檔） | `S/canvas/Canvas.connect.test.tsx`（50，F-20）；`S/styles/app.css.test.ts`（11，B-12）；`WU/graph/tall-card.test.ts`（6、46～51，F-17）；`WU/trace/blocked-summary.test.ts`（85，B-7）；`WA/app-shell-fill/app-shell-fill.test.tsx`（136，B-12）；`WA/canvas-card-ui/editor-card.test.tsx`（116，B-9）；`WA/ratify-journey-ui/canvas-messages.test.tsx`（137，B-9）；`WA/ratify-trace-ui/load-earlier.test.tsx`（43，B-7）；`WA/node-card-unify/readonly-zoom.test.tsx`（124，F-17）；快照 `WA/export-records-ui/design.css`（129，F-18）；快照 `WA/suppression-list-ui/design.css`（58，F-21） |
-| 要核對、多半不變 | `WU/` 的 `canvas/`、`graph/`、`review/`、`trace/`；`S/canvas/`、`S/graph/` 裡的測試；`WA/` 的 `journey-canvas-ui/`（`editor.test.tsx` 239「草稿基於 v3」）、`journey-review-ui/`、`trace-*`、`ui-polish-fix/`、`narrow-layout/`（160，`form.search` 平常仍是 `wrap`）；所有讀 `app.css` 的 `css-rules`、`layout`、`style` |
+| `S/` 負責檔案 | `canvas/Canvas.tsx`、`canvas/NodePanel.tsx`、`canvas/Banners.tsx`、`graph/route.ts`、`graph/route.test.ts`（加新走法的測試，原有的不變）、`graph/card.ts`、`graph/model.ts`、`graph/FlowGraph.tsx`、`pages/JourneyPage.tsx`、`pages/JourneyEditorPage.tsx`、`pages/review/ReviewPage.tsx`、`pages/trace/model.ts`、`styles/app.css` |
+| 要改的既有測試（變紅的 12 檔） | `S/canvas/Canvas.connect.test.tsx`（24，F-20：假旅程加一個進入節點）；`S/styles/app.css.test.ts`（11，B-12）；`WU/graph/tall-card.test.ts`（6、46～55，F-17：刪掉 `backEdgeY` 那一條）；`WU/trace/blocked-summary.test.ts`（85，B-7）；`WA/app-shell-fill/app-shell-fill.test.tsx`（136，B-12）；`WA/canvas-card-ui/editor-card.test.tsx`（116，B-9）；`WA/ratify-journey-ui/canvas-messages.test.tsx`（137，B-9）；`WA/ratify-trace-ui/load-earlier.test.tsx`（43，B-7）；`WA/node-card-unify/readonly-zoom.test.tsx`（124，F-17：`+ 16` 改 `+ 52`）；`WA/canvas-uat-fix/graph-layout.test.tsx`（121，F-17：各列的距離乘 176／152 再取整數；左右不變）；快照 `WA/export-records-ui/design.css`（129，F-18）；快照 `WA/suppression-list-ui/design.css`（58，F-21；75 刪掉，F-10） |
+| 沒有變紅，但要一起改 | `WA/node-card-unify/helpers.tsx` 的 `anchorMismatches`（181）：編輯畫布的終點也接受「上下緣中點往右 24」。現在的例子沒有上下排的迴圈，所以沒紅；新測試要用這支 helper |
+| 要核對、多半不變 | `WU/` 的 `canvas/`、`graph/`、`review/`、`trace/`；`S/canvas/`、`S/graph/` 裡的測試；`WA/` 的 `journey-canvas-ui/`（`editor.test.tsx` 239「草稿基於 v3」）、`journey-review-ui/`、`trace-*`、`ui-polish-fix/`、`narrow-layout/`（160，`form.search` 平常仍是 `wrap`）；所有讀 `app.css` 的 `css-rules`、`layout`、`style`（別組資料夾裡的只跑不改） |
 
 | 編號 | 畫面 | 情況 | 現在 | 改成 | 影響的檔案；既有測試 |
 |---|---|---|---|---|---|
 | **F-3**、**F-18** | 1.1 列的清單 | 641px 以上 | 同一列的名稱、人數、徽章高低差 2～21.6px | 照 1.1 | `app.css`（A-2、A-9、A-13）。變紅：`export-records-ui/design.css`（129，`top` 改 `baseline`） |
 | F-9 | 審核頁：送審說明 | 說明後面有「核准前上線的仍是 vN。」 | 兩句接在一起，看起來像送審的人寫的 | 說明自己一段；下面另一段灰字「核准前上線的仍是 vN。」，段距 4px。沒有上線的版本就只有第一段 | `ReviewPage.tsx` `noteCard`：第二段 `<p className="muted" style={{ margin: 'var(--space-1) 0 0' }}>` |
-| F-10 | 全站 | 按鈕不能按 | 三種樣子：變淡（0.6）、變淡（0.7）、灰底 | 照 1.2 | `app.css`（A-1、A-4～A-8）。`.btn.off` 留著（快照有） |
-| F-11 | 編輯草稿的標頭 | 換行時 | 「・」跑到行首；「從未發佈・剛建立」改過之後仍寫「剛建立」 | 清單 `<ul className="meta2">`，依序：①「草稿基於 vN」，沒發佈過寫「還沒發佈過」②「最後儲存 今天 14:20」③ 名字 ④ 黃底「還有 N 個出口沒接下一步」。②③在有儲存紀錄、而且不是只有「開始」時才寫（同現在的條件） | `JourneyEditorPage.tsx`（469～478）：④ 用 `<li className="status-warn">`，拿掉前面的「・」。被退回、審核中照既有的提示條，不寫在這裡。樣式見表後 |
+| F-10 | 全站 | 按鈕不能按 | 三種樣子：變淡（0.6）、變淡（0.7）、灰底 | 照 1.2 | `app.css`（A-1、A-4～A-8、A-14、A-15）。變紅：`suppression-list-ui/design.css`（75，`.btn.off` 那一行刪掉） |
+| F-11 | 編輯草稿的標頭 | 換行時 | 「・」跑到行首；「從未發佈・剛建立」改過之後仍寫「剛建立」 | 清單 `<ul className="meta2">`，依序：①「草稿基於 vN」，沒發佈過寫「還沒發佈過」②「最後儲存 今天 14:20」③ 名字 ④ 黃底「還有 N 個出口沒接下一步」。②③在有儲存紀錄、而且不是只有「開始」時才寫（同現在的條件）；③沒有名字就不寫 | `JourneyEditorPage.tsx`（469～478）：④ 用 `<li className="status-warn">`，拿掉前面的「・」。被退回、審核中照既有的提示條，不寫在這裡。樣式見表後 |
 | F-13 | 畫布：旅程已停止的提示條 | 有停止時間 | 停止者：X，12-29 10:20。 | X 12-29 10:20 停止。 | `Banners.tsx`（105）。後面「你的未儲存修改無法送出。」不變 |
-| **F-16** | 旅程進度清單 | 640px 以下 | 欄寬跟著最長的旅程名稱走，下拉與「查詢」超出畫面、整頁可以左右捲 | 兩個下拉與「查詢」都跟卡片一樣寬、直排。選到的名稱放不下時用「…」，打開清單看得到全名（下拉本來就這樣） | `app.css`（A-3）。原因：直排時還允許換欄（`flex-wrap: wrap`）。其他有下拉的篩選列都量過（18 個畫面、四種寬度、每個下拉塞最長選項），沒有整頁左右捲的 |
-| F-16 附帶 | 同上 | 任何寬度；768 | 篩選卡跟清單卡貼在一起；客戶欄把姓名與會員編號拆成三行 | 兩張卡距離 16px；客戶欄至少 7em | 樣式見表後 |
-| **F-17** | 旅程頁、旅程進度頁的流程圖；編輯畫布的點狀線 | 目標不在來源右邊 | 只看左右位置，放在正下方也畫成點狀線、寫「再等一輪」 | 照表後「流程圖的線」 | `graph/model.ts` `buildModel`、`graph/FlowGraph.tsx` `FlowEdgeView`、`canvas/Canvas.tsx` `LinkView`。變紅：`tall-card.test.ts`、`readonly-zoom.test.tsx` |
-| F-19 | 1.4 | 任何寬度 | 「…交易通／知」「…算給你／看」 | 照 1.4 | `app.css`（樣式見表後）；`JourneyPage.tsx`（278）與 `JourneyEditorPage.tsx`（466）的 `h1`，名稱包 `<span className="h1-nm">`。審核頁、審核紀錄的 `h1` 沒有徽章，不用包 |
-| F-20 | 畫布：空白草稿 | 還沒選客戶怎麼進入 | 375 時教連線的提示條被「客戶怎麼進入這個旅程？」蓋住，「知道了」按不到 | 還沒有入口時不出現；選好入口後才出現，那時卡片已經收起來。四種寬度都一樣 | `Canvas.tsx`（808）條件加 `hasEntry(def)`。變紅：`Canvas.connect.test.tsx`（50）的假旅程沒有入口，要加一個 |
+| **F-16** | 旅程進度清單 | 任何寬度 | 欄寬跟著最長的旅程名稱走（上限 200 字）：640px 以下，下拉與「查詢」超出畫面；641px 以上，名稱 60～100 字時 768～1440 也會整頁左右捲 | 640px 以下：兩個下拉與「查詢」跟卡片一樣寬、直排。641px 以上：三個排一行，不隨名稱長短變。選到的名稱放不下時用「…」，打開清單看得到全名 | `app.css`（A-3，與表後的 `form.search .field`）。原因：直排時還允許換欄；橫排時欄位不肯縮到比內容窄。換上新的 `<select>`、選項 44～200 字，四種寬度都量過：新樣式整頁都等於視窗寬，舊樣式撐到 787～3,523px。其他頁的下拉不用改：受眾編輯、欄位對話框、上傳頁塞 200 字也不超出；封鎖名單與旅程頁的選項是固定短字 |
+| F-16 附帶 | 同上 | 任何寬度；768 | 篩選卡跟清單卡貼在一起；客戶欄把姓名與會員編號拆成三行，欄名折成「目前在哪／一步」 | 兩張卡距離 16px；客戶欄至少 7em；欄名不折行 | 樣式見表後 |
+| **F-17** | 旅程頁、旅程進度頁的流程圖；編輯畫布的線 | 目標不在來源右邊 | 只看左右位置，放在正下方也畫成點狀線、寫「再等一輪」 | 照表後「流程圖的線」 | `graph/route.ts` `routeEdge`、`graph/card.ts`（新常數）、`graph/model.ts` `buildModel`、`graph/FlowGraph.tsx` `FlowEdgeView`、`canvas/Canvas.tsx` `LinkView`。變紅：`tall-card.test.ts`、`readonly-zoom.test.tsx`、`graph-layout.test.tsx` |
+| F-19 | 1.4 | 任何寬度 | 「…交易通／知」「…算給你／看」 | 照 1.4 | `app.css`（樣式見表後）；`JourneyPage.tsx`（278）與 `JourneyEditorPage.tsx`（466）的 `h1`，名稱包 `<span className="h1-nm">`。不用包的：審核頁的 `h1` 沒有徽章；審核紀錄的 `h1`（停止後有徽章「已停止」）是固定四個字，不會折行 |
+| F-20 | 畫布：空白草稿 | 還沒選客戶怎麼進入 | 375 時教連線的提示條被「客戶怎麼進入這個旅程？」蓋住，「知道了」按不到 | 還沒有入口時不出現；選好入口後才出現，那時卡片已經收起來。四種寬度都一樣 | `Canvas.tsx`（808）條件加 `hasEntry(def)`。變紅：`Canvas.connect.test.tsx`（24）的假旅程沒有入口，要加一個 |
 | F-22 | 旅程進度頁：接下來會發生什麼 | 達成目標、提前離開 | 沒有後續步驟。旅程已經完整走完。 | 照表後「接下來會發生什麼」 | `trace/model.ts` `buildSummary`。沒有變紅 |
 | F-23 | 全站選單的等待批數徽章 | 1024px 以下 | 貼在右上角：收起來時壓在「選單」的框外，打開後掛在「等待放行」那一行的上緣 | 「等待放行」那一行的右邊、上下置中；收起來時在「選單」兩個字後面（既有 1134 行）。其他頁本來就是這樣 | `app.css`（A-10）：1223～1224 只給 1025px 以上的圖示軌 |
 | B-7 | 旅程進度頁：訊息有送出嗎 | 紀錄還沒全部載入 | 共 49 則已送出。另有 50 則的結果沒有載入到… | 已知 49 則已送出。另有 50 則的結果沒有載入到…（全部載入了仍寫「共」） | `trace/model.ts` `messageRow`（401）。變紅：`blocked-summary.test.ts`、`load-earlier.test.tsx`，「共」改「已知」 |
 | B-9 | 畫布：A/B 分流的分組 | 讀屏 | 每顆都叫「移除」 | 可讀名稱「移除「組名」」，組名空白用「移除第 N 組」；看得到的字仍是「移除」 | `canvas/NodePanel.tsx` `SplitEditor`（593）加 `aria-label`。變紅：兩檔用名稱「移除」找按鈕，改成 `/^移除/` |
 | B-12 | 麵包屑 | 換行時 | 第二行以「/」開頭 | 「/」跟在前一項後面 | `app.css`（A-5）。變紅：兩檔比對選擇器 |
 
-**流程圖的線**（F-17）。「會回到前面」只有一個判斷：畫布的 `findLoops(def)`（從入口往下走，走回還在路上的節點），跟畫在哪裡無關；線怎麼繞只看位置，用畫布的 `routeKind`、`routeEdge`（`S/graph/route.ts`，不用改）。
+**流程圖的線**（F-17）。「會回到前面」只有一個判斷：畫布的 `findLoops(def)`（從入口往下走，走回還在路上的節點；走不到的節點再各走一次），跟畫在哪裡無關。線怎麼繞只看位置，兩張圖共用 `routeKind`、`routeEdge`（`S/graph/route.ts`）。
 
-| 目標在來源的 | 線怎麼走 | 沒有繞回去 | 真的會回到前面：同一條線改點狀，加「再等一輪」 |
+| 目標在來源的 | 線怎麼走 | 沒有繞回去 | 真的會回到前面：改點狀，加「再等一輪」 |
 |---|---|---|---|
-| 右邊（整張卡在右） | 照現在的折線，接左緣中點 | 實線、不寫字 | 字在來源卡片的右上方；卡片在最上排就放下方 |
+| 右邊（整張卡在右） | 照現在的折線，接左緣中點 | 實線、不寫字 | 字在來源卡片的右上方（x＝卡片右緣、靠右，y＝上緣減 8）；上緣小於 24 時放下方（下緣加 20） |
 | 左邊、左上、左下（左右不重疊） | 從右緣出來，繞到經過的卡片下面，接左緣中點 | 實線、不寫字 | 字在底部那一段的中間 |
-| 正下方、左下、右下（左右有重疊） | 從右緣外側往下，接上緣中點 | 實線、不寫字 | 字在右側直線旁邊 |
-| 正上方、左上、右上（左右有重疊） | 從右緣外側往上，接下緣中點 | 實線、不寫字 | 字在右側直線旁邊 |
+| 正下方、左下、右下（左右有重疊） | 從右緣外側往下，接上緣 | 實線、不寫字 | 字在靠目標那一段橫線的中間 |
+| 正上方、左上、右上（左右有重疊） | 從右緣外側往上，接下緣 | 實線、不寫字 | 字在靠目標那一段橫線的中間 |
 
+後三列的字壓在線上、置中：x＝`route.points[2]` 與 `[3]` 的中點，y＝`route.points[2].y + 5`。那一段一定在兩張卡的空隙裡，不會出界，也不會被卡片蓋住。
+
+迴圈跟它的去程不能走同一條路。`routeEdge` 加選填的第五個參數 `lane`：會回到前面的線傳 `'loop'`，跟它同一對卡片、方向相反的線傳 `'beside'`，其他線不傳、走法完全不變。單位 px：
+
+| | `loop` | `beside` | 不傳（現在的走法） |
+|---|---|---|---|
+| 上下排：直線離右緣多遠 | 36；右邊 44 以內有卡片時 24 | 24；右邊 44 以內有卡片時 12 | 24 |
+| 上下排：接在上緣或下緣的 | 中點往右 24 | 中點 | 中點 |
+| 上下排：橫線離目標多遠 | 12；空隙不到 36 時是（空隙 − 12）÷ 2 | 24；空隙不到 60 時是（空隙 − 12）÷ 2 | 24；空隙不到 48 時走正中間 |
+| 往左：左右兩側、底下 | 36；某一側 44 以內有卡片時，那一側 24 | 不變 | 24 |
+
+- 「右緣」是兩張卡裡比較右邊的那張。「44 以內有沒有卡片」看兩張卡最上緣到最下緣的整段，所以兩條線的答案一樣、永遠差 12
+- 直線的位置被別的卡片蓋住時（中間那張往右凸出、斜放又有隔壁）：先改走來源卡片的右邊，再往右找第一個空的位置
+- 「空隙」是目標到同一側最近那張卡的距離，不一定是來源（中間可以隔著別張）；很窄時橫線至少離目標空隙的四分之一
+- 迴圈的橫線走 12、不走 24：別條實線也走 24，會蓋住點狀線
+- 兩條點狀線走到同一段時，點要疊在一起，不然會填成實線：點狀線加 `style={{ strokeDashoffset: -route.length }}`。同一個位置的「再等一輪」只寫一次
+
+| 情況 | 看到什麼 |
+|---|---|
+| 來源在最右欄 | 右邊距 52，線與字都在圖裡，線離圖的邊緣 16 |
+| 右邊隔壁同一排有卡片 | 欄距 32（自動排版）：去程離卡片 12、迴圈 24，都在空隙裡；欄距 72（畫布預設）：24、36。字在上下兩張卡之間，碰不到隔壁 |
+| 上下只隔 32（畫布預設） | 迴圈的橫線離自己的目標 10，去程離自己的目標 10，中間差 12；箭頭不在同一個 x，不會頭對頭。旅程頁的卡片多一行人數，要先照下面拉開，不然只剩 8，字會被卡片蓋住 |
+| 同一對卡片互相接 | 去程實線、回程點狀，沒有共用的路段 |
+| 一個節點兩個出口接同一個目標 | 兩條都是點狀，重疊的地方看起來是一條，字一個 |
+| 五組以上的高卡片 | 各列的線從自己那一列出來（`outletY`），出來後走同一條；上下緣用實際高度 |
+| 從入口走不到的迴圈 | 一樣點狀、一樣有字 |
+
+- `card.ts` 加 `LOOP_OUT = 36`；`PlacedEdge` 加 `lane`
+- `model.ts` 的邊距：有任何一條不是往右的線，左邊 16 改 `LOOP_OUT + 4`（40；再大，最左的卡離左邊太遠，`graph-layout.test.tsx` 的上限就是 40），右邊改 `LOOP_OUT + 16`（52）；有往左的迴圈時，底部 32 改 `LOOP_OUT + 24`（60）
+- `model.ts` 的上下間距：畫布存的位置是照 120 高的卡片排的，旅程頁與旅程進度頁的卡片是 144，直接套用時上下只剩 8。有存過位置就把每張卡的 y 乘 `(cardH + NODE_SEP) / (CARD_H + NODE_SEP)`（144 時是 176／152，120 時不變），接在 `arrange` 之後、算邊距之前。左右與排法不變，只是上下拉開
+- `PlacedEdge.back` 名稱與 class `back` 保留，意思改成「真的會回到前面」。`FlowEdgeData` 拿掉 `under`、`cardH`，加 `route`（往右是 `null`）與 `label`（位置，沒有就 `null`）；刪掉 `backEdgeY` 與它的測試，換成上面三張表各格一條
+- 編輯畫布：點狀改看 `findLoops`（現在是「不是往右就點狀」），`routeEdge` 一樣傳 `lane`；線旁不寫字（同現在）。移除鈕跟著線移（`route.mid` 本來就在線上），規則不變
 - 圖例「點狀線＝回到前面節點的迴圈」只在圖上真的有這種線時出現（`GraphSection.tsx` 71 的條件不用改）；節點面板「這個節點在迴圈裡」本來就是對的，不變
-- `PlacedEdge.back` 名稱與 class `back` 保留，意思改成「真的會回到前面」：`back: loops.has(…)`。`FlowEdgeData` 拿掉 `under`、`cardH`，加 `route`（往右是 `null`）與 `labelY`；刪掉 `backEdgeY` 與它的測試，換成上表八格各一條
-- 有任何一條不是往右的線時，左右邊距 `MARGIN`（16）改 `ROUTE_OUT + 8`（32），繞出去的線才不會被切。`readonly-zoom.test.tsx`（124）的 `+ 16` 改 `+ 32`
-- 「再等一輪」的位置：左邊＝`route.mid`（y 加 5，置中）；上下＝`route.mid.x + 8` 靠左；右邊＝x 在卡片右緣、靠右，y 是卡片上緣減 8，上緣小於 24 時改成下緣加 20
-- 好幾條線走同一側時會疊在一起（例：兩張上下排的卡片互相接），編輯畫布現在也是這樣，這次不處理
-- 編輯畫布的走法不變，只有點狀改看 `findLoops`（現在是「不是往右就點狀」）；移除鈕的位置不變
+- 不處理：好幾條實線走同一側時還是會疊在一起（編輯畫布現在也是）
 
 **接下來會發生什麼**（F-22，`trace/model.ts` `buildSummary` 第二問）
 
@@ -124,7 +153,7 @@
 | A-3 | 60 | `form.search { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }` |
 | A-4 | 86、159、645 | 刪掉三行（併進 A-6） |
 | A-5 | 98 | `.crumbs li:not(:last-child)::after { content: "/"; content: "/" / ""; margin-left: var(--space-2); }` |
-| A-6 | 467 | `.btn[aria-disabled="true"]:not(.btn-busy), .btn:disabled { background: var(--color-neutral-bg); color: var(--color-neutral-fg); border-color: var(--color-border-strong); cursor: not-allowed; opacity: 1; }` |
+| A-6 | 467 | `.btn[aria-disabled="true"]:not(.btn-busy), .btn:disabled { background: var(--color-neutral-bg); color: var(--color-text-muted); border-color: var(--color-border); cursor: not-allowed; opacity: 1; }` |
 | A-7 | 796～798 | 每個 `:not([aria-disabled="true"])` 改 `:not([aria-disabled="true"], :disabled)` |
 | A-8 | 799 後面加一行 | `.btn.link[aria-disabled="true"]:not(.btn-busy) { background: transparent; border-color: transparent; color: var(--color-text-muted); }` |
 | A-9 | 1064 | `.au-cell { display: block; min-height: 1.5em; }` |
@@ -132,6 +161,8 @@
 | A-11 | 879 | `.au-say .gap` 加 `white-space: nowrap;`（F-6：【】不拆成兩行） |
 | A-12 | 1290 | `.sup-cols label` 的欄寬改 `auto minmax(96px, 9fr) minmax(0, 11fr)`（F-21；640px 以下的 1377 行不變） |
 | A-13 | 1543 | `table.ex-list td` 的 `vertical-align: top` 改 `baseline` |
+| A-14 | 467（A-6）後面加一行 | `.msg.error .btn.secondary[aria-disabled="true"]:not(.btn-busy) { color: var(--color-text-muted); border-color: var(--color-border); }`（錯誤框裡的「查結果」「更新畫面」；39 行的紅字紅框分數比較高） |
+| A-15 | 1307 | 刪掉 `.btn.off[aria-disabled="true"]` 那一行（併進 A-6；它排在後面，留著會蓋回舊的顏色）。元件上的 `off` 不用拿掉 |
 
 整段貼到 `app.css` 最後：
 
@@ -142,9 +173,15 @@ h1, h2, h3, h4, td, .ct-n strong.none { text-wrap: balance; }
 .h1-nm { display: inline-block; max-width: 100%; text-wrap: balance; }
 /* 匯出紀錄的小字自己寫了 pretty；只改後兩欄，人數那一欄改了會把「1,248」跟「人」拆開 */
 table.ex-list td:nth-child(n + 3) small { text-wrap: balance; }
-/* F-16 */
+/* 受眾說明：平均分行會變成「至少 3／次」 */
+.au-sub { text-wrap: pretty; }
+/* F-16：欄位可以縮到比最長的選項窄；欄名不折行 */
+form.search .field { min-width: 0; }
 form.search.card { margin-bottom: var(--space-4); }
+table:has(.cust-sub) th { white-space: nowrap; }
 @media (min-width: 641px) { td:has(> .cust-sub) { min-width: 7em; } }
+/* F-10：不能改的面板裡，選中的那顆；排在 .seg 自己的規則後面 */
+.seg .btn[aria-pressed="true"]:disabled { background: var(--color-neutral-fg); border-color: var(--color-neutral-fg); color: var(--color-primary-text); }
 /* F-11：沒接的出口是黃底，前面不加「・」 */
 .meta2 li:has(+ .status-warn)::after { content: ""; margin-right: var(--space-2); }
 .meta2 .status-warn { padding: 0 var(--space-2); }
@@ -156,45 +193,42 @@ form.search.card { margin-bottom: var(--space-4); }
 
 | | |
 |---|---|
-| `S/` 負責檔案 | `audience/` 的 `say.ts`、`why.ts`、`CountCard.tsx`、`SamplePanel.tsx`、`SampleDialog.tsx`；`pages/audience/` 的 `AudienceForm.tsx`、`UsedBy.tsx`、`SaveBanner.tsx`；`pages/review/Dialog.tsx`（只有對話框外殼，2.1 不碰）；`pages/fields/` 的 `FieldDialog.tsx`、`EventDialog.tsx`、`ConfirmEventDialog.tsx`、`RenameDialog.tsx`、`OptOutTab.tsx`、`FieldsPage.tsx`、`FieldTable.tsx`、`cells.tsx`、`model.ts`；`pages/exports/` 的 `useExport.ts`、`ExportPage.tsx`、`Lifeline.tsx`、`ExportCreatePage.tsx`、`ReaderDialog.tsx`；`pages/entry-holds/` 的 `DoneTable.tsx`、`HoldDialog.tsx`；`pages/suppressions/` 的 `ColumnChooser.tsx`、`UploadSheet.tsx`、`SuppressionTable.tsx`、`LiftDialog.tsx`、`ImportsTab.tsx`、`PreviewPanel.tsx`、`CustomerBlock.tsx`；`pages/CustomerPage.tsx`、`pages/CustomerSearchPage.tsx` |
+| `S/` 負責檔案 | `audience/` 的 `say.ts`、`why.ts`、`CountCard.tsx`、`SamplePanel.tsx`、`SampleDialog.tsx`；`pages/audience/` 的 `AudienceForm.tsx`、`UsedBy.tsx`、`SaveBanner.tsx`；`pages/review/Dialog.tsx`（只有對話框外殼，2.1 不碰）；`pages/fields/` 的 `FieldDialog.tsx`、`EventDialog.tsx`、`ConfirmEventDialog.tsx`、`RenameDialog.tsx`、`OptOutTab.tsx`、`FieldsPage.tsx`、`FieldTable.tsx`、`cells.tsx`、`model.ts`；`pages/entry-holds/` 的 `DoneTable.tsx`、`HoldDialog.tsx`；`pages/suppressions/` 的 `ColumnChooser.tsx`、`UploadSheet.tsx`、`SuppressionTable.tsx`、`LiftDialog.tsx`、`ImportsTab.tsx`、`PreviewPanel.tsx`、`CustomerBlock.tsx`；`pages/CustomerPage.tsx`、`pages/CustomerSearchPage.tsx` |
 | 要改的既有測試（1 檔） | `WA/journey-customer-ui/customer-page.test.tsx`（109，B-10） |
-| 要核對、多半不變 | `WU/` 的 `audience-sentence.test.ts`、`audience-model.test.ts`、`fields-model.test.ts`、`exports/`、`suppressions/`；`WA/` 的 `audience-builder-ui/`、`field-registry-ui/`、`export-create-ui/`、`export-records-ui/`、`suppression-list-ui/`、`entry-hold-ui/`、`canvas-audience-ui/`、`ratify-forms-ui/`、`ux-fix-customer-pages/`、`integration/` |
+| 要核對、多半不變 | `WU/` 的 `audience-sentence.test.ts`、`audience-model.test.ts`、`fields-model.test.ts`、`fields-actions.test.tsx`、`suppressions/`、`review/Dialog.test.tsx`；`WA/` 的 `audience-builder-ui/`、`field-registry-ui/`、`suppression-list-ui/`、`entry-hold-ui/`、`canvas-audience-ui/`、`ratify-forms-ui/`、`ux-fix-customer-pages/`、`integration/` |
 
 | 編號 | 畫面 | 情況 | 現在 | 改成 | 影響的檔案；既有測試 |
 |---|---|---|---|---|---|
-| F-2 | 欄位管理的四個對話框 | 在輸入格按 Enter | 沒反應；改了內容，舊的紅字還在 | 照 1.5 | `Dialog.tsx` 加選填 `onEnter`：在 `.dlg` 的 `onKeyDown` 收，單行文字格（`type="text"`）按 Enter、有給 `onEnter`、不是連續觸發、不是輸入法選字、別人沒有先處理掉，才 `preventDefault()` 並呼叫。不要包 `<form>`（`app.css` 867 `.dlg:has(> .fm-wide)` 靠直接子層）。四個對話框傳 `() => !busy && save()`，其他呼叫的地方不傳、行為不變。清紅字：`FieldDialog` 的代碼、名稱、型別、選項；`EventDialog` 的代碼、名稱；`ConfirmEventDialog` 的名稱與每一列的名稱、選項；`RenameDialog` 的名稱 |
+| F-2 | 欄位管理的四個對話框 | 在輸入格按 Enter | 沒反應；改了內容，舊的紅字還在 | 照 1.5 | `Dialog.tsx` 加選填 `onEnter`：在 `.dlg` 的 `onKeyDown` 收，單行文字格（`type="text"`）按 Enter、有給 `onEnter`、不是連續觸發、不是輸入法選字（1.5）、別人沒有先處理掉，才 `preventDefault()` 並呼叫。不要包 `<form>`（`app.css` 867 `.dlg:has(> .fm-wide)` 靠直接子層）。四個對話框傳 `() => !busy && save()`，其他呼叫的地方不傳、行為不變。清紅字：`FieldDialog` 的代碼、名稱、型別、選項；`EventDialog` 的代碼、名稱；`ConfirmEventDialog` 的名稱與每一列的名稱、選項；`RenameDialog` 的名稱 |
 | F-4 | 受眾頁「用在哪裡」 | 沒有排除的受眾 | 標題貼著上面的條件卡 | 上方留 24px，有沒有排除都一樣 | `UsedBy.tsx` 的 `<section>` 加 `className="au-usedby"`；樣式在 2.1 |
 | F-5 | 新增受眾的標頭，標題下那行 | 新增（編輯照舊寫「第 N 版」） | 永遠寫「加入至少一個條件才能儲存」 | 還沒有條件：加入至少一個條件才能儲存。有沒填完的（含要排除的受眾沒選）：條件都填好才能儲存。只差名稱：再填名稱就能儲存。都好了（含算人數中、儲存中、儲存失敗）：條件都填好了 | `AudienceForm.tsx`（318）。右邊的狀態字與按鈕什麼時候能按不變；人數還在算不影響儲存，所以這行不寫計算中 |
-| F-6 | 受眾的白話句 | 還沒填完 | 「還沒填還沒填」「某個欄位還沒填」 | 照 2.3 | `say.ts`。用到的地方：編輯頁與受眾頁的句子、受眾列表、匯出頁的條件框、審核頁「誰會進入」、畫布選受眾後的句子；後面幾個只會讀到已經填好的，除了「多個排除」補上頓號，其他不變 |
-| F-7 | 受眾樣本（右欄、對話框） | 條件是「任一符合」 | 「為什麼符合」把沒符合的也列出來 | 說明後面接：這些條件不用全部符合，所以下面列的資料不一定每一項都對得上。對話框的欄名「為什麼符合」改「條件用到的資料」。全部都要符合的照現在 | `why.ts` 加 `anyOf(definition)`：有兩個以上條件的「任一」，或「不可以是」裡面有兩個以上的「全部」。`SamplePanel.tsx`、`SampleDialog.tsx`（表頭與 `data-label`）。後端只回每一欄的值，沒有回哪一條符合（`docs/contracts/audience.md` §2 `Column`），前端推不出來，不自己猜 |
-| F-8 | 受眾編輯頁的人數、樣本 | 編輯者打開用到高度敏感欄位的受眾 | 先改好標紅的條件，才能算人數。／載入失敗＋重試 | 照表後「算不出來時」 | `why.ts` 加 `usesRestricted(definition, 欄位)`；`AudienceForm.tsx` 角色不是管理員而且成立時，傳 `locked` 給 `CountCard.tsx`、`SamplePanel.tsx` |
+| F-6 | 受眾的白話句 | 還沒填完 | 「還沒填還沒填」「某個欄位還沒填」 | 照 2.4 | `say.ts`。用到的地方：編輯頁與受眾頁的句子、受眾列表、匯出頁的條件框、審核頁「誰會進入」、畫布選受眾後的句子；後面幾個只會讀到已經填好的，除了「多個排除」補上頓號，其他不變 |
+| F-7 | 受眾樣本（右欄、對話框） | 條件是「任一符合」 | 「為什麼符合」把沒符合的也列出來 | 說明後面接：這些條件不用全部符合，所以下面列的資料不一定每一項都對得上。對話框的欄名「為什麼符合」改「條件用到的資料」。全部都要符合的照現在 | `why.ts` 加 `anyOf(definition)`：有兩個以上條件、不用全部符合的一組。外面包著奇數層「不可以是」時，「全部」跟「任一」對調：「不可以是（A 而且 B）」要寫，「不可以是（A 或 B）」兩項都要不符合、不寫。只看條件樹，不看「只算某些事件」裡面。樣本一欄都沒有時（`columns` 是空的）不寫這句。`SamplePanel.tsx`、`SampleDialog.tsx`（表頭與 `data-label`）。後端只回每一欄的值，沒有回哪一條符合（`docs/contracts/audience.md` §2 `Column`），前端推不出來，不自己猜 |
+| F-8 | 受眾編輯頁的人數、樣本 | 編輯者打開用到高度敏感欄位的受眾 | 先改好標紅的條件，才能算人數。／載入失敗＋重試 | 照表後「算不出來時」 | `why.ts` 加 `usesRestricted(definition, 欄位)`；`AudienceForm.tsx` 角色不是管理員而且成立時，傳 `locked` 給 `CountCard.tsx`、`SamplePanel.tsx`。兩個元件都要先看錯誤：只有 `400` 或 `AUDIENCE_CYCLE` 才換成權限的句子，其他錯誤有 `locked` 也照第四列 |
 | F-12 | 欄位管理：敏感等級「高度敏感」的說明 | 新增、修改 | 沒寫不能匯出 | 只有管理員能用在條件裡，樣本不顯示，也不能匯出。例：身分證字號、健康資料 | `pages/fields/model.ts`（22） |
-| F-13 | 八個地方 | 寫誰、什麼時候 | 「陳柏翰12-29」黏在一起；逗號、「在」、「・」混用 | 照表後「誰、什麼時候」 | 同表 |
-| F-14 | 單筆匯出頁 | 頁面開著時 CSV 或名單到期 | 按鈕還能按、還寫「剩幾分鐘」，要重新整理 | 時間到自己換成「CSV 已過期」「已到期」；「還有多久」每分鐘更新 | 照表後「到期」 |
+| F-13 | 表後 8 列（9 個檔）；另有 2.1 一處、2.3 兩處 | 寫誰、什麼時候 | 逗號、「在」、「・」混用 | 照表後「誰、什麼時候」 | 同表 |
 | F-15 | 欄位清單「用在」 | 欄位是退訂欄位 | 還沒用到 | 照表後「用在」 | `cells.tsx` `Usage`、`FieldTable.tsx`、`FieldsPage.tsx`。資料用既有的 `GET /suppression-rules?status=ACTIVE`（`listSuppressionRules`，所有角色都能讀，`suppression.md`） |
 | F-21 | 上傳名單：選欄位 | 欄名很長 | 被切掉，看不到全名 | 欄名與範例各佔約一半；放不下就在底線後面換行 | `ColumnChooser.tsx`（46）欄名用 `S/components/KeyValues.tsx` 的 `CodeText`；欄寬在 2.1 |
 | B-1 | 欄位管理：事件分頁 | 有新屬性等確認 | 分頁寫「18 待確認」，內文只說「1 個新事件」 | 狀態篩選上方一行灰字：另外有 17 個新屬性等你確認，在「屬性」欄標著「待確認」的事件裡。沒有新事件時開頭是「有 17 個…」；0 個不寫 | `FieldsPage.tsx`（114 前）：個數＝分頁上的數字減掉新事件數 |
-| B-3 | 上傳名單 | 檔案只有一欄 | 要自己選欄位、選種類 | 欄位自動選好；種類還沒選、欄名看得出來（既有 `guessType`）時也選好。仍然可以改，之後照樣要先看預覽 | `UploadSheet.tsx`：用算的，不要用 effect 寫回狀態 |
+| B-3 | 上傳名單 | 檔案只有一欄 | 要自己選欄位、選種類 | 欄位自動選好；欄名看得出種類（既有 `guessType`）時種類也選好，看不出來就空著。仍然可以改，之後照樣要先看預覽。兩欄以上照舊要自己選（有一欄叫 `email` 也一樣） | `UploadSheet.tsx`：用算的，不要用 effect 寫回狀態。**種類跟欄位一樣跟著檔案走**：換了檔案或編碼，兩個都不算數、重新猜（沿用上一個檔的種類，會把手機號碼記成裝置 ID，這些人仍然收得到行銷訊息）；勾掉「第一列是欄名」時兩個都留著。換檔案、換編碼也要清掉上一次被拒絕的訊息（既有的 `reset()`；先前結果不明的紀錄照舊留著） |
 | B-10 | 客戶頁、客戶搜尋的灰底說明 | — | 只有白名單的欄位顯示明文；…屬性 name 未遮罩時當頁面標題…／個資依白名單遮罩。 | 客戶頁：標「已遮罩」的值，在這個平台上看不到完整內容，也不能複製。搜尋頁最後一句：標「已遮罩」的值看不到完整內容。 | `CustomerPage.tsx`（159）、`CustomerSearchPage.tsx`（196）。變紅：`customer-page.test.tsx`。旅程進度頁的「為了保護個資…」本來就看得懂，不變 |
 
-**算不出來時**（F-8；`400` 或 `AUDIENCE_CYCLE`）
+**算不出來時**（F-8）
 
-| | 人數 | 樣本 |
+| `400` 或 `AUDIENCE_CYCLE` 時 | 人數 | 樣本 |
 |---|---|---|
-| 用到只有管理員能用的欄位，已經存過的受眾 | 這個受眾用到只有管理員能用的欄位，這一頁算不出人數。存好的人數請看受眾頁。（「受眾頁」是連結） | 這個受眾用到只有管理員能用的欄位，所以這裡沒有樣本。 |
+| 用到只有管理員能用的欄位，已經存過的受眾 | 這個受眾用到只有管理員能用的欄位，這一頁算不出人數。存好的人數請看受眾頁。（「受眾頁」是連結，加 `nw`，不拆成兩行） | 這個受眾用到只有管理員能用的欄位，所以這裡沒有樣本。 |
 | 同上，還沒存過 | 只有第一句 | 同上 |
 | 不是權限，是條件標紅了 | 先改好標紅的條件，才能算人數。（不變） | 條件改好後，這裡會出現樣本。 |
-| 逾時、斷線、`5xx` | 照現在，有「再算一次」 | 照現在，有「重試」 |
+| （其他錯誤：逾時、斷線、`5xx`，不管用到什麼欄位） | 照現在，有「再算一次」 | 照現在，有「重試」 |
 
 - 前三列都沒有重試鈕（再按結果一樣）。判斷看得到的部分：客戶資料、加總的數字、期間用的日期、只算某些事件的屬性；引用的受眾裡面用了什麼不看（契約沒有回），那種情況照第三、四列
 - 編輯者存檔會被擋是既有規則，照既有的紅框說明
 
-**誰、什麼時候**（F-13；寫法照 1.3）
+**誰、什麼時候**（F-13；寫法照 1.3。JSX 換行會把空格吃掉，寫在同一行；測試比對整句）
 
 | 檔案 | 現在 | 改成 |
 |---|---|---|
-| `ExportCreatePage.tsx`（307） | 第 1 版，陳柏翰12-29 23:58 修改。 | 第 1 版，陳柏翰 12-29 23:58 修改。（JSX 換行把空格吃掉了，寫在同一行） |
-| `ReaderDialog.tsx`（104） | **X**，12-29 23:58 陳柏翰放的。 | **X**，陳柏翰 12-29 23:58 放的。 |
 | `DoneTable.tsx`（47） | 王小華・今天 10:20 | 今天 10:20／王小華（`small`）／說明（既有） |
 | `HoldDialog.tsx`（232） | 王小華在今天 10:20 放行了 N 人 | 王小華 今天 10:20 放行了 N 人（略過同） |
 | `SuppressionTable.tsx`（84） | 12-29 10:20，陳柏翰 | 12-29 10:20／陳柏翰（`small`）／「原因」（既有） |
@@ -204,15 +238,6 @@ form.search.card { margin-bottom: var(--space-4); }
 | `SaveBanner.tsx`（33） | 陳柏翰 在 12-29 10:20 改過這個受眾 | 陳柏翰 12-29 10:20 改過這個受眾 |
 | `OptOutTab.tsx`（87、117） | 陳柏翰・12-29 10:20 指定 | 12-29 10:20 指定・陳柏翰（移除同） |
 
-**到期**（F-14）
-
-- `useExport.ts`：狀態是 `READY` 時，對下一個期限（CSV 還能下載就看 `csv_expires_at`，不然看 `expires_at`）排一次重讀，到期後多等 1 秒。後端還說可以用（兩邊時鐘差一點），每 30 秒再讀，最多 3 次。`setTimeout` 一次最長約 24 天，所以超過 24 小時就分段等。分頁在背景時不讀，回來再算
-- 自動重讀失敗：畫面照舊、不跳錯，跟製作中的輪詢一樣；真的去按下載時，既有的檢查會擋並寫原因
-- `Lifeline.tsx`：「還有多久」每 60 秒重算
-- 名單整份到期、下載鈕不見時，焦點放到出件區標題，沒有就 `h1`（`ExportPage.tsx` 125 的 effect，相依多加 `e.status`）；只有 CSV 過期時按鈕還在（變灰），焦點不動
-- 讀屏：頁面上放一個一直都在的 `<p className="sr" role="status">`。打開頁面時還能用、開著時到期才寫字：「CSV 剛剛過期，不能再下載。」「這份名單剛剛到期，內容不能再讀。」
-- 不做：匯出紀錄的清單頁不自己換，進到單筆頁會重讀
-
 **用在**（F-15）
 
 | | 是退訂欄位 | 不是 | 退訂欄位讀不到 |
@@ -221,9 +246,38 @@ form.search.card { margin-bottom: var(--space-4); }
 | 沒有 | 退訂欄位 | 還沒用到 | 沒有受眾和旅程用到 |
 
 - 「退訂欄位」是連結，到「退訂欄位」分頁（`listPath('opt-out')`）。只算現在指定的，已移除的不算
-- 清單等退訂欄位讀完（成功或失敗）才畫，不會先寫「還沒用到」再變；切回這個分頁會重讀。事件與事件屬性的「用在」沒有這件事，不傳、照舊
+- 清單先畫，不等退訂欄位；還沒讀完時只有「用在」那一格放骨架（讀屏「載入中」），不會先寫「還沒用到」再變。切回這個分頁會重讀。事件與事件屬性的「用在」沒有這件事，不傳、照舊
 
-### 2.3 受眾句子：每一種沒填完怎麼寫（F-6）
+### 2.3 匯出到期 `uat-fix-export-expiry-ui`
+
+| | |
+|---|---|
+| `S/pages/exports/` 負責檔案 | `useExport.ts`、`ExportPage.tsx`、`Lifeline.tsx`、`ExportCreatePage.tsx`、`ReaderDialog.tsx` |
+| 要改的既有測試 | 沒有 |
+| 要核對、多半不變 | `WU/exports/`；`WA/` 的 `export-records-ui/`（`design.css` 由 2.1 改）、`export-create-ui/`、`integration/` 的匯出 |
+
+| 編號 | 畫面 | 情況 | 現在 | 改成 | 影響的檔案 |
+|---|---|---|---|---|---|
+| F-13 | 匯出前的確認頁；放到出件區的對話框 | 寫誰、什麼時候 | 第 1 版，陳柏翰12-29 23:58 修改。／**X**，12-29 23:58 陳柏翰放的。 | 第 1 版，陳柏翰 12-29 23:58 修改。／**X**，陳柏翰 12-29 23:58 放的。 | `ExportCreatePage.tsx`（307；JSX 換行把空格吃掉了，寫在同一行）、`ReaderDialog.tsx`（104） |
+| F-14 | 單筆匯出頁 | 頁面開著時 CSV 或名單到期 | 按鈕還能按、還寫「剩幾分鐘」，要重新整理 | 時間到自己換成「CSV 已過期」「已到期」；「還有多久」每分鐘更新 | 照下面 |
+
+- **什麼時候讀**（`useExport.ts`）：狀態是 `READY` 時，對下一個期限（CSV 還能下載就看 `csv_expires_at`，不然看 `expires_at`）排一次重讀，到期後多等 1 秒。後端還說可以用（兩邊時鐘差一點），每 30 秒再讀，最多 3 次；換了下一個期限重新算。次數只算真的送出的讀取，切換分頁不算。`setTimeout` 一次最長約 24 天，超過 24 小時就分段等
+- **分頁在背景**不讀；回到前景時已經過了期限就馬上讀，不是再等 30 秒（離上一次讀不到 30 秒的除外）
+- **正在「不確定有沒有放進去」時不自動讀**：讀成功會把那句話收掉，使用者會不知道發生什麼事。人自己重讀、那句話收掉之後再接著排
+- **自動重讀失敗**：畫面照舊、不跳錯，跟製作中的輪詢一樣，也算一次；真的去按下載時，既有的檢查會擋並寫原因。例外：`401`、`403` 照既有規則整頁去登入或無權限（對話框送出過東西時照舊留在原頁）
+- 沿用既有的讀取與排序（`reload`、`clock`），不另外寫一套；放、收回正在送出時的規則不變
+- `Lifeline.tsx`：「還有多久」每 60 秒重算
+- **焦點**：變成「已到期」、下載鈕不見時，放到出件區標題，沒有就 `h1`（`ExportPage.tsx` 125 的 effect，相依多加「是不是 `EXPIRED`」）。不可以直接加 `e.status`，「製作中 → 做好」時會搶焦點。只有 CSV 過期時按鈕還在（變灰），焦點不動
+- **讀屏**：頁面上放一個一直都在的 `<p className="sr" role="status">`。打開頁面時還能用、開著時到期才寫字：「CSV 剛剛過期，不能再下載。」「這份名單剛剛到期，內容不能再讀。」
+- 不做：匯出紀錄的清單頁不自己換，進到單筆頁會重讀
+
+| 到期 × 當下 | 前景 | 在背景，之後回來 | 開著放／收回對話框 | 正在「不確定」 |
+|---|---|---|---|---|
+| CSV 先到 | 到期 1 秒後讀一次；下載鈕變灰、寫原因 | 回來馬上讀 | 一樣讀，對話框不關 | 不讀；確認後那次讀取就會換 |
+| 名單到 | 同上；下載鈕、出件區不見，焦點到標題 | 同左 | 一樣讀，對話框不關；按下去後端會擋，照既有「這份名單剛剛到期」的說明 | 同上 |
+| 兩個接著到 | 各算各的期限與次數 | 回來讀一次，兩個一起換 | 同左 | 同上 |
+
+### 2.4 受眾句子：每一種沒填完怎麼寫（F-6；給 2.2）
 
 缺的那一格寫成「【還沒選…】」「【還沒填…】」，前後文照留；底色沿用現在的琥珀色，複製成文字時靠【】看得出來。填錯（標紅）的值照原樣寫。填好的句子不變。
 
@@ -241,13 +295,13 @@ form.search.card { margin-bottom: var(--space-4); }
 | | 每年這天 | 每年的「生日」在未來【還沒填幾天】內 |
 | 做過的事 | 事件 | 【還沒選事件】（整條只寫這個，不寫期間；下一條的期間照寫） |
 | | 算什麼 | 「完成訂單」【還沒選要算什麼】 |
-| | 次數 | 「完成訂單」至少【還沒填次數】次；比較方式沒選：「完成訂單」【還沒選比較方式】 |
+| | 次數 | 「完成訂單」至少【還沒填次數】次 |
 | | 次數介於 | 「完成訂單」介於 1 到【還沒填最大】次；另一邊是【還沒填最小】 |
 | | 加總、平均…的數字欄位 | 「完成訂單」的【還沒選哪個數字】 |
-| | 加總、平均…的數值 | 「完成訂單」的訂單金額加總至少【還沒填數值】 |
+| | 加總、平均…的數值 | 「完成訂單」的訂單金額加總至少【還沒填數值】；介於：介於【還沒填最小】到【還沒填最大】，填了一邊就只剩另一邊 |
 | | 幾種：屬性 | 「完成訂單」的【還沒選哪個屬性】 |
-| | 幾種：數字 | 「完成訂單」的「商品類別」至少【還沒填種數】種 |
-| | 最後一次、第一次 | 最後一次「完成訂單」超過【還沒填多久】前；比較方式沒選：最後一次「完成訂單」【還沒選比較方式】 |
+| | 幾種：數字 | 「完成訂單」的「商品類別」至少【還沒填種數】種；介於 1 到【還沒填最大】種 |
+| | 最後一次、第一次 | 最後一次「完成訂單」超過【還沒填多久】前 |
 | | 期間：最近 | 最近【還沒填多久】內做過「完成訂單」 |
 | | 期間：兩個日期 | 【還沒選開始日】到【還沒選結束日】之間沒做過「完成訂單」 |
 | | 期間：某個日期前後 | 【還沒選哪個日期】之後 30 天內做過…／「註冊日期」之後【還沒填多久】內做過… |
@@ -259,12 +313,13 @@ form.search.card { margin-bottom: var(--space-4); }
 | | 好幾個、都選好 | 不包含在「客訴處理中」、「流失客戶」裡的人。（現在中間沒有頓號） |
 | 受眾列表的一行 | 排除沒選 | …；不包含「客訴處理中」、【還沒選受眾】。 |
 
+- 做過的事的比較方式一定有預設值，畫面上沒有「沒選」的情況；程式還是要寫【還沒選比較方式】，不可以寫出 `undefined`
 - `say.ts`：`GAP` 改成 `gap(寫什麼)`，`fill(文字, 寫什麼, 樣式)`；匯出的函式名稱與參數不變，所以別的檔不用改
 - 別處的「還沒填」是另一件事（送審的交易通知、條件列的說明），不變：`review/Transactional.tsx`（33）、`canvas/CondLeafFields.tsx`（86）、`canvas/EventFilterEditor.tsx`（131）
 
 ## 3. 每一項的結論
 
-F-1 已經改好（README）。F-2～F-23 全部要改，在第 2 節：旅程類 F-3、F-9、F-10、F-11、F-16～F-20、F-22、F-23；表單類 F-2、F-4～F-8、F-12、F-14、F-15、F-21；F-13 兩張都有。C-1（A5-4 與三處補句）已寫進 `ratify-v0.5.0.md`，C-2 已寫進 `enrollment-trace.md`，程式本來就是這樣，不用改。
+F-1 已經改好（README）。F-2～F-23 全部要改，在第 2 節：旅程類 F-3、F-9、F-10、F-11、F-16～F-20、F-22、F-23；表單類 F-2、F-4～F-8、F-12、F-15、F-21；匯出到期 F-14；F-13 三張都有。C-1（A5-4 與三處補句）已寫進 `ratify-v0.5.0.md`，C-2 已寫進 `enrollment-trace.md`，程式本來就是這樣，不用改。
 
 | B | 項目 | 結論 | 理由 |
 |---|---|---|---|
@@ -281,7 +336,7 @@ F-1 已經改好（README）。F-2～F-23 全部要改，在第 2 節：旅程�
 | 11 | 節點卡「58 人數 0 目前」 | 以後再說 | 點節點，面板就寫「進入次數（含迴圈）」「目前在此」；改字會動到卡片寬度與好幾份測試 |
 | 12 | 375 麵包屑第二行以「/」開頭 | 改（2.1） | 一行樣式 |
 
-## 4. 要問甲方（不擋這兩張單）
+## 4. 要問甲方（不擋這三張單）
 
 - B-4 匯出的 CSV，「是或否」的欄位寫 `true`／`false` 還是「是」／「否」？建議改成「是」「否」：收檔的人多半用 Excel 看，跟畫面上的字一樣。要先確認有沒有人用程式讀這個檔。出件區的資料表不跟著改（給程式讀的，維持真假值）。要改的話是後端的單，契約 `docs/contracts/export.md` 一起改
 
@@ -290,15 +345,22 @@ F-1 已經改好（README）。F-2～F-23 全部要改，在第 2 節：旅程�
 | 項目 | 決定與理由 |
 |---|---|
 | 對齊用基線，不用置中 | 有的格子兩三行，置中會讓名稱跟人數錯開；基線對齊時大字與小字看起來在同一行 |
-| 按不了的按鈕用灰底，不用變淡 | 變淡時字的對比不夠；灰底 7:1，而且跟「正在送出」分得出來 |
+| 按不了的按鈕用灰底，不用變淡 | 變淡時字的對比不夠；灰底 5.5:1，跟「正在送出」、中性按鈕都分得出來 |
 | Enter 只給欄位管理四個對話框 | 其他對話框會影響客戶、或收不回來，多按一下是刻意的 |
 | 空格用【】 | 複製貼到別處沒有底色也看得出來；`「」` 已經給名稱用 |
 | 「任一符合」只加說明，不挑哪幾條符合 | 後端沒有回；前端拿遮罩過的值去猜會猜錯 |
 | 流程圖的線跟編輯畫布用同一支程式 | 兩張圖看起來一樣，之後改一處就好 |
-| 到期只排單筆頁 | 清單頁每一列各有期限，排很多計時器不值得；進去看就會更新 |
+| 迴圈跟去程各走一條路，實線之間照舊會疊 | 要讓人分得出哪一條會再走一次；其他線疊在一起只是擠，意思不會錯 |
+| 隔壁太近時迴圈縮回 24 | 欄距 32 時走 36 會跑到隔壁卡片底下，看不到 |
+| 右邊距 52，左邊只有 40 | 點狀線常在最右邊轉彎，貼著邊框看起來像被切掉；左邊很少有線 |
+| 旅程頁的卡片照比例上下拉開 | 比畫布多一行人數，照原位置放只隔 8，線、箭頭、字都擠在一起；拉開後跟畫布上看到的一樣 |
+| 到期只排單筆頁，次數有限 | 清單頁每一列各有期限，排很多計時器不值得；進去看就會更新 |
 
 ## 6. 檢查
 
-- 設計稿在 375、768、1024、1440 跑過版面腳本：沒有左右捲動。截圖看過：1440 全部；375 除了按鈕區與後兩種流程圖；768、1024 看清單、欄位與匯出、標頭三區。其他只跑腳本。腳本剩下 `.sr` 隱藏文字、流程圖與 375 節點庫的框內捲動、大數字與標題徽章的基線對齊（刻意）；圖示全部來自 Lucide
-- 清單對齊、流程圖三種排法、停用按鈕、篩選列、最後一行，都用真頁面的內容配上新樣式在瀏覽器量過（768、1440；篩選列與最後一行是四種寬度）
+- 設計稿 375、768、1024、1440 每一格都截圖看過；流程圖另外捲到最右邊再看一次。四種寬度整頁都沒有左右捲動。流程圖與 375 的節點庫在框內捲動，是原本的做法
+- 兩個出口接同一張、五組以上的高卡片（往上下、往左）設計稿沒有畫，用真頁面的內容配新樣式看過
+- 清單對齊、停用按鈕、最後一行，用真頁面的內容配新樣式量過；篩選列見 F-16
+- 流程圖的線：副本另寫 22 種排法的測試，檢查線與字都在圖裡、不被卡片蓋住、迴圈不跟去程重疊；拿掉 `lane` 會有 19 種失敗。前端單請照三張表各寫一條，不用照抄
+- 整套前端測試只跑一次；之後改的流程圖間距與邊距，只重跑有用到流程圖的 57 個檔（1,163 條，全過）
 - 沒做到：Safari 沒有看（`text-wrap` 較舊的版本不支援，會照舊折行）；到期自己換畫面只用測試跑過，實際等到期要由 uat 看（把 `CDP_EXPORT_CSV_RETENTION` 調短）
