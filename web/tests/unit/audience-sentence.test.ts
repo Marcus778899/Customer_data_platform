@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { AudienceNode, Definition, FieldDefinition, SampleColumn } from '../../src/api/types'
 import { fromDefinition } from '../../src/audience/draft'
 import { describe as say, summaryText, type Names } from '../../src/audience/say'
-import { daysText, reasons } from '../../src/audience/why'
+import { anniversaryText, daysText, reasons } from '../../src/audience/why'
 import { rangeText } from '../../src/audience/say'
 import { toIso, toLocal } from '../../src/audience/zone'
 
@@ -140,5 +140,29 @@ describe('年份打到一半的換算', () => {
       const from = toIso(day, zone)
       expect(rangeText(from, from, zone).from, day).toBe(day)
     }
+  })
+})
+
+describe('每年這天：月日＋距離下一次幾天', () => {
+  const at = (iso: string) => Date.parse(iso)
+  it.each([
+    ['今天', '1990-12-29', '2026-12-29T02:00:00Z', '12-29，今天'],
+    ['明天', '1990-12-30', '2026-12-29T02:00:00Z', '12-30，1 天後'],
+    ['昨天：下一次是明年', '2001-12-28', '2026-12-29T02:00:00Z', '12-28，364 天後'],
+    ['跨年', '1985-01-03', '2026-12-29T02:00:00Z', '01-03，5 天後'],
+    ['2/29 在平年算 2/28', '2000-02-29', '2027-02-28T02:00:00Z', '02-29，今天'],
+    ['2/29 在閏年算 2/29', '2000-02-29', '2028-02-28T02:00:00Z', '02-29，1 天後'],
+    ['2/29 過了平年的 2/28：等到閏年', '2000-02-29', '2027-03-01T02:00:00Z', '02-29，365 天後'],
+  ])('%s', (_n, value, now, want) => {
+    expect(anniversaryText(value, at(now), 'Asia/Taipei', true)).toBe(want)
+  })
+
+  it('日期時間照平台時區取月日', () => {
+    expect(anniversaryText('1990-12-28T17:00:00Z', at('2026-12-29T02:00:00Z'), 'Asia/Taipei', false)).toBe('12-29，今天')
+  })
+
+  it('時區不知道只寫月日；不是日期照原樣', () => {
+    expect(anniversaryText('1985-01-03', 0, undefined, true)).toBe('01-03')
+    expect(anniversaryText('不是日期', 0, 'Asia/Taipei', true)).toBe('不是日期')
   })
 })

@@ -70,7 +70,7 @@ describe('查結果不認錯批次', () => {
     const w = await ready((x) => { x.imports = [previous()] })
     await lost(w)
     await press('查結果')
-    await sees('剛才沒有加入')
+    await sees('上傳紀錄裡還沒有剛才那一批')
     expect(claimsAdded()).toBeNull()
   })
 
@@ -82,7 +82,7 @@ describe('查結果不認錯批次', () => {
     })
     await press(/^加入 2 個 email$/)
     await press('查結果')
-    await sees('剛才沒有加入')
+    await sees('上傳紀錄裡還沒有剛才那一批')
     expect(claimsAdded()).toBeNull()
   })
 
@@ -95,7 +95,7 @@ describe('查結果不認錯批次', () => {
     await press(/^加入 2 個 email$/)
     await press('查結果')
     await screen.findByRole('heading', { name: /已加入 2 個 email/ })
-    expect(main()).not.toContain('剛才沒有加入')
+    expect(main()).not.toContain('上傳紀錄裡還沒有剛才那一批')
     expect(hasButton(/^再送一次$/)).toBe(false)
   })
 
@@ -122,7 +122,7 @@ describe('查結果不認錯批次', () => {
     if (check) await userEvent.click(check)
     await sleep()
     expect(claimsAdded()).toBeNull()
-    expect(main()).not.toContain('剛才沒有加入')
+    expect(main()).not.toContain('上傳紀錄裡還沒有剛才那一批')
     expect(main()).toContain('不確定有沒有加入')
     expect(hasButton(/^再送一次$/)).toBe(false)
     const links = screen.getAllByRole('link', { name: /上傳紀錄/ })
@@ -161,7 +161,7 @@ describe('再送一次', () => {
     const w = await ready()
     await lost(w)
     await press('查結果')
-    await sees('剛才沒有加入')
+    await sees('上傳紀錄裡還沒有剛才那一批')
     w.off()
     return w
   }

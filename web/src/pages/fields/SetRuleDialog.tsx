@@ -8,13 +8,16 @@ import { Dialog } from '../review/Dialog'
 import { DialogButton } from '../suppressions/DialogButton'
 import { asApiError, isUnsure } from '../suppressions/model'
 import { Note } from '../suppressions/Note'
+import { RejectedNote } from '../suppressions/RejectedNote'
+import { unsureLead } from '../suppressions/unsure'
 import { useRefocus, useSending } from '../suppressions/useSending'
 import { RuleForm, type Choice } from './RuleForm'
 import { RulePreviewPanel } from './RulePreviewPanel'
 import { RuleSentence } from './ruleText'
 
 type View =
-  | { kind: 'form'; rejected?: ApiError }
+  /** checkedField = 按「查結果」回來，那個欄位還不是退訂欄位 */
+  | { kind: 'form'; checkedField?: string; rejected?: ApiError }
   | { kind: 'unknown'; error: ApiError }
   | { kind: 'exists'; unsure: boolean; otherValues?: boolean }
   | { kind: 'gone'; unsure: boolean }
@@ -111,7 +114,7 @@ export function SetRuleDialog({
       try {
         const now = await listSuppressionRules('ACTIVE')
         const found = now.items.find((r) => r.field_id === fieldId)
-        if (!found) setView({ kind: 'form' })
+        if (!found) setView({ kind: 'form', checkedField: fieldId })
         else if (chosen && sameValues(found.values, chosen.values)) onDone(found, ready?.matched ?? found.active_count)
         // 別人用不同的值指定了：生效的不是你選的
         else setView({ kind: 'exists', unsure: hadUnsure, otherValues: true })
@@ -158,7 +161,7 @@ export function SetRuleDialog({
     content = (
       <>
         <Note error={shown.error}>
-          <b>連線中斷，不確定有沒有指定。</b>先查現在的狀態，你選的內容會留著。
+          <b>{unsureLead(shown.error.status)}不確定有沒有指定。</b>先查現在的狀態，你選的內容會留著。
         </Note>
         <div className="dlg-actions">
           {cancel}
@@ -199,7 +202,12 @@ export function SetRuleDialog({
     const count = ready?.matched ?? 0
     return (
       <Dialog title="指定退訂欄位" onClose={close}>
-        {shown.kind === 'form' && shown.rejected && <Note error={shown.rejected}>沒有送出，請重新整理再試一次。</Note>}
+        {shown.kind === 'form' && field && shown.checkedField === field.field_id && (
+          <Note tone="info">
+            <b>查過了，還沒看到剛才那次的結果。</b>「{field.display_name ?? field.key}」現在還不是退訂欄位，可以再按一次。
+          </Note>
+        )}
+        {shown.kind === 'form' && shown.rejected && <RejectedNote error={shown.rejected} earlier={hadUnsure} verb="指定" />}
         <div className="sup-set">
           <div>
             <div className="field">

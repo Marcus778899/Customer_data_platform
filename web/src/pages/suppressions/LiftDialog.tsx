@@ -22,14 +22,16 @@ import {
 } from './model'
 import { Note } from './Note'
 import { ReasonField } from './ReasonField'
-import { unsureLifts } from './unsure'
+import { RejectedNote } from './RejectedNote'
+import { unsureLead, unsureLifts } from './unsure'
 import { useRefocus, useSending } from './useSending'
 
 type View =
   | { kind: 'loading' }
   /** 打開時、或 409 之後讀不到最新的紀錄 */
   | { kind: 'unread'; cause: ReadCause; error: ApiError }
-  | { kind: 'form'; notice?: ChangeNotice | null; rejected?: ApiError }
+  /** checked = 按「查結果」回來，紀錄沒有變；earlier = 被拒絕那次之前已經有結果不明的 */
+  | { kind: 'form'; notice?: ChangeNotice | null; checked?: boolean; rejected?: ApiError; earlier?: boolean }
   | { kind: 'unknown'; error: ApiError }
   | { kind: 'done'; lifted: Suppression }
   | { kind: 'gone' }
@@ -80,7 +82,8 @@ export function LiftDialog({
       const error = asApiError(e)
       if (error.status === 401) return
       if (error.status === 404) setView({ kind: 'gone' })
-      else if (error.status === 403) setView({ kind: 'forbidden' })
+      // 查結果時只有角色問題走角色畫面；其他照「不確定」
+      else if (error.status === 403 && (cause !== 'check' || error.code === 'FORBIDDEN')) setView({ kind: 'forbidden' })
       else if (cause === 'check') setView({ kind: 'unknown', error })
       else setView({ kind: 'unread', cause, error })
       return
@@ -90,7 +93,7 @@ export function LiftDialog({
     const next = snapshotOf(detail)
     const notice = changeNotice(cause, snap, next, mayHaveSent())
     setSnap(next)
-    setView({ kind: 'form', notice })
+    setView({ kind: 'form', notice, checked: cause === 'check' && !notice })
   }
 
   // 打開時讀一次
@@ -126,7 +129,7 @@ export function LiftDialog({
         else if (error.status === 404) setView({ kind: 'gone' })
         else if (error.code === 'FORBIDDEN') setView({ kind: 'forbidden' })
         else if (isUnsure(error)) setView({ kind: 'unknown', error })
-        else setView({ kind: 'form', rejected: error })
+        else setView({ kind: 'form', rejected: error, earlier: already })
       }
     })
 
@@ -207,7 +210,7 @@ export function LiftDialog({
     content = (
       <>
         <Note error={view.error}>
-          <b>連線中斷，不確定有沒有解除。</b>先查他現在的狀態，你填的原因會留著。
+          <b>{unsureLead(view.error.status)}不確定有沒有解除。</b>先查他現在的狀態，你填的原因會留著。
         </Note>
         {reasonField}
         <div className="dlg-actions">
@@ -251,9 +254,12 @@ export function LiftDialog({
             </p>
           </div>
         )}
-        {view.rejected && (
-          <Note error={view.rejected}>沒有送出，請重新整理再試一次。</Note>
+        {view.checked && (
+          <Note tone="info">
+            <b>查過了，還沒看到剛才那次的結果。</b>可以再按一次。
+          </Note>
         )}
+        {view.rejected && <RejectedNote error={view.rejected} earlier={!!view.earlier} verb="解除" />}
         <p>
           <b>
             {profile

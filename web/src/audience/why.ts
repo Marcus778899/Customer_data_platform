@@ -19,6 +19,23 @@ function calendarDays(date: string, now: number, zone: string | undefined): numb
   return (Date.parse(today) - Date.parse(date)) / DAY
 }
 
+const isLeap = (year: number) => (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
+
+/** 每年這天：寫月日＋距離下一次幾天（audience.md §3.1）；2/29 在平年算 2/28，時區不知道就只寫月日 */
+export function anniversaryText(value: string, now: number, zone: string | undefined, dateOnly: boolean): string {
+  if (Number.isNaN(Date.parse(value))) return value
+  const date = dateOnly || !zone ? value.slice(0, 10) : toLocal(value, zone).slice(0, 10)
+  const day = date.slice(5)
+  if (!zone) return day
+  const today = toLocal(new Date(now).toISOString(), zone).slice(0, 10)
+  const inYear = (year: number) => Date.parse(`${year}-${day === '02-29' && !isLeap(year) ? '02-28' : day}`)
+  const year = Number(today.slice(0, 4))
+  const at = Date.parse(today)
+  const next = inYear(year) >= at ? inYear(year) : inYear(year + 1)
+  const days = (next - at) / DAY
+  return `${day}，${days === 0 ? '今天' : `${days} 天後`}`
+}
+
 /** 日期換成「N 天前」 */
 export function daysText(value: string, now: number, zone?: string, dateOnly = false): string {
   const at = Date.parse(value)
@@ -29,8 +46,9 @@ export function daysText(value: string, now: number, zone?: string, dateOnly = f
   return days > 0 ? `${days} 天前` : `${-days} 天後`
 }
 
-function valueText(value: unknown, column: SampleColumn, now: number, zone: string | undefined): string {
+function valueText(value: unknown, column: SampleColumn, now: number, zone: string | undefined, anniversary: boolean): string {
   if (value === null || value === undefined || value === '') return '沒有填'
+  if (anniversary) return anniversaryText(String(value), now, zone, column.data_type === 'DATE')
   if (column.data_type === 'DATE' || column.data_type === 'DATETIME') return daysText(String(value), now, zone, column.data_type === 'DATE')
   if (typeof value === 'number') return value.toLocaleString('en-US', { maximumFractionDigits: 2 })
   if (typeof value === 'boolean') return value ? '是' : '否'
@@ -50,6 +68,7 @@ export function reasons(
     const node = nodeAt(definition, column.path)
     let label = column.label
     let suffix = ''
+    const anniversary = !!node && 'operator' in node && node.operator === 'ANNIVERSARY_WITHIN_NEXT'
     if (node && 'type' in node && node.type === 'behavior') {
       if (node.occurrence === 'LAST_OCCURRED') label = `最後一次${column.label}`
       else if (node.occurrence === 'FIRST_OCCURRED') label = `第一次${column.label}`
@@ -61,7 +80,7 @@ export function reasons(
         label = `${field}${fn === 'DISTINCT_COUNT' ? '種類' : labelOf(FUNCTIONS, fn)}`
       }
     }
-    const value = cell.masked ? '已遮罩' : valueText(cell.value, column, now, names.zone) + (cell.value === null ? '' : suffix)
+    const value = cell.masked ? '已遮罩' : valueText(cell.value, column, now, names.zone, anniversary) + (cell.value === null ? '' : suffix)
     return [{ label, value }]
   })
 }

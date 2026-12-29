@@ -380,11 +380,11 @@ describe('三種條件、排除、組合的新增、修改、刪除', () => {
     expect(squash((await dialog()).textContent)).toContain('張雅筑')
   })
 
-  it('看 20 位樣本：對話框，換一批會重抽', async () => {
+  it('看 N 位樣本：對話框，換一批會重抽', async () => {
     const api = mockApi()
     const u = user()
     await openEdit(u)
-    await u.click(await screen.findByRole('button', { name: /看 20 位樣本/ }))
+    await u.click(await screen.findByRole('button', { name: '看 6 位樣本' }))
     const d = await dialog()
     await waitFor(() => expect(squash(d.textContent)).toContain('林小華'))
     expect(squash(d.textContent)).toContain('訂單金額加總62,300')

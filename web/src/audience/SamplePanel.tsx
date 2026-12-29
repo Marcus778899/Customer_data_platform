@@ -85,7 +85,7 @@ export function SamplePanel({
           </ul>
           <button type="button" className="btn secondary" onClick={() => setOpen(true)}>
             <LucideIcon name="users" />
-            看 20 位樣本
+            看 {items.length} 位樣本
           </button>
         </>
       )}

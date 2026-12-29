@@ -1,5 +1,5 @@
 // 等待放行（只有管理員）：「等你決定」「已處理」兩個清單，可只看一個旅程
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getJourney, listEntryHolds } from '../../api/client'
 import type { EntryHold, EntryHoldPage } from '../../api/types'
 import { ROLE_LABEL, useAuth } from '../../auth'
@@ -92,7 +92,16 @@ function Holds({ loc }: { loc: Loc }) {
     [done, journeyId],
   )
   const { data, items, next, error, loading, reload, loadMore, moreBusy, moreError } = usePagedList<EntryHold>(load)
-  const openCount = (data as EntryHoldPage | undefined)?.open_count ?? holds.openCount
+  const listCount = (data as EntryHoldPage | undefined)?.open_count
+  const openCount = listCount ?? holds.openCount
+  // 共用的待處理數變了、又跟清單對不上：清單舊了，重讀。清單還沒讀到時先不比，讀到了再比
+  const shared = holds.openCount
+  const compared = useRef<number | null>(null)
+  useEffect(() => {
+    if (shared === null || listCount === undefined || compared.current === shared) return
+    compared.current = shared
+    if (listCount !== shared) reload()
+  }, [shared, listCount, reload])
   const loadedAt = useMemo(() => (data ? hhmm(new Date()) : null), [data])
   const name = useJourneyName(journeyId, items)
   const [asking, setAsking] = useState<{ hold: EntryHold; mode: HoldMode } | null>(null)
