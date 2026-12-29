@@ -99,7 +99,7 @@ export function LoginPage({ expired, onLoggedIn }: Props) {
         <p className="muted login-lead">請以個人帳號登入。</p>
         {expired && !error && !lock && (
           <div className="msg info" role="status">
-            <p>登入已逾時，請重新登入。登入後會回到原本的頁面。</p>
+            <p>登入已經過期，請重新登入。登入後會回到原本的頁面。</p>
           </div>
         )}
         {error && (

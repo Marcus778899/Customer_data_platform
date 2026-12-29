@@ -7,10 +7,13 @@ import { Dialog } from '../review/Dialog'
 import { DialogButton } from '../suppressions/DialogButton'
 import { asApiError, isUnsure } from '../suppressions/model'
 import { Note } from '../suppressions/Note'
+import { RejectedNote } from '../suppressions/RejectedNote'
+import { unsureLead } from '../suppressions/unsure'
 import { useRefocus, useSending } from '../suppressions/useSending'
 
 type View =
-  | { kind: 'form'; rejected?: ApiError }
+  /** checked = 按「查結果」回來，還在使用中 */
+  | { kind: 'form'; checked?: boolean; rejected?: ApiError; earlier?: boolean }
   | { kind: 'unknown'; error: ApiError }
   | { kind: 'removed' }
   | { kind: 'gone'; unsure: boolean }
@@ -48,7 +51,7 @@ export function RemoveRuleDialog({
         else if (isUnsure(error)) {
           unsure.current = true
           setView({ kind: 'unknown', error })
-        } else setView({ kind: 'form', rejected: error })
+        } else setView({ kind: 'form', rejected: error, earlier: unsure.current })
       }
     })
 
@@ -56,7 +59,7 @@ export function RemoveRuleDialog({
     guarded(async () => {
       try {
         const now = await listSuppressionRules('ACTIVE')
-        if (now.items.some((r) => r.rule_id === rule.rule_id)) return setView({ kind: 'form' })
+        if (now.items.some((r) => r.rule_id === rule.rule_id)) return setView({ kind: 'form', checked: true })
         const removed = await listSuppressionRules('REMOVED')
         const found = removed.items.find((r) => r.rule_id === rule.rule_id)
         if (found) onDone(found)
@@ -97,7 +100,7 @@ export function RemoveRuleDialog({
     content = (
       <>
         <Note error={view.error}>
-          <b>連線中斷，不確定有沒有移除。</b>先查現在的狀態。
+          <b>{unsureLead(view.error.status)}不確定有沒有移除。</b>先查現在的狀態。
         </Note>
         <div className="dlg-actions">
           <DialogButton label="取消" secondary off={busy} onClick={close} />
@@ -108,7 +111,12 @@ export function RemoveRuleDialog({
   } else {
     content = (
       <>
-        {view.rejected && <Note error={view.rejected}>沒有送出，請重新整理再試一次。</Note>}
+        {view.checked && (
+          <Note tone="info">
+            <b>查過了，還沒看到剛才那次的結果。</b>「{rule.display_name}」現在還是退訂欄位，可以再按一次。
+          </Note>
+        )}
+        {view.rejected && <RejectedNote error={view.rejected} earlier={!!view.earlier} verb="移除" />}
         <ul className="dlg-list">
           <li>之後資料變成退訂，不會再自動封鎖。</li>
           <li>

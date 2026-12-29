@@ -1,5 +1,5 @@
 // 欄位／事件屬性的對話框：新增、修改、確認啟用
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { ApiError, createField, listFields, updateField } from '../../api/client'
 import type { DataType, FieldDefinition, FieldPatch, Sensitivity } from '../../api/types'
 import { Dialog } from '../review/Dialog'
@@ -57,6 +57,7 @@ export function FieldDialog({
   const [description, setDescription] = useState(field?.description ?? '')
   const [errors, setErrors] = useState<Errors>({})
   const { busy, submit } = useSubmit()
+  const typeErrorId = useId()
 
   function save() {
     const trimmed = name.trim()
@@ -167,10 +168,13 @@ export function FieldDialog({
             value={type}
             onChange={setType}
             error={errors.type}
+            errorId={typeErrorId}
             hint={target.mode === 'confirm' ? '依收到的資料猜的，請確認' : undefined}
           />
         )}
       </div>
+      {/* 型別不能改的說明很長：放在那一排下面、佔滿對話框寬 */}
+      <FieldError id={typeErrorId} message={errors.type} />
       {target.mode === 'new' && <TypeSelect value={type} onChange={setType} />}
       {type === 'ENUM' && (
         <OptionsInput label="選項" hint={OPTIONS_HINT} value={options} onChange={setOptions} error={errors.options} />

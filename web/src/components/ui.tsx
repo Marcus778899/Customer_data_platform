@@ -26,7 +26,7 @@ export function RequestId({ error }: { error: ApiError }) {
   if (!error.requestId) return null
   return (
     <>
-      若持續發生，請回報請求代碼 <span className="mono">{error.requestId}</span>。
+      若持續發生，請回報<span className="nw">請求編號</span> <span className="mono">{error.requestId}</span>。
     </>
   )
 }

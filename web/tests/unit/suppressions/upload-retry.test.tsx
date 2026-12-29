@@ -55,7 +55,7 @@ async function unsureSend(w: World) {
 }
 async function checkNothing() {
   await press('查結果')
-  await sees('剛才沒有加入')
+  await sees('上傳紀錄裡還沒有剛才那一批')
 }
 /** 先送第一欄沒回應、查無，改選第二欄再送也沒回應 */
 async function twice(second: 'B' | 'C') {
