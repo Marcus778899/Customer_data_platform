@@ -9,11 +9,11 @@
 | 2 | 快照每人一列，識別碼與屬性存成兩個 JSONB；CSV 與出件區讀同一份 | 兩種出口內容一致；欄位組合每次不同，不必動態建表 |
 | 3 | CSV 不存檔，下載時從快照邊讀邊送（`J/export/CsvWriter`，自己寫，不加套件）：每次取 5,000 列（`row_no` 鍵集分頁），取完就還連線，每次都重查封鎖、重看有沒有到 `expires_at`。快照期限至少比 CSV 期限長 1 天，所以清理不會刪到正常下載中的名單 | 沒有檔案就沒有檔案外洩與刪不掉的問題；記憶體固定；慢速下載不會占住資料庫連線池 |
 | 4 | 送出後出錯要讓連線中斷：`ApiExceptionHandler` 現在會把錯誤 JSON 寫進同一個回應，回應已送出（`isCommitted`）時不可再寫內容，而且例外要傳到容器（只是不寫內容，連線不一定會中斷）。取頁時連被封鎖的列一起取、在程式裡略過，讀到的總列數要等於 `exported`，不等就中斷 | 不然檔案看起來下載成功，其實缺列，最後還夾一段 JSON |
-| 5 | 出件區 = schema `outbound` 的兩個 view（`security_barrier`、擁有者權限讀底表），以 `session_user` 對 `audience_export_reader`；到期用 `(select clock_timestamp())`、帳號要還能登入（`rolcanlogin`）、交易只接受 `READ COMMITTED`；寫法與理由見 spec 07「V22」。不用 RLS | 同收件區，已有實測。讀取方碰不到底表，連名單存在與否都看不出來。撤銷腳本分兩步提交（契約 §6）：放在同一個交易時，提交前重新連上的會留著，沒有中斷連線的權限時連 `NOLOGIN` 都會回滾；所以不可用 `psql -1` 跑（README 寫明） |
+| 5 | 出件區 = schema `outbound` 的兩個 view（`security_barrier`、擁有者權限讀底表），以 `session_user` 對 `audience_export_reader`；到期用 `(select clock_timestamp())`、帳號要還能登入（`rolcanlogin`）、交易只接受 `READ COMMITTED`；寫法與理由見 spec 07「V22」。不用 RLS | 同收件區，已有實測。讀取方碰不到底表，查詢結果也分不出別人的名單存不存在（查詢計畫的例外見契約 §6）。撤銷腳本分兩步提交（契約 §6）：放在同一個交易時，提交前重新連上的會留著，沒有中斷連線的權限時連 `NOLOGIN` 都會回滾；所以不可用 `psql -1` 跑（README 寫明） |
 | 6 | 指定讀取方時存名稱與**角色 OID**，兩者都相符才讀得到；同一份名單同一個名稱只有一筆，同名重建後重新放就取代舊的 | 帳號刪掉後同名重建，不會繼承舊帳號看得到的名單；清單不會出現兩筆同名、收回時不知道收哪一筆。代價：資料庫搬到新主機後要重新放一次，方向是「看不到」，安全。維運不可手動改帳號的群組成員資格（改成經其他角色繼承時，清單顯示 `MISSING` 卻仍讀得到）；要停用一律走撤銷腳本，寫進 `tools/outbound` 的 README |
 | 7 | 到期一律在讀取時比時間，刪除是另一件事：`ExportLoop` 每輪分批刪（5,000 列一個交易），失敗只記 log、下一輪再試，連續失敗也讀不到。確定一列都不剩才寫 `purged_at`（spec 07「V21」清理） | 刪除卡住時名單不會多活一天 |
 | 8 | 預覽走 `AudienceQueries` 現有的併發上限與逾時；製作另用 `CDP_EXPORT_TIMEOUT`，每個執行個體一次只做一份 | 不跟受眾試算搶資源，也不拖垮事件攝取 |
-實測（PGlite，只驗語意；不是正式的 PostgreSQL 18）：做法 #1 的 SQL 在 10 萬客戶、扣 1,000 個封鎖約 1 秒；讀取方讀別人的、到期的、同名重建後、改名後的名單都是 0 列，重新放才讀得到，讀 `public` 各表 `permission denied`；製作後才封鎖的人立刻從 view 消失；到期前開的交易、一次送多句、`DO` 區塊，到期後才開始的查詢都讀到 0 列；已開的 cursor（含宣告了還沒取的）在收回、封鎖、`NOLOGIN` 後都會讀完，到期後也是，只有非 `WITH HOLD`、從沒取過、到期後才第一次取的是 0 列；收回、改成 `NOLOGIN` 後還連著的新查詢讀到 0 列；`REPEATABLE READ`、`SERIALIZABLE` 對兩個 view 一律報錯（沒有名單的帳號、`LIMIT 1`、join、cursor、已 prepare 的查詢、帳號自己改預設層級都是），`READ UNCOMMITTED` 正常；10 萬人名單、2,000 筆封鎖，每頁 5,000 列分批讀完約 1 秒。V22 的物件由只有 `CREATEROLE` 的非超級使用者建立。PGlite 只有一條連線，多連線的行為沒有重現，列進驗收重點。
+實測（PGlite，只驗語意；不是正式的 PostgreSQL 18）：做法 #1 的 SQL 在 10 萬客戶、扣 1,000 個封鎖約 1 秒；讀取方讀別人的、到期的、同名重建後、改名後的名單都是 0 列，重新放才讀得到，讀 `public` 各表 `permission denied`；製作後才封鎖的人立刻從 view 消失；到期前開的交易、一次送多句、`DO` 區塊，到期後才開始的查詢都讀到 0 列；已開的 cursor（含宣告了還沒取的）在收回、封鎖、`NOLOGIN` 後都會讀完，到期後也是，0 列的例外見契約 §6；收回、改成 `NOLOGIN` 後還連著的新查詢讀到 0 列；`REPEATABLE READ`、`SERIALIZABLE` 對兩個 view 一律報錯（沒有名單的帳號、`LIMIT 1`、join、cursor、已 prepare 的查詢、帳號自己改預設層級都是），`READ UNCOMMITTED` 正常；10 萬人名單、2,000 筆封鎖，每頁 5,000 列分批讀完約 1 秒。V22 的物件由只有 `CREATEROLE` 的非超級使用者建立。PGlite 只有一條連線，多連線的行為沒有重現，列進驗收重點。
 ## 設定（寫進 `.env.example`；都有程式預設值、非機密，預設值、範圍與啟動檢查見契約 §5）：`CDP_EXPORT_CSV_RETENTION`、`CDP_EXPORT_RETENTION`（兩個期限，只能比 D-104 短）、`CDP_EXPORT_TIMEOUT`（一份名單最多算多久）；既有 `CDP_SCHEDULER_POOL_SIZE` 建議值 7 → 8（多一個迴圈，`LOOP_COUNT` 不變，不改也能啟動）。輪詢沿用 `ENGINE_POLL_INTERVAL`；測試要自己控制時機時直接呼叫 `ExportLoop.runOnce()`
 ## 威脅與對策
 | 資產 | 威脅 | 對策 |
@@ -25,10 +25,12 @@
 | 被封鎖的人 | 名單交出去後才退訂 | 每次讀都拿掉當下被封鎖的人（D-112）；已拿走的檔案收不回，畫面要寫明 |
 | 服務可用性 | 重複按、大受眾、慢速下載 | 同一人同一受眾一次一份；人數與時間上限；做法 #3 |
 | 平台寫入 | 任何能登入資料庫的外部帳號都能取 advisory lock、建 large object（PostgreSQL 對 `PUBLIC` 的預設，已用出件區帳號實測）；客戶寫入與受眾存檔會等 advisory lock，製作名單拿不到會一直跳過 | 帳號只給簽約的對象、可立即撤銷；README 寫明由超級使用者收回這些函式的做法。**既有送件帳號推得也一樣（未實測）**，建議開 backlog 一起處理 |
-## 受影響的既有驗收測試（已 grep 導覽、受眾頁、`pool`、角色、schema 權限）
+## 受影響的既有驗收測試（export-ui 審查時實跑找出，行號對過目前的 develop；開單時再跑一次）
 | 測試檔 | 跟新契約哪裡矛盾 | 交給哪張單改寫 |
 |---|---|---|
-| 沒有一定要改的 | `A/user-auth-api/RoleMatrixAcceptanceTest` 只加新端點的列；`WA/shell/shell.test.tsx` 用編輯者、`WA/field-registry-ui/states` 只查包含，新導覽只給管理員；`WA/audience-builder-ui/{roles,list-view}` 沒有斷言受眾頁按鈕的完整清單；schema 驗收都固定版本或只查包含；`FieldSettingsStartupAcceptanceTest` 等自己指定執行緒數。開 export-list-ui 時實跑確認，那時 suppression-list-ui、entry-hold-ui 已改過導覽 | 加列：export-core-api |
+| `WA/shell/shell.test.tsx`（49 行）、`WA/field-registry-ui/states.test.tsx`（25 行） | 管理員導覽逐項相等、不可出現「匯出」；改為「封鎖名單」與「欄位管理」之間多「匯出紀錄」，編輯者與檢視者仍看不到 | export-list-ui |
+| `WA/audience-builder-ui/list-view.test.tsx`（178、208 行） | 受眾頁不可出現「匯出名單」、檢視者的停用原因；改為管理員有可按的「匯出名單」，原因照設計稿 `docs/ui/export/index.html` 的 `ea-*` | export-list-ui |
+| 後端沒有矛盾 | `A/user-auth-api/RoleMatrixAcceptanceTest` 只加新端點的列 | export-core-api（已加） |
 ## 檔案分工與派工順序（驗收目錄 = `A/<task_id>/` 或 `WA/<task_id>/`；同時跑 Docker 驗收的單不超過 2 張）
 | task_id（負責） | 負責檔案 | 驗收重點 | 相依／平行／跟進行中的單重疊 |
 |---|---|---|---|
@@ -54,7 +56,5 @@
 | CSV 7 天 | 平台不留檔，7 天後不再產生；快照照 D-104 留到 180 天。兩個期限都只能用設定調短 |
 | 製作的那幾秒內有人改欄位型別 | 不擋，照製作當下的型別算（同預覽與受眾人數）。要擋就得讓改型別也查匯出、跟建立匯出互鎖，為幾秒的空檔不值得；人數不對時摘要看得出來，重做一份即可 |
 | 客戶 ID、手機格式、提前刪除 | 不輸出平台客戶 ID；手機一律 `+886…`；沒有「提前刪除」，可以收回出件區 |
-## 待甲方決定／需要調查
-- 待決定：無。D-111：高度敏感欄位不能匯出；D-112：名單做好之後才退訂的人，之後下載或出件區來讀時不給
-- 需調查：耗時（10 萬客戶、100 萬事件下製作、下載、出件區分批讀、`suppressed_since`）併入 `audience-perf-test`；其他無（各行銷平台要的手機格式與欄名是 DESIGN-04 需調查 6，等有實際對象再查）
+## 待甲方決定：無（已定案 D-104、D-105、D-111、D-112）。需要調查：耗時（10 萬客戶、100 萬事件下製作、下載、出件區分批讀、`suppressed_since`）併入 `audience-perf-test`；其他無（各行銷平台要的手機格式與欄名是 DESIGN-04 需調查 6，等有實際對象再查）
 ## 風險：出件區讀取沒有逐次紀錄（view 寫不了紀錄），只知道何時放給誰 → 需要時由維運開資料庫稽核；資料庫備份裡的名單不受 7／180 天控制 → 部署時備份保留期要一起定；V21、V22 只加不改，V22 建角色需要 `CREATEROLE`（V12 時已有，若之後收回就由維運先建角色）；資料庫還原後 `PUBLIC` 會重新有 `TEMPORARY`，建立腳本會擋
