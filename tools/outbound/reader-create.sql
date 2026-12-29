@@ -4,7 +4,9 @@
 -- TEMPORARY 時失敗、什麼都不建。
 -- 密碼由兩個 gen_random_uuid() 串接（64 個十六進位字元），只在下方 NOTICE 顯示一次，請立即交給讀取方保管。
 -- 帳號：LOGIN、cdp_outbound_reader 成員、連線數上限 5；statement_timeout 與 idle_in_transaction_session_timeout
--- 各 5min、預設唯讀交易、default_transaction_isolation = read committed。一開始讀不到任何名單。
+-- 各 5min、預設唯讀交易、default_transaction_isolation = read committed、enable_nestloop = off。一開始讀不到任何名單。
+-- enable_nestloop = off：資料庫會以為按人封鎖幾乎沒有列，view 可能選逐一比對，大名單用 cursor 或分段讀要幾十秒以上。
+-- client_min_messages 固定 notice：執行者或資料庫設成 warning 時，密碼那行否則不會顯示。
 \set ON_ERROR_STOP on
 SELECT set_config('outbound.reader', :'reader', false) \gset
 
@@ -15,6 +17,8 @@ DECLARE
 BEGIN
     -- 資料庫預設 md5 時，PostgreSQL 18 的警告會帶整句 SQL（含明文密碼）；只影響這個交易
     SET LOCAL password_encryption = 'scram-sha-256';
+    -- 密碼只靠下面的 NOTICE 顯示：設成 warning 時用戶端收不到
+    SET LOCAL client_min_messages = notice;
     IF v_reader !~ '^[a-z][a-z0-9_]{2,62}$' THEN
         RAISE EXCEPTION 'reader name must match ^[a-z][a-z0-9_]{2,62}$';
     END IF;
@@ -29,6 +33,7 @@ BEGIN
         EXECUTE format('ALTER ROLE %I SET idle_in_transaction_session_timeout = %L', v_reader, '5min');
         EXECUTE format('ALTER ROLE %I SET default_transaction_read_only = on', v_reader);
         EXECUTE format('ALTER ROLE %I SET default_transaction_isolation = %L', v_reader, 'read committed');
+        EXECUTE format('ALTER ROLE %I SET enable_nestloop = off', v_reader);
     EXCEPTION WHEN OTHERS THEN
         RAISE EXCEPTION 'could not create reader account (SQLSTATE %): %', SQLSTATE, SQLERRM;
     END;
