@@ -166,7 +166,7 @@
     <h2>登入：伺服器錯誤（5xx／連不上）</h2>
     <div class="app"><main class="login card">
       <h1>客戶旅程軌跡</h1>
-      <div class="msg error" role="alert"><p><strong>目前無法登入</strong></p><p>伺服器暫時無法回應，請稍後再試。若持續發生，請回報請求代碼 <span class="mono">01JCXYZREQ0000000000000003</span>。</p></div>
+      <div class="msg error" role="alert"><p><strong>目前無法登入</strong></p><p>伺服器暫時無法回應，請稍後再試。若持續發生，請回報請求編號 <span class="mono">01JCXYZREQ0000000000000003</span>。</p></div>
       <form style="display:flex;flex-direction:column;gap:var(--space-3)" aria-label="登入">
         <div class="field"><label for="u4">帳號</label><input id="u4" name="username" autocomplete="username" value="support01"></div>
         <div class="field"><label for="p4">密碼</label><input id="p4" name="password" type="password" autocomplete="current-password"></div>
@@ -179,7 +179,7 @@
     <h2>登入：session 逾時（任何 API 回 401 UNAUTHENTICATED 導回；登入成功後回原頁）</h2>
     <div class="app"><main class="login card">
       <h1>客戶旅程軌跡</h1>
-      <div class="msg info" role="status"><p><strong>登入已逾時，請重新登入</strong></p><p>登入後會回到剛才的頁面（<span class="mono">/enrollments/01JCXYZENROLL000000000001</span>）。</p></div>
+      <div class="msg info" role="status"><p><strong>登入已經過期，請重新登入</strong></p><p>登入後會回到剛才的頁面（<span class="mono">/enrollments/01JCXYZENROLL000000000001</span>）。</p></div>
       <form style="display:flex;flex-direction:column;gap:var(--space-3)" aria-label="登入">
         <div class="field"><label for="u5">帳號</label><input id="u5" name="username" autocomplete="username"></div>
         <div class="field"><label for="p5">密碼</label><input id="p5" name="password" type="password" autocomplete="current-password"></div>
@@ -261,7 +261,7 @@
       <form class="search card" role="search"><div class="field"><label for="q5">客戶 ID 或 Enrollment ID</label><input id="q5" value="01JCXYZPROFILE00000000001"></div><button class="btn" type="submit">查詢</button></form>
       <div class="msg error" role="alert" style="margin-top:var(--space-4)">
         <p><strong>查詢失敗，沒有取得資料</strong></p>
-        <p>伺服器暫時無法回應，請稍後再試。若持續發生，請回報請求代碼 <span class="mono">01JCXYZREQ0000000000000001</span>。</p>
+        <p>伺服器暫時無法回應，請稍後再試。若持續發生，請回報請求編號 <span class="mono">01JCXYZREQ0000000000000001</span>。</p>
         <button class="btn secondary" type="button">重試</button>
       </div>
     </div>
@@ -394,7 +394,7 @@
           </tbody>
         </table>
       </div>
-      <p><button class="btn secondary" type="button">載入更早紀錄</button>　<span class="muted">（<code>delivery_history_next_cursor</code> 有值時顯示；載入中按鈕顯示「載入中…」，失敗顯示可重試的錯誤與請求代碼）</span></p>
+      <p><button class="btn secondary" type="button">載入更早紀錄</button>　<span class="muted">（<code>delivery_history_next_cursor</code> 有值時顯示；載入中按鈕顯示「載入中…」，失敗顯示可重試的錯誤與請求編號）</span></p>
     </div>
   </section>
 
@@ -413,7 +413,7 @@
     <h2>詳情：載入失敗</h2>
     <div class="app">
       <p><a class="tap" href="#list-filled">&larr; 回到列表</a></p>
-      <div class="msg error" role="alert"><p><strong>無法載入軌跡</strong></p><p>伺服器暫時無法回應，請稍後再試。若持續發生，請回報請求代碼 <span class="mono">01JCXYZREQ0000000000000002</span>。</p><button class="btn secondary" type="button">重試</button></div>
+      <div class="msg error" role="alert"><p><strong>無法載入軌跡</strong></p><p>伺服器暫時無法回應，請稍後再試。若持續發生，請回報請求編號 <span class="mono">01JCXYZREQ0000000000000002</span>。</p><button class="btn secondary" type="button">重試</button></div>
     </div>
   </section>
 

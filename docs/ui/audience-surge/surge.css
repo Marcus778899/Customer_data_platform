@@ -60,6 +60,12 @@ table.hold-done small { display: block; font-size: var(--text-sm); color: var(--
 .hold-key input { max-width: 200px; font-size: var(--text-lg); font-variant-numeric: tabular-nums; }
 .hold-lead { font-weight: 600; }
 
+/* 上線時補的（ui-ratify 追認）：對話框內容沿用 .dlg 的排列；長人數不折行；旅程頁「用到的受眾」跟上面的圖留間距 */
+.hold-dlg { display: contents; }
+.hold-intro { max-width: 62ch; }
+table.hold-done td.r { white-space: nowrap; }
+.jp-used { margin-top: var(--space-4); }
+
 /* ---------- 5 送審、審核、停止：等待中的客戶會怎樣（接在 .wont 下面） ---------- */
 .wont strong { min-width: 4.75em; } /* 上下兩塊的說明對齊同一條線 */
 .rv-side .wont { grid-template-columns: minmax(0, 1fr); } /* 審核頁右欄只有 380px：人數一行、說明一行 */
@@ -73,6 +79,11 @@ table.hold-done small { display: block; font-size: var(--text-sm); color: var(--
 .n-var { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); height: 28px; padding: 0 var(--space-4) 0 14px; border-top: 1px solid var(--color-border); font-size: var(--text-sm); line-height: 1.4; }
 .n-var > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .n-var > span:last-child { flex: none; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+/* 唯讀圖節點卡的人數：兩段各自不斷行，放不下就換成兩行，數字不可以被切掉（ui-ratify B3） */
+/* button 裡的欄位預設不撐滿：組名一長，百分比會被推到卡片外（ui-ratify B3） */
+:is(.cnode, .node).many { align-items: stretch; }
+.node .n-stat { display: flex; flex-wrap: wrap; column-gap: 4px; min-width: 0; max-width: 100%; overflow: visible; }
+.node .n-stat > span { white-space: nowrap; }
 
 @media (max-width: 1100px) {
   .hold { grid-template-columns: 248px minmax(0, 1fr); }
