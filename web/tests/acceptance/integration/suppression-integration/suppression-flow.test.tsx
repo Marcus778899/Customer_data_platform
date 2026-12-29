@@ -393,13 +393,13 @@ describe('標記與上傳 → 送審與核准 → 旅程進度 → 解除', () =
     expect(stepOf('加購優惠')).toContain('封鎖名單')
     expect(messageCard()).toContain('已知 1 則沒有發。')
     expect(messageCard()).toContain('另有 1 則查不到發送紀錄，無法確認有沒有送出。')
-    expect(messageCard()).not.toMatch(/沒有，客戶在封鎖名單上|都沒有發/)
+    expect(messageCard()).not.toMatch(/沒有，當時客戶在封鎖名單上|都沒有發/)
 
     // 送出後重新整理
     w.run.secondDelivered = true
     await u.click(screen.getByRole('button', { name: '重新整理' }))
     await waitFor(() => expect(messageCard()).toContain('送出 1 則，1 則沒有發。'))
-    expect(messageCard()).toContain('客戶在封鎖名單上，行銷訊息不會發給他；「出貨通知」是交易通知')
+    expect(messageCard()).toContain('沒有發的是因為當時客戶在封鎖名單上；「出貨通知」是交易通知')
     expect(messageCard()).not.toContain('查不到')
     expect(stepOf('出貨通知')).toMatch(/已送出.*交易通知/)
 

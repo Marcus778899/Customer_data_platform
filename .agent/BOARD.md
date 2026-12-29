@@ -182,9 +182,12 @@
 | export-integration-ui | frontend | done | 0 | PR #481 |
 | ui-ratify | designer | done | 2 | PR #482 |
 | submit-check-contract | architect | done | 1 | PR #484 |
-| audience-perf-release | backend | in-progress | 0 | 小資料量與 JIT 對照完成（7951ba8，未開 PR）；等 member-check-jit-fix 合併 → sync → 小資料量重量單人判斷 → 跟甲方約時間跑大資料量（約 2 小時） |
+| audience-perf-release | backend | in-progress | 0 | JIT 修正用正式程式確認通過（4b55dca）：單人判斷第 95 百分位 2.2 秒 → 5～9 毫秒，其他沒有變慢；大資料量指令清單寫好，等甲方約時間（約 3 小時，其中約 1.5 小時電腦要獨占） |
 | submit-check-api | backend | done | 1 | PR #488 |
-| member-check-jit-fix | backend | qa-fail | 1 | PR #492 第 1 輪：設定正確、後端 1720 個測試只有 1 個失敗，是新測試寫錯（在關掉 JIT 的連線上查 pg_jit_available 一定是 false）；backend 修正中 |
+| member-check-jit-fix | backend | done | 1 | PR #492 |
+| ratify-journey-ui | frontend | in-progress | 0 | #495：驗收測試已鎖定（a5f7098，333 條，213 條待實作），frontend 實作中 |
+| ratify-forms-ui | frontend | in-progress | 0 | PR #500（b365416）：前端 6588 條全過；qa、architect 進行中；PR #498 合併後要 sync 再等 CI |
+| ratify-trace-ui | frontend | done | 0 | PR #498 |
 
 ## 卡住／待甲方決定
 
@@ -357,6 +360,9 @@
 - 開三張前端單（ratify-journey-ui、ratify-forms-ui、ratify-trace-ui）時：列、負責檔案、測試照合併後的 docs/ui/ratify-v0.5.0.md 1.1、1.2、1.4；背景照抄 .agent/tasks/ui-ratify.md 檔尾第 2 次審查的「開單接點」（純函式、窮舉狀態、容易漏）與仲裁檔第 3 節（A15-3 做法）；驗收測試一律列到檔案；forms、trace 的目視排在 journey 合併後。ui-ratify 合併後把 L-1～L-9 開 backlog（L-8 併入 #471）。工具摩擦（2026-12-29）：視覺評審的瀏覽器操作卡住 40 分鐘沒有回報，之後派有瀏覽器的 agent 時限定時間，並看輸出檔有沒有在動
 - 效能測試小資料量結果（docs/perf/v0.5.0.md，分支 chore/audience-perf-release）：單人受眾判斷第 95 百分位 2.2 秒，原因是 PostgreSQL JIT 編譯，關掉後 5～9 毫秒 → 發版前開後端單修（AudienceMembership 的 savepoint 內關 jit、查完還原），範圍等 JIT 對照結果。#408 目前不需改，大資料量量完定案。第 17 項（1 萬筆推進失敗時挑下一筆 4.2 秒）與延後項目開 backlog。跑大資料量前：先停共用開發環境的 cdp 容器（要甲方同意），電腦不可休眠
 - ui-ratify 已合併（PR #482），延後項目開了 backlog #493（其他畫面的「不確定有沒有成功」）、#494（6 個小問題，含併入 #471 的焦點）；效能延後項目 #490、#491。下張 architect 單把「後端連線一律 jit = off」記進 docs/design/audience.md（member-check-jit-fix qa 建議 3）。v0.5.0 部署注意：若部署時另外設定連線池的初始化語句，要保留 set jit = off
+- 下一張 designer 單（ratify-trace-ui）：docs/ui/enrollment-trace.md「狀態與互動」的 404 改成「請求編號」；取消原因三種混在一起時，括號內兩個數字加起來小於總則數要不要補句；A12-4 補「手上混有不同結果時 N 只算那一句講的那一種」。uat 目視：旅程進度頁 375 寬較長句子的斷行、數字與單位不拆行
+- uat 要看（旅程進度頁，.agent/reports/ratify-trace-ui.review.md「開單接點」7 項，等 ratify-journey-ui 合併後）：四種寬度的長句與數字不拆行、一筆進度超過 50 則訊息時三處數字一致、載入途中按重新整理、斷網後重試、剛排入還沒處理完的訊息、404 寫請求編號。下一張 designer 單評估：旅程剛走完的幾秒內就寫「請聯絡技術人員」，要不要改成請人稍後重新整理
+- 做 #493 時一起定（ratify-forms-ui qa）：指定退訂欄位、移除、標記封鎖的對話框關掉再打開後，要不要記得先前那一次結果不明；現在只有放行、解除、整批解除會記得，標記封鎖重開後遇到 404 會寫「沒有加入」。manager 2026-12-29 裁定 ratify-forms-ui 照現況、不擴大範圍
 
 ## 注意事項（踩過的坑）
 
