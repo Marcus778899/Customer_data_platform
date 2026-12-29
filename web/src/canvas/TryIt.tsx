@@ -86,7 +86,7 @@ export function TryIt({ cond, entry }: { cond: CondGroup; entry: readonly string
         {unsupported ? (
           <p className="hint">這個條件裡有試算不支援的項目（客戶行為），無法在這裡試算。</p>
         ) : !root ? (
-          <p className="hint">先加入條件並選好欄位或受眾，就能在這裡試算。</p>
+          <p className="hint">先加入條件並填完，就能在這裡試算。</p>
         ) : null}
         {root && !unsupported && skipped > 0 && <p className="hint">另有 {skipped} 項條件還沒填完，沒有算進去。</p>}
         {root && !unsupported && badNot && <p className="hint">「但不可以是…」裡只能放一個條件，現在不會有客戶符合。</p>}

@@ -22,3 +22,16 @@ export function removeAndFocus(button: HTMLElement, remove: () => void) {
       : outer?.querySelector<HTMLElement>('.efempty button')
   target?.focus()
 }
+
+/** A/B 分組：fieldset > .row2（一組，可移除時帶一顆鈕）、fieldset > button（新增分組） */
+export function removeSplitAndFocus(button: HTMLElement, remove: () => void) {
+  const row = button.closest('.row2')
+  const box = row?.parentElement
+  if (!row || !box) return remove()
+  const index = Array.from(box.querySelectorAll(':scope > .row2')).indexOf(row)
+  flushSync(remove)
+  const buttons = box.querySelectorAll<HTMLElement>(':scope > .row2 > button')
+  // 剩 2 組時移除鈕都不見，改到「新增分組」
+  const target = buttons[Math.min(index, buttons.length - 1)] ?? box.querySelector<HTMLElement>(':scope > button')
+  target?.focus()
+}

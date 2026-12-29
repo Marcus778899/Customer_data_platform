@@ -1,9 +1,11 @@
 // 審核頁差異表裡用到受眾的節點：寫受眾名稱與固定的版本（畫面不出現 ID）
 import type { Audience, JourneyNode, JourneyVersion } from '../../api/types'
-import { condOf, messageTypeOf, onlySegment, profileFilterOf, summaryOf } from '../../canvas/model'
+import { filterLeafCount, opValueText, treeSentence } from '../../canvas/eventFilter'
+import { durationText, entryEventNames, isSegLeaf, messageTypeOf, profileFilterOf, summaryOf, variantsOf, type Def } from '../../canvas/model'
 import { messageTypeText } from '../../plain'
 import type { Names } from '../../canvas/dictionary'
 import { segmentsOf } from './audienceRefs'
+import { quoted } from './readState'
 import type { Summarize } from './model'
 
 export interface AudienceMention {
@@ -27,32 +29,65 @@ export const audienceRepinned =
       return old !== undefined && now !== undefined && old !== now
     })
 
-export function audienceSummarize(journeyId: string, base: JourneyVersion | null, info: ReadonlyMap<string, Audience>, names?: Names): Summarize {
+/**
+ * 差異表的節點說明。節點卡只有一行（summaryOf），審核者卻只看得到這張表，
+ * 所以事件、條件、分組、管道都寫出來。
+ */
+export function audienceSummarize(
+  journeyId: string,
+  base: JourneyVersion | null,
+  draft: Pick<Def, 'nodes'>,
+  info: ReadonlyMap<string, Audience>,
+  names: Names,
+  nameOf: (segmentId: string) => string,
+): Summarize {
+  const entry = { before: entryEventNames({ nodes: base?.nodes ?? [] }), after: entryEventNames(draft) }
   const mention = (id: string, side: 'before' | 'after'): AudienceMention => {
     const old = base?.audiences?.find((a) => a.segment_id === id)
-    const current = info.get(id)
-    return side === 'before'
-      ? { name: old?.name ?? current?.name ?? '指定的受眾', version: old?.version }
-      : { name: current?.name ?? old?.name ?? '指定的受眾', version: pinnedVersion(current, journeyId) }
+    return side === 'before' ? { name: old?.name ?? nameOf(id), version: old?.version } : { name: nameOf(id), version: pinnedVersion(info.get(id), journeyId) }
   }
+
   return (n: JourneyNode, side) => {
-    // 只改訊息類型也要看得出來（節點卡摘要不寫類型，這裡另外加）
-    const type = n.type === 'SendMessageNode' ? messageTypeOf(n) : null
-    if (type) return `${messageTypeText(type)}，${summaryOf(n, names)}`
-    const ids = segmentsOf(n)
-    if (ids.length === 0) return summaryOf(n, names)
-    const text = (id: string, lead: string, tail = '') => `${lead}「${mention(id, side).name}」${tail}${versionText(mention(id, side).version)}`
-    const list = () => ids.map((id) => text(id, '')).join('、')
-    if (n.type === 'AudienceSourceNode') return text(ids[0], '進入受眾', '時')
-    if (n.type === 'ConditionNode') {
-      const only = onlySegment(condOf(n))
-      return only ? text(only.segment_id, only.is_member ? '在' : '不在', '裡') : `${summaryOf(n, names)}；用到受眾${list()}`
+    const c = n.config
+    const str = (key: string) => (typeof c[key] === 'string' ? (c[key] as string) : '')
+    const audience = (id: string, lead: string, tail = '') => {
+      const m = mention(id, side)
+      return `${lead}${quoted(m.name)}${tail}${versionText(m.version)}`
     }
-    const limit = n.type === 'EventSourceNode' ? profileFilterOf(n) : undefined
-    if (limit) {
-      const rest = { ...n, config: { ...n.config, profile_filter: null } }
-      return `${summaryOf(rest, names)}；${text(limit.segment_id, limit.is_member ? '只限' : '排除')}`
+    const tree = (w: unknown, fieldName: (ref: string) => string) =>
+      treeSentence(w, (l) => {
+        if (isSegLeaf(l)) return audience(l.segment_id, l.is_member ? '在' : '不在', '裡')
+        if (l.type !== 'attribute' || typeof l.field !== 'string') return undefined
+        return `${quoted(fieldName(l.field))}${opValueText(String(l.operator), l.value)}`
+      })
+    const event = () => {
+      const name = str('event_name')
+      const when = filterLeafCount(c.event_filter) ? `，條件：${tree(c.event_filter, (ref) => names.eventField(name, ref))}` : ''
+      return `事件${name ? quoted(names.event(name)) : ' 尚未設定'}${when}`
     }
-    return `${summaryOf(n, names)}；用到受眾${list()}`
+
+    switch (n.type) {
+      case 'EventSourceNode': {
+        const limit = profileFilterOf(n)
+        return limit ? `${event()}；${audience(limit.segment_id, limit.is_member ? '只限' : '排除')}` : event()
+      }
+      case 'AudienceSourceNode':
+        return `${audience(str('segment_id'), '進入受眾', '時')}，${durationText(c.debounce ?? 'P1D')}內再回來不算重新進入`
+      case 'WaitForEventNode':
+        return `${c.timeout ? `最多 ${durationText(c.timeout)}` : '不設時限'}，${event()}`
+      case 'ConditionNode':
+        // 直接讀設定：根是單一條件（API 建立的旅程）也要寫得出來
+        return filterLeafCount(c.condition) ? tree(c.condition, (ref) => names.condField(ref, entry[side])) : '尚未設定條件'
+      case 'SplitTestNode':
+        return `${summaryOf(n, names)}：${variantsOf(n)
+          .map((v, i) => `${v.label || `第 ${i + 1} 組`} ${v.weight}%`)
+          .join('、')}`
+      case 'SendMessageNode': {
+        const type = messageTypeOf(n)
+        return `${type ? `${messageTypeText(type)}，` : ''}範本 ${str('template_id') || '尚未填'}・管道 ${str('channel_id') || '尚未填'}`
+      }
+      default:
+        return summaryOf(n, names)
+    }
   }
 }

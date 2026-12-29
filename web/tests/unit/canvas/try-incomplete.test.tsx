@@ -50,7 +50,7 @@ describe.each(UNFILLED)('%s', (_n, unfilled) => {
   it.each(ONLY)('只有沒填完的（%s）：提示先加入條件', (_p, make) => {
     const text = show(make(unfilled))
     expect(text).not.toMatch(WRONG)
-    expect(text).toContain('先加入條件並選好欄位')
+    expect(text).toContain('先加入條件並填完')
     expect(screen.queryByRole('status')).toBeNull()
   })
 })

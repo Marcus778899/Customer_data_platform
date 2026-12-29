@@ -181,17 +181,20 @@ export function mapTree(g: FGroup, id: string, fn: (n: FNode) => FNode | null): 
 }
 
 // ---------- 白話句 ----------
-function sentenceOfWire(w: unknown, name: FieldNamer, nested = false): string {
+/** 條件樹的一句話：群組的接法固定，一個條件怎麼寫由 leaf 決定（回 undefined = 畫面無法編輯） */
+export function treeSentence(w: unknown, leaf: (l: Record<string, unknown>) => string | undefined, nested = false): string {
   if (isWireGroup(w)) {
-    const parts = w.children.map((c) => sentenceOfWire(c, name, true))
+    const parts = w.children.map((c) => treeSentence(c, leaf, true))
     if (w.op === 'NOT') return `不是（${parts.join('、')}）`
     const s = parts.join(w.op === 'AND' ? ' 且 ' : ' 或 ')
     return nested && parts.length > 1 ? `（${s}）` : s
   }
-  if (isObj(w) && w.type === 'attribute' && typeof w.field === 'string') return `「${name(w.field)}」${opValueText(String(w.operator), w.value)}`
-  return '（畫面無法編輯的條件）'
+  return (isObj(w) && leaf(w)) || '（畫面無法編輯的條件）'
 }
-export const filterSentence = (filter: unknown, name: FieldNamer = filterFieldLabel) => sentenceOfWire(filter, name)
+export const filterSentence = (filter: unknown, name: FieldNamer = filterFieldLabel) =>
+  treeSentence(filter, (l) =>
+    l.type === 'attribute' && typeof l.field === 'string' ? `「${name(l.field)}」${opValueText(String(l.operator), l.value)}` : undefined,
+  )
 
 export function filterLeafCount(filter: unknown): number {
   if (isWireGroup(filter)) return filter.children.reduce<number>((s, c) => s + filterLeafCount(c), 0)

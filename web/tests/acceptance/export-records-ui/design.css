@@ -70,7 +70,7 @@ label.ex-row:has(:disabled) { cursor: not-allowed; background: var(--color-bg); 
 .ex-row input { width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--color-primary); }
 .ex-row b, .ex-row.no > span:not(.lv) { line-height: 1.4; } .ex-row small { display: block; font-size: var(--text-sm); line-height: 1.5; color: var(--color-text-muted); text-wrap: pretty; }
 .ex-row.bad { box-shadow: inset 4px 0 0 var(--color-danger-fg); }
-.ex-ids .ex-row { grid-template-columns: 20px minmax(0, 11em) minmax(0, 1fr) 7em; }
+.ex-ids .ex-row { grid-template-columns: 20px minmax(0, 11em) minmax(0, 1fr) 8.5em; }
 .ex-ids .cov { height: 8px; border-radius: 2px; background: var(--color-neutral-bg); overflow: hidden; } .ex-ids .cov i { display: block; height: 100%; width: var(--w); background: var(--color-text); }
 .ex-ids label.ex-row:has(:checked) .cov { background: var(--color-surface); } .ex-ids label.ex-row:has(:checked) .cov i { background: var(--color-primary); }
 .ex-ids .cnt { text-align: right; font-variant-numeric: tabular-nums; } .ex-ids .cnt.zero { color: var(--color-text-muted); }
