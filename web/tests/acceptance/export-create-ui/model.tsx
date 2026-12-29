@@ -8,10 +8,10 @@ import {
 
 // ---------- 回應的種類 ----------
 export type Pre = 'ok' | 'offline' | '500' | '401' | '403'
-export type Send = '201' | 'offline' | '500' | '401' | '403' | '404' | '409v' | '409p' | '400'
+export type Send = '201' | 'offline' | '500' | '401' | '403' | '404' | '409v' | '409p' | '400' | 'csrf'
 export type Check = 'found' | 'none' | 'offline' | '500' | '401' | '403'
 export type Login = 'in' | 'offline' | '500' | '401'
-export const SENDS: Send[] = ['201', 'offline', '500', '401', '403', '404', '409v', '409p', '400']
+export const SENDS: Send[] = ['201', 'offline', '500', '401', '403', '404', '409v', '409p', '400', 'csrf']
 export const PRE_FAILS = ['offline', '500', '401', '403'] as const
 export const CHECK_FAILS = ['offline', '500', '401', '403'] as const
 export const CHECKS: Check[] = ['found', 'none', ...CHECK_FAILS]
@@ -104,7 +104,8 @@ export type Want =
 const scr = (kind: Kind): Want => ({ at: 'screen', kind })
 
 export function afterSend(run: boolean, r: Send): Want {
-  if (r === '201') return { at: 'export', which: 'new', note: false }
+  // csrf = 第一次回 CSRF_INVALID，留在原頁時自動重送一次、做成
+  if (r === '201' || r === 'csrf') return { at: 'export', which: 'new', note: false }
   if (r === 'offline') return scr('sentOffline')
   if (r === '500') return scr('sent500')
   if (r === '401') return run ? scr('blocked401') : { at: 'login' }
@@ -137,7 +138,8 @@ export function afterCheck(c: Check, sent: Body[], now: Body, then: 'stop' | Sen
 /** 假後端：讓送出的下一個 POST 回指定的結果 */
 export function arrangeSend(w: CWorld, r: Send) {
   if (r === '201') return
-  if (r === '400') {
+  if (r === 'csrf') once(w, 'POST', EXPORTS, () => problem(403, 'CSRF_INVALID'))
+  else if (r === '400') {
     once(w, 'POST', EXPORTS, () => {
       w.restrict('姓名')
       return problem(400, 'VALIDATION_FAILED')

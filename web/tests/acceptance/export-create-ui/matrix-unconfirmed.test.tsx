@@ -126,7 +126,7 @@ describe('再送一次：狀態 × 離開 × 查的回應 × 送的回應', () =
       await clickDialog('再送一次')
       await settled()
       if (c === 'none') {
-        expect(w.posts().length, '查不到才送，而且只送一次').toBe(before + 1)
+        expect(w.posts().length, '查不到才送，而且只送一次').toBe(before + (r === 'csrf' ? 2 : 1))
         const body = w.posts()[before]
         expect(body).toEqual(now)
         flow.sent.push(body)

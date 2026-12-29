@@ -57,7 +57,7 @@ describe('沒開始 × 離開 × 之後的回應', () => {
     }
     await settled()
     expect(w.calls('GET', EXPORTS).length, '沒有未確認的每次都重讀已有的').toBeGreaterThan(lists)
-    expect(w.posts().length).toBe(posts + (p === 'ok' ? 1 : 0))
+    expect(w.posts().length).toBe(posts + (p !== 'ok' ? 0 : r === 'csrf' ? 2 : 1))
     const want: Want = p === 'ok' ? afterSend(false, r) : afterPre(p, r)
     if (want.at === 'screen' && want.kind.startsWith('noAuto')) flow.open = false
     let bad = mismatches(flow, want)

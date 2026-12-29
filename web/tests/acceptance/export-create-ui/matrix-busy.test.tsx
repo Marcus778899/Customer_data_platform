@@ -140,6 +140,7 @@ async function start(w: CWorld, c: Case): Promise<{ flow: Flow; finish: () => Pr
 function sendAnswer(w: CWorld, r: Send) {
   if (r === '201') return undefined
   return () => {
+    if (r === 'csrf') return problem(403, 'CSRF_INVALID')
     if (r === '400') {
       w.restrict('姓名')
       return problem(400, 'VALIDATION_FAILED')
