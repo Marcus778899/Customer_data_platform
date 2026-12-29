@@ -127,7 +127,7 @@ table.ex-rd small { display: block; font-size: var(--text-sm); line-height: 1.5;
 /* ---------- 勾選頁的說明區塊（上線時補的，ui-ratify 追認）：頁面上方一條、右欄「還沒確認」那一塊 ---------- */
 .ex-notice, .ex-trouble { margin-bottom: var(--space-4); } .ct > .ex-trouble { margin: 0; border-radius: 0; }
 .ex-unconfirmed { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); margin-bottom: var(--space-3); }
-.ex-unconfirmed p, .ex-notice p { margin: 0; } .ex-notice .msg p + p { margin-top: var(--space-1); }
+.ex-unconfirmed p, .ex-notice p { margin: 0; } .ex-notice .msg p + p { margin-top: var(--space-2); }
 .au-pop { display: grid; gap: var(--space-2); }
 
 /* ---------- 8 匯出紀錄清單 ---------- */

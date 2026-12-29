@@ -62,7 +62,7 @@
 | 客戶頁 | 未具名、沒有旅程（`ux-customer-none`） | 兩塊各自骨架（`ux-states`） | 404、5xx、旅程紀錄單塊失敗（同） | 無（唯讀） |
 | 客戶搜尋 | 初始、查無（`ux-search`） | 搜尋中（`ux-states`） | 空白 400（`ux-search`）、5xx（`ux-states`） | 無（唯讀） |
 ## 無障礙與窄螢幕
-載入＝骨架（`role="status"`）；錯誤＝`role="alert"`＋請求編號＋重試；權限不足＝停用鈕附原因或整頁 403。對話框 `role="dialog" aria-modal`，焦點進入第一欄、Esc 取消、回到觸發鈕。圖：節點是 `<button>`，選取 `aria-pressed`；邊與裝飾 `aria-hidden`；每張圖附「文字版節點清單」。狀態一律文字＋顏色＋圖示；對比 >= 4.5:1；reduced-motion 關閉轉場。
+載入＝骨架（`role="status"`）；錯誤＝`role="alert"`＋請求編號＋重試；權限不足＝停用鈕附原因或整頁 403。對話框 `role="dialog" aria-modal`，焦點進入第一欄、Esc 取消、回到觸發鈕（其他情況照 `MASTER.md` 焦點通則）。圖：節點是 `<button>`，選取 `aria-pressed`；邊與裝飾 `aria-hidden`；每張圖附「文字版節點清單」。狀態一律文字＋顏色＋圖示；對比 >= 4.5:1；reduced-motion 關閉轉場。
 窄螢幕：≤1100px 面板排到圖下方；≤640px 工具列與按鈕堆疊、表格／矩陣轉卡片、互動元件 >= 44px；畫布以左右捲動檢視，編輯建議桌面，審核與停止在窄螢幕可完成。
 ## 自行決定
 | 項目 | 決定 |
