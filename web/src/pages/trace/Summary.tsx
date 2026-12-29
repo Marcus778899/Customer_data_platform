@@ -5,6 +5,18 @@ import { diagnosticText, type SummaryVM } from './model'
 
 const ICONS = ['pin', 'next', 'mail']
 
+/** 數字和單位不拆行 */
+const keepUnits = (text: string) =>
+  text.split(/(\d[\d,]* (?:則|筆|人))/).map((part, i) =>
+    i % 2 ? (
+      <span className="nw" key={i}>
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  )
+
 /** 首屏三問摘要卡（role=status，左側色條＝狀態色） */
 export function SummaryCard({ vm, d, now }: { vm: SummaryVM; d: EnrollmentDetail; now: Date }) {
   const [copied, setCopied] = useState(false)
@@ -24,8 +36,8 @@ export function SummaryCard({ vm, d, now }: { vm: SummaryVM; d: EnrollmentDetail
           <div>
             <h3 className="q">{r.q}</h3>
             <p className="a">
-              <strong>{r.strong}</strong>
-              {r.rest}
+              <strong>{keepUnits(r.strong)}</strong>
+              {r.rest && keepUnits(r.rest)}
             </p>
             {r.hint && <p className="hint">{r.hint}</p>}
             {i === 2 && vm.diagnostic && (

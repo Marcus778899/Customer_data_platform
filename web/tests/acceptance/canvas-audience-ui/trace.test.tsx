@@ -87,22 +87,27 @@ describe('從受眾進入', () => {
 })
 
 describe('條件步驟的受眾判斷', () => {
-  it('在／不在各一句', async () => {
+  const desc = async (want: string) => waitFor(() => {
+    const li = [...document.querySelectorAll('ol > li')].find((x) => x.textContent!.includes('分流判斷'))!
+    expect(li.querySelector('p')!.textContent).toBe(want)
+  })
+
+  it('在／不在寫在同一句，再寫整個條件的走向', async () => {
     openTrace(detail('進入沉睡客戶', { [SEG.active]: true, [SEG.vip]: false }), version('進入沉睡客戶'))
-    await waitFor(() => expect(bodyText()).toMatch(quoted('他在', NAME.active, '裡，走[「『]是[」』]。')))
-    expect(bodyText()).toMatch(quoted('他不在', NAME.vip, '裡'))
+    await desc(`判斷時他在「${NAME.active}」裡、不在「${NAME.vip}」裡。整個條件的結果是走「是」。`)
     expectNoSegmentId()
   })
 
   it('不在、走「否」', async () => {
     openTrace(detail('進入沉睡客戶', { [SEG.active]: false }, 'no'), version('進入沉睡客戶'))
-    await waitFor(() => expect(bodyText()).toMatch(quoted('他不在', NAME.active, '裡，走[「『]否[」』]。')))
+    await desc(`判斷時他不在「${NAME.active}」裡。整個條件的結果是走「否」。`)
   })
 
-  it('名稱取不到：「他在條件指定的受眾裡」', async () => {
+  it('名稱全部取不到：只寫整個條件的結果', async () => {
     openTrace(detail('進入沉睡客戶', { [SEG.gone]: true }), version('進入沉睡客戶', []))
     await steps()
-    await waitFor(() => expect(bodyText()).toContain('他在條件指定的受眾裡'))
+    await desc('整個條件的結果是走「是」。')
+    expect(bodyText()).not.toContain('條件指定的受眾')
     expectNoSegmentId()
   })
 })
