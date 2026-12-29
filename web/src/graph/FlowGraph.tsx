@@ -13,12 +13,13 @@ import {
 } from '@xyflow/react'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon as ZoomIcon } from '../components/CanvasIcons'
+import { LucideIcon } from '../components/LucideIcon'
 import { Icon } from '../pages/trace/Icons'
 import { CARD_W, pickZoom } from './card'
 import { type FlowNodeData, type GraphModel } from './model'
 import { VariantRows } from './VariantRows'
 
-const STATE_TEXT = { visited: '已經過', current: '目前位置', cancelled: '已取消', stopped: '已中止', failed: '發生問題', unvisited: '未經過', plain: '' } as const
+const STATE_TEXT = { visited: '已經過', current: '目前位置', cancelled: '已取消', unsent: '未發送', stopped: '已中止', failed: '發生問題', unvisited: '未經過', plain: '' } as const
 /** 狀態字前置圖示（與軌跡頁時間軸同一套） */
 const STATE_ICON = { visited: 'check', current: 'dot', cancelled: 'ban', stopped: 'stop', failed: 'alert' } as const
 
@@ -31,7 +32,7 @@ export const fmtCount = (n: number) => n.toLocaleString('en-US')
 function visitText(d: FlowNodeData): string | null {
   if (d.state === 'current' && d.visit) return `第 ${d.visit} 次`
   if (d.state === 'visited' && d.passes) return `第 ${d.passes} 次經過`
-  if (d.state === 'cancelled') return d.cancelNote ?? null
+  if (d.state === 'cancelled' || d.state === 'unsent') return d.cancelNote ?? null
   return null
 }
 
@@ -60,10 +61,14 @@ const StepNodeView = memo(function StepNodeView({ data }: NodeProps<StepNode>) {
     >
       <Handle type="target" position={Position.Left} isConnectable={false} />
       <span className="n-head">
-        <span className="n-cat">{categoryText}</span>
+        <span className={`n-cat${data.txn ? ' txn' : ''}`}>{categoryText}</span>
         {data.state !== 'plain' && data.state !== 'unvisited' && (
           <span className="n-state">
-            <Icon name={STATE_ICON[data.state]} size={16} strokeWidth={data.state === 'visited' || data.state === 'current' ? 3 : 2.5} />
+            {data.state === 'unsent' ? (
+              <LucideIcon name="bell-off" />
+            ) : (
+              <Icon name={STATE_ICON[data.state]} size={16} strokeWidth={data.state === 'visited' || data.state === 'current' ? 3 : 2.5} />
+            )}
             {STATE_TEXT[data.state]}
           </span>
         )}

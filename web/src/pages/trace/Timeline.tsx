@@ -1,3 +1,4 @@
+import { LucideIcon } from '../../components/LucideIcon'
 import { Icon } from './Icons'
 import type { StepVM } from './model'
 
@@ -12,12 +13,13 @@ export function Timeline({ steps }: { steps: StepVM[] }) {
         {steps.map((s) => (
           <li key={s.key} className={`step ${s.kind}`} aria-current={s.kind === 'now' ? 'step' : undefined}>
             <span className="dot">
-              <Icon name={s.kind === 'cancel' ? 'mailx' : s.icon} size={18} />
+              {s.kind === 'unsent' ? <LucideIcon name="bell-off" /> : <Icon name={s.kind === 'cancel' ? 'mailx' : s.icon} size={18} />}
             </span>
             <div className="sbody">
               <div className="stitle">
                 <strong>{s.title}</strong>
                 <span className="slab">
+                  {s.kind === 'unsent' && <LucideIcon name="bell-off" />}
                   {LABEL_ICON[s.kind] && <Icon name={LABEL_ICON[s.kind]!} size={12} strokeWidth={2.5} />}
                   {s.label}
                 </span>

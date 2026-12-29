@@ -1,6 +1,6 @@
 // 右側節點屬性面板：名稱、各型別欄位、下一步（連線）、刪除。欄位標籤同設計稿 ed-*。
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import type { Issue } from '../api/types'
+import type { Issue, MessageType } from '../api/types'
 import { AudiencePicker } from './AudiencePicker'
 import { AudienceSentence } from './AudienceSentence'
 import { CondLeafFields } from './CondLeafFields'
@@ -29,6 +29,7 @@ import {
   isSegLeaf,
   linkTargets,
   MAX_COND_DEPTH,
+  messageTypeOf,
   outputSpecs,
   parseDuration,
   profileFilterOf,
@@ -411,6 +412,7 @@ function Body({
     case 'SendMessageNode':
       return (
         <>
+          <MessageTypeField value={messageTypeOf(node)} onChange={(message_type) => cfg({ message_type })} />
           <TextField label="管道代碼" value={str('channel_id')} onChange={(v) => cfg({ channel_id: v })} hint="1 到 100 字，只能用英數字與 . _ : -。目前一律走測試管道，不會真的送出" />
           <TextField label="範本代碼" value={str('template_id')} onChange={(v) => cfg({ template_id: v })} hint="1 到 100 字，只能用英數字與 . _ : -。範本清單與預覽之後才有" />
         </>
@@ -496,6 +498,51 @@ function Body({
     default:
       return null
   }
+}
+
+const MESSAGE_TYPES = [
+  ['MARKETING', '行銷訊息', '促銷、活動、關懷。封鎖名單上的人不會收到。'],
+  ['TRANSACTIONAL', '交易通知', '訂單、出貨、驗證碼。封鎖名單上的人也會收到。'],
+] as const
+
+/** 這則是什麼訊息（設計稿 ms-*）；value = null 代表存的是不認得的值，兩個都不勾 */
+function MessageTypeField({ value, onChange }: { value: MessageType | null; onChange: (v: MessageType) => void }) {
+  const locked = useLocked()
+  const id = useId()
+  const err = value === null
+  return (
+    <>
+      <fieldset className="sup-type" aria-describedby={err ? `${id}-err` : undefined}>
+        <legend>這則是什麼訊息</legend>
+        {MESSAGE_TYPES.map(([type, title, text]) => (
+          <label key={type}>
+            <input type="radio" name={id} checked={value === type} disabled={locked} onChange={() => onChange(type)} />
+            <span>
+              <b>{title}</b>
+              <small>{text}</small>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      {err && (
+        <p className="err-text" id={`${id}-err`} role="alert">
+          請選這則是行銷訊息還是交易通知。
+        </p>
+      )}
+      {value === 'TRANSACTIONAL' && (
+        <div className="msg info">
+          <p>送審時，管理員會看到這個節點標成交易通知，並確認內容不是促銷。</p>
+        </div>
+      )}
+    </>
+  )
+}
+
+/** 「被略過時」的說明：沒接線會走「送出後」那一條（journeys.md §4.4） */
+function skippedHint(type: MessageType | null): string {
+  if (type === 'TRANSACTIONAL') return '交易通知不會因為封鎖名單被略過。'
+  const same = '不另外處理時，跟「送出後」走同一條路。'
+  return type === 'MARKETING' ? `客戶在封鎖名單上，這則就不發。${same}` : same
 }
 
 function SplitEditor({ node, cfg }: { node: DefNode; cfg: (p: Record<string, unknown>) => void }) {
@@ -608,8 +655,8 @@ export function NodePanel({
         <>
           <h3 className="sub">下一步</h3>
           {specs.map((s) => (
-            <SelectField key={s.port} port={s.port} label={s.label} value={targetOfPort(node, s.port)} onChange={(v) => onConnect(s.port, v)} hint={s.optional ? '選填。不連線時，這位客戶的旅程進度就此結束' : undefined}>
-              <option value="">{s.optional ? '不處理，旅程結束' : '（還沒接）'}</option>
+            <SelectField key={s.port} port={s.port} label={s.label} value={targetOfPort(node, s.port)} onChange={(v) => onConnect(s.port, v)} hint={s.optional ? skippedHint(messageTypeOf(node)) : undefined}>
+              <option value="">{s.optional ? '不另外處理' : '（還沒接）'}</option>
               {targets.map((t) => (
                 <option key={t.id} value={t.id}>
                   {displayName(t)}

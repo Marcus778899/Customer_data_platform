@@ -34,6 +34,7 @@ export function ActionDialogs({
         <ApproveDialog
           {...common}
           journeyId={id}
+          reviewId={rid}
           version={(detail.latest_version ?? 0) + 1}
           publishedVersion={detail.latest_version}
           hasHold={detail.has_entry_hold ?? false}

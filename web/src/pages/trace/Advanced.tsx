@@ -3,7 +3,7 @@ import type { Delivery, EnrollmentDetail, JourneyVersion, TraceEntry } from '../
 import { CodeText, KeyValues } from '../../components/KeyValues'
 import { CopyButton } from '../../components/ui'
 import { formatLocal, utcOffsetLabel } from '../../format'
-import { cancelWhy, deliveryStatusText, localizeIsoInText } from '../../plain'
+import { cancelWhy, deliveryStatusText, localizeIsoInText, messageTypeText, skipReasonText } from '../../plain'
 import { audienceOf, membershipsOf } from './model'
 
 const both = (iso: string) => `${formatLocal(iso, true)}（UTC ${iso}）`
@@ -96,6 +96,10 @@ export function Advanced({ d, def = null }: { d: EnrollmentDetail; def?: Journey
       {d.trace.map((s, i) => {
         const evaluated = evaluatedOf(s, def)
         const delivery = s.node_type === 'SendMessageNode' ? d.delivery_history.find((x) => x.trace_seq === s.seq) : undefined
+        const isSend = s.node_type === 'SendMessageNode'
+        const str = (v: unknown) => (typeof v === 'string' ? v : null)
+        const skipReason = isSend ? (delivery?.skip_reason ?? str(s.evaluated.skip_reason)) : null
+        const type = isSend ? (delivery?.message_type ?? str(s.evaluated.message_type)) : null
         return (
         <div key={s.seq} className="tech-step">
           <p>
@@ -116,6 +120,16 @@ export function Advanced({ d, def = null }: { d: EnrollmentDetail; def?: Journey
             {delivery && (
               <Row k="發送結果" className={delivery.status === 'CANCELLED' ? 'cancel-row' : undefined}>
                 {resultText(delivery)}
+              </Row>
+            )}
+            {skipReason && (
+              <Row k="未發送的原因">
+                {skipReasonText(skipReason)}（{skipReason}）
+              </Row>
+            )}
+            {type && (
+              <Row k="訊息類型">
+                {messageTypeText(type)}（{type}）
               </Row>
             )}
             {delivery?.status === 'CANCELLED' && (

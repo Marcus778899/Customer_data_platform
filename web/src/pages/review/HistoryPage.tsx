@@ -73,6 +73,7 @@ export function HistoryPage({ id }: { id: string }) {
               <p className="tl-head">
                 <strong>{r.who}</strong> {r.action}・<Time iso={r.at} />
               </p>
+              {r.transactional && <p className="tl-detail">{r.transactional}</p>}
               {r.detail && <p className="tl-detail">{r.detail}</p>}
             </li>
           ))}

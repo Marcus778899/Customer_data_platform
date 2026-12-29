@@ -16,6 +16,7 @@ export function useDraftEntries(journeyId: string) {
     entries,
     nameOf: (id: string) => info.get(id)?.name,
     loaded: !!draft.data,
+    review: draft.data?.latest_review ?? null,
     failed: !!draft.error,
     reload: draft.reload,
   }
@@ -38,6 +39,7 @@ export function ApproveCounts({
       <div className="wont fail" role="alert">
         <p>
           <b>現在查不到人數</b>核准時已經在受眾裡的人，一樣不會進入。
+          {known.has_entry_hold && '這個旅程還有客戶在等待放行，如果這次改了入口，他們也不會進入。'}
         </p>
         <button type="button" className="btn secondary sm" onClick={draft.reload}>
           再算一次

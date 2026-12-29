@@ -166,7 +166,7 @@ describe('送審前自動儲存', () => {
     await makeDirty()
     await confirmSubmit()
     await waitFor(() => expect(callsTo(ed.api, 'POST', `${DRAFT_PATH}/submit`).length).toBe(1))
-    const order = ed.api.calls.filter((c) => (c.method === 'PUT' || c.method === 'POST') && c.path.startsWith(DRAFT_PATH)).map((c) => `${c.method} ${c.path.slice(DRAFT_PATH.length)}`)
+    const order = ed.api.calls.filter((c) => (c.method === 'PUT' || c.method === 'POST') && c.path.startsWith(DRAFT_PATH) && !c.path.endsWith('/validate')).map((c) => `${c.method} ${c.path.slice(DRAFT_PATH.length)}`)
     expect(order.slice(0, 2)).toEqual(['PUT ', 'POST /submit'])
     expect((ed.api.calls.find((c) => c.path === `${DRAFT_PATH}/submit`)!.body as { revision: number }).revision).toBe(5)
     await waitFor(() => expect(bodyText()).toContain('草稿已鎖定，不能修改'))

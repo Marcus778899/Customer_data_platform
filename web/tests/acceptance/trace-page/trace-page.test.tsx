@@ -289,7 +289,7 @@ describe('詳情', () => {
     start(`/enrollments/${EID}`)
     const table = await screen.findByRole('table')
     expect(table.querySelector('caption')).toBeTruthy()
-    expect([...table.querySelectorAll('th[scope="col"]')].map((t) => t.textContent)).toEqual(['時間', '哪一步', '管道', '結果'])
+    expect([...table.querySelectorAll('th[scope="col"]')].map((t) => t.textContent)).toEqual(['時間', '哪一步', '類型', '管道', '結果'])
     for (const t of ['測試管道（不會真的送出）', '已送出', '發送失敗', '已取消', '未發送', '超過發送次數上限']) expect(table.textContent).toContain(t)
     for (const t of ['tpl_1', 'ch_mock_1', 'MOCK', 'FREQUENCY_CAP', 'idem-1']) expect(table.textContent).not.toContain(t)
   })

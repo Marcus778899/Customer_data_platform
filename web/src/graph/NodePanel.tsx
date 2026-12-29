@@ -1,5 +1,7 @@
 import type { JourneyNode, JourneyVersion, NodeStat } from '../api/types'
 import { fmtCount } from './FlowGraph'
+import { messageTypeOf } from '../canvas/model'
+import { messageTypeText } from '../plain'
 import { categoryOf, loopNodeIds, outsOf } from './model'
 
 const PORT_TEXT: Record<string, string> = {
@@ -8,7 +10,8 @@ const PORT_TEXT: Record<string, string> = {
   occurred: '事件發生',
   timeout: '逾時',
   next: '繼續',
-  sent: '已發送',
+  sent: '送出後',
+  skipped: '被略過時',
 }
 export const portText = (port: string) => PORT_TEXT[port] ?? port
 
@@ -31,6 +34,9 @@ export function NodePanel({
   }
   const outs = Object.entries(outsOf(node))
   const inLoop = loopNodeIds(def).has(node.id)
+  const isSend = node.type === 'SendMessageNode'
+  const type = isSend ? messageTypeOf(node) : null
+  const skipped = stat?.out_ports?.skipped ?? 0
   return (
     <aside className="side-panel node-panel" aria-label={name}>
       <div className="ph">
@@ -40,7 +46,12 @@ export function NodePanel({
         </button>
       </div>
       <p className="muted">
-        {categoryOf(node.type)[1]}節點・<span className="mono">{node.type}</span>
+        {categoryOf(node.type)[1]}節點
+        {isSend ? type && `・${messageTypeText(type)}` : (
+          <>
+            ・<span className="mono">{node.type}</span>
+          </>
+        )}
       </p>
       {inLoop && <p className="muted">這個節點在迴圈裡，同一位客戶可能經過多次。</p>}
       {stat && (
@@ -53,7 +64,23 @@ export function NodePanel({
           <dd>{fmtCount(stat.current)}</dd>
         </dl>
       )}
-      {outs.length > 0 && (
+      {isSend && stat && (
+        <>
+          <h3 className="sec">離開時走的出口（人次）</h3>
+          <dl className="kv">
+            <dt>已排入發送</dt>
+            <dd>{fmtCount(stat.out_ports?.sent ?? 0)}</dd>
+            {(type !== 'TRANSACTIONAL' || skipped > 0) && (
+              <>
+                <dt>未發送（在封鎖名單上）</dt>
+                <dd>{fmtCount(skipped)}</dd>
+              </>
+            )}
+          </dl>
+          {type !== 'TRANSACTIONAL' && <p className="muted">排入後才被封鎖的，仍算在「已排入發送」；有沒有送出，看客戶的旅程進度。</p>}
+        </>
+      )}
+      {!(isSend && stat) && outs.length > 0 && (
         <>
           <h3 className="sec">{stat ? '離開時走的出口（人次）' : '出口'}</h3>
           <ul className="plain-list">
