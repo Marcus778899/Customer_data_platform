@@ -315,12 +315,10 @@ table.idt th, table.idt td { padding-left: 0; padding-right: var(--space-2); } t
 table.fm-list td strong.fm-raw { color: var(--color-text); } .cd-sub .seg { margin-bottom: var(--space-2); } .cd-sub .cs + .cs { margin-top: var(--space-2); }
 .au-desc { margin: var(--space-1) 0 0; text-wrap: pretty; } .deb input.d, .deb select { min-height: 44px; }
 
-/* 13 ui-ratify 第 2 輪（ratify-v0.5.0.md V-2～V-5，前端整段貼到 app.css 最後） */
+/* 13 ui-ratify 第 2 輪（ratify-v0.5.0.md V-2～V-4，前端整段貼到 app.css 最後） */
 /* V-2 審核頁兩個以上的入口：符合任一個就會進入，要看得出是兩件事 */
 .rv-who > :is(.au-say, .cd-ref) + .au-say { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
 /* V-3 請求編號放不下就整段換行，不從四個字中間折 */
 .msg .mono.nw { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 /* V-4 最後一行不留孤字 */
-.err-text, .sdesc { text-wrap: pretty; }
-/* V-5 條件列的說明：間距交給 .leaf 的 gap */
-.leaf > :is(.hint, .err-text) { margin: 0; }
+.ferr, .err-text, .sdesc { text-wrap: pretty; }
