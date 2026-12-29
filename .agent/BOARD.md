@@ -185,7 +185,7 @@
 | audience-perf-release | backend | in-progress | 0 | JIT 修正用正式程式確認通過（4b55dca）：單人判斷第 95 百分位 2.2 秒 → 5～9 毫秒，其他沒有變慢；大資料量指令清單寫好，等甲方約時間（約 3 小時，其中約 1.5 小時電腦要獨占） |
 | submit-check-api | backend | done | 1 | PR #488 |
 | member-check-jit-fix | backend | done | 1 | PR #492 |
-| ratify-journey-ui | frontend | in-progress | 0 | #495：驗收測試照仲裁修正並重新鎖定（e0671f6，65 條待實作），frontend 改審核頁差異表中 |
+| ratify-journey-ui | frontend | done | 0 | PR #503 |
 | ratify-forms-ui | frontend | done | 0 | PR #500 |
 | ratify-trace-ui | frontend | done | 0 | PR #498 |
 
@@ -365,6 +365,8 @@
 - 做 #493 時一起定（ratify-forms-ui qa）：指定退訂欄位、移除、標記封鎖的對話框關掉再打開後，要不要記得先前那一次結果不明；現在只有放行、解除、整批解除會記得，標記封鎖重開後遇到 404 會寫「沒有加入」。manager 2026-12-29 裁定 ratify-forms-ui 照現況、不擴大範圍
 - uat 要看（放行、封鎖、匯出、受眾，.agent/reports/ratify-forms-ui.review.md 第 6 節 10 項，等 ratify-journey-ui 合併後）：匯出上方兩段與右欄底色、三種放行對話框、改型別被擋、指定退訂欄位的藍底提示、只用鍵盤移除與復原、Safari 的「⋯」、真的斷網與後端 5xx、換頁進等待放行不會閃很多次、生日條件用真資料。下一張 designer 單：請求編號兩種寫法要不要統一；「不篩選了」按下後焦點不見（併入 #471）
 - 發版前請 security 一起看（ratify-journey-ui 仲裁）：審核頁的差異表會寫出條件的值，可能是個資；檢視者以上本來就讀得到草稿與版本，權限沒有放寬。下一張 designer 單：把仲裁檔第 4 節（A5-4 與三處補句）貼進 docs/ui/ratify-v0.5.0.md；第一次送審沒有上一版時「這次有沒有換版本看不出來」要不要改短；受眾條件句讀不到的說明
+- 開 #502 時：接點與窮舉表照 .agent/reports/ratify-journey-ui.review.md 第 8 節；範圍加上建議 1（節點與旅程設定同時改時，審核頁完全沒提再次進入、達標、隨時退出有改），順手做建議 5（補 3 條單元測試）、6（4 處收成一份）。要先由 designer 定句子。uat 要看（畫布與審核頁）：同檔第 8 節 10 項。下一張 designer 單：同檔建議 2～4。contract-tidy-2：同檔建議 7（is_control 省略、null、false 都不是對照組；選填設定寫 null 等於省略）
+- 開 #502 時另加（ratify-journey-ui qa，.agent/reports/ratify-journey-ui.qa.md）：建議 1（第 5 節前六條各補一條測試）、建議 2（比較兩格是否一樣時不含受眾名稱與版本）、建議 4（節點 ID 相同但種類換掉也要列為修改）。下一張 designer 單：A/B 加、拿掉對照組要不要寫出「對照組」
 
 ## 注意事項（踩過的坑）
 
