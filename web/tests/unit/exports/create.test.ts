@@ -5,10 +5,11 @@ import type { ExportList, FieldDefinition, NewExportBody } from '../../../src/ap
 import {
   afterCheck, afterClose, afterLogin, afterSend, canResend, compareVersion, consentText, contentKey, dropUnusable, droppedText,
   findMine, flowText, judgeRail, preFailure, runOf, sameExport,
-  type Flow, type RailInput, type Run, type TextContext, type Why,
+  consentLine, groupFields, inOrder, isAuto, listAnd, NOT_SENT, noticeText, REMIND,
+  type Content, type Flow, type RailInput, type Run, type TextContext, type Why,
 } from '../../../src/pages/exports/create'
 
-const err = (status: number, code = 'X') => new ApiError(status, code, 'm', status ? 'REQ-1' : undefined)
+const err = (status: number, code = 'X') => new ApiError(status, code, status ? 'REQ-1' : null)
 const OFFLINE = err(0, 'NETWORK')
 const E500 = err(500, 'INTERNAL')
 const E401 = err(401, 'UNAUTHENTICATED')
@@ -253,5 +254,96 @@ describe('定案 2.2、2.3：那一句', () => {
   it('不確定的那幾句都不叫人重新整理', () => {
     const why: Why = { kind: 'rejected', error: err(422) }
     expect(say({ step: 'blocked', why, run })).not.toContain('重新整理')
+  })
+})
+
+describe('定案 1.2：按不了時寫的那一句', () => {
+  it.each<[Partial<RailInput>, string]>([
+    [{ waiting: true }, '算好就可以按。'],
+    [{ waiting: true, checked: false }, '至少勾一種聯絡方式，才算得出名單有幾人。'],
+    [{ previewError: err(503, 'AUDIENCE_QUERY_TIMEOUT'), checked: false }, '至少勾一種聯絡方式才能做。'],
+    [{ previewError: E500 }, '算出人數才能匯出。'],
+  ])('%#', (input, text) => {
+    expect(rail(input).text).toBe(text)
+  })
+  it.each(['CSRF_INVALID', 'SOMETHING'])('403 %s 不是角色問題，走「算不出來」', (code) => {
+    expect(rail({ previewError: err(403, code) })).toMatchObject({ kind: 'failed', text: '算出人數才能匯出。' })
+  })
+})
+
+describe('畫面順序與確認框的句子', () => {
+  it('屬性分組：一般與內部一起，個資、高度敏感各一組', () => {
+    const groups = groupFields([field('a', 'PII'), field('b', 'INTERNAL'), field('c', 'RESTRICTED'), field('d', 'PUBLIC')])
+    expect(groups.plain.map((f) => f.field_id)).toEqual(['b', 'd'])
+    expect(groups.pii.map((f) => f.field_id)).toEqual(['a'])
+    expect(groups.restricted.map((f) => f.field_id)).toEqual(['c'])
+  })
+  it('聯絡方式照畫面順序，不照勾的順序', () => {
+    expect(inOrder(new Set(['DEVICE_ID', 'EMAIL', 'PHONE']))).toEqual(['EMAIL', 'PHONE', 'DEVICE_ID'])
+  })
+  it('個資欄名用頓號與「和」', () => {
+    expect([listAnd([]), listAnd(['Email']), listAnd(['Email', '手機', '姓名'])]).toEqual(['', 'Email', 'Email、手機和姓名'])
+  })
+  const content = (people: number | null, consentUnknown: number): Content => ({ body, people, consentUnknown, headers: [], pii: [] })
+  it.each([
+    [90, 0, ''],
+    [90, 5, '其中 5 人不知道有沒有同意收行銷訊息'],
+    [90, 90, '全部都不知道有沒有同意收行銷訊息'],
+    [null, 0, ''],
+  ] as const)('放 %s 人、%s 人不知道', (people, unknown, text) => {
+    expect(consentLine(content(people, unknown))).toBe(text)
+  })
+  it('登入提醒', () => {
+    expect(REMIND).toBe('要重新輸入密碼的話，登入後先到「匯出紀錄」看有沒有這一份。')
+  })
+})
+
+describe('那一句的其他細節', () => {
+  it('「還沒看到」比的是最後一次送出的那一份', () => {
+    const last = { ...body, attributes: [] }
+    const two = { ...run, sent: [body, last] }
+    expect(say({ step: 'unseen', run: two }, ctx({ now: contentKey(last) }))).toContain('查過了，還沒看到這次的名單。')
+    expect(say({ step: 'unseen', run: two }, ctx({ now: contentKey(body) }))).toContain('先前送出的那一份還沒看到。')
+  })
+  it('受眾已刪除、還沒送過', () => {
+    expect(say({ step: 'unstarted', why: { kind: 'deleted' } })).toBe(
+      '這個受眾已經被刪除，沒有開始製作。以前匯出過的名單和紀錄不受影響。',
+    )
+  })
+  it('正在製作中是提醒，不是錯誤', () => {
+    const first: Flow = { step: 'unstarted', why: { kind: 'inProgress' } }
+    expect(say(first)).toBe('你已經有一份「沉睡」正在製作，這次沒有另外開始。做完再匯出下一份。')
+    expect(flowText(first, ctx())!.tone).toBe('warn')
+    expect(flowText({ ...first, step: 'blocked', run }, ctx())!.tone).toBe('warn')
+  })
+  it('400 欄位還在重讀：先只寫沒有開始', () => {
+    const flow: Flow = { step: 'blocked', why: { kind: 'invalid', error: err(400) }, run }
+    expect(say(flow, ctx({ fields: { phase: 'reading', dropped: null } }))).toBe(
+      '這次沒有開始製作。先前送出的那一次還沒看到，再送一次會先查一遍。',
+    )
+  })
+  it('要提醒先看匯出紀錄的只有：不確定又過期、有未確認時被 401 擋', () => {
+    const remind = (flow: Flow) => !!flowText(flow, ctx())!.remind
+    expect(remind({ step: 'unsure', how: 'login', error: E401, run })).toBe(true)
+    expect(remind({ step: 'blocked', why: { kind: 'login' }, run })).toBe(true)
+    expect(remind(preFailure(E401))).toBe(false)
+  })
+  it('伺服器回過話的那幾句帶請求編號', () => {
+    const id = (flow: Flow) => flowText(flow, ctx())!.error?.requestId
+    expect(id({ step: 'unsure', how: 'sent', error: E500, run })).toBe('REQ-1')
+    expect(id({ step: 'unsure', how: 'check', error: E500, run })).toBe('REQ-1')
+    expect(id(preFailure(E500))).toBe('REQ-1')
+    expect(id({ step: 'unstarted', why: { kind: 'rejected', error: err(422) } })).toBe('REQ-1')
+  })
+  it('版本、欄位、其他 4xx 自動關掉對話框；其餘留著', () => {
+    const error = err(422)
+    expect([isAuto({ kind: 'conflict' }), isAuto({ kind: 'invalid', error }), isAuto({ kind: 'rejected', error })]).toEqual([true, true, true])
+    expect([isAuto({ kind: 'login' }), isAuto({ kind: 'deleted' }), isAuto({ kind: 'server', error })]).toEqual([false, false, false])
+  })
+  it('頁面上方那一句（沒有未確認時的寫法）', () => {
+    expect(noticeText({ kind: 'conflict' }, ctx()).lead).toBe('還沒有開始製作。')
+  })
+  it('換新值被擋、沒送成', () => {
+    expect(NOT_SENT.lead).toBe('這次沒有開始製作。')
   })
 })

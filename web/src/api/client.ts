@@ -124,6 +124,8 @@ interface Options {
   pageOn403?: Gate
   /** 超過就放棄，當成連不上 */
   timeoutMs?: number
+  /** 換 CSRF 後自動重送的前一刻問一次；false = 不送（例：已經離開那一頁） */
+  mayResend?: () => boolean
 }
 
 /** 每次送出前讀 cookie 當下的值，不快取（契約 §1.1） */
@@ -173,10 +175,13 @@ async function request<T>(method: string, path: string, opts: Options = {}): Pro
   let res = await send(method, path, opts)
   let err: ApiError | null = res.ok ? null : await toError(res)
   // CSRF_INVALID：重取 /auth/me 換新 cookie 值後，原請求重試一次（仍失敗就交給畫面）
+  // 換新沿用原請求的時間上限；送出的前一刻 mayResend 說不行就不送，交出原本那個錯誤
   if (err && method !== 'GET' && opts.csrf !== false && err.status === 403 && err.code === 'CSRF_INVALID') {
-    await getMe()
-    res = await send(method, path, opts)
-    err = res.ok ? null : await toError(res)
+    await request<CurrentUser>('GET', '/api/v1/auth/me', { redirectOn401: false, timeoutMs: opts.timeoutMs })
+    if (!opts.mayResend || opts.mayResend()) {
+      res = await send(method, path, opts)
+      err = res.ok ? null : await toError(res)
+    }
   }
   if (err) {
     if (err.status === 401 && err.code !== 'INVALID_CREDENTIALS' && passes(opts.redirectOn401)) notifyUnauthorized()
@@ -407,7 +412,7 @@ export const shareExport = (id: string, name: string, redirectOn401 = true) =>
   request<ExportList>('PUT', `${oneExport(id)}/readers/${enc(name)}`, { redirectOn401, timeoutMs: EXPORT_TIMEOUT_MS })
 export const unshareExport = (id: string, name: string, redirectOn401 = true) =>
   request<ExportList>('DELETE', `${oneExport(id)}/readers/${enc(name)}`, { redirectOn401, timeoutMs: EXPORT_TIMEOUT_MS })
-export const previewExport = (body: { segment_id: string; identifiers: IdentifierType[] }, stay: Stay = {}) =>
+export const previewExport = (body: { segment_id: string; identifiers: IdentifierType[] }, stay: Stay & Pick<Options, 'mayResend'> = {}) =>
   request<ExportPreview>('POST', `${exportPath}/preview`, { ...stay, body, pageOn403: false, timeoutMs: EXPORT_READ_TIMEOUT_MS })
-export const createExport = (body: NewExportBody, stay: Stay = {}) =>
+export const createExport = (body: NewExportBody, stay: Stay & Pick<Options, 'mayResend'> = {}) =>
   request<ExportList>('POST', exportPath, { ...stay, body, timeoutMs: EXPORT_TIMEOUT_MS })

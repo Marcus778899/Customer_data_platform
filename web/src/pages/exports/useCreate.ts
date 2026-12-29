@@ -1,5 +1,5 @@
 // 建立這一段的狀態（定案第 2 節）：讀已有的、送、查、重新登入都在這裡。每個 await 之後先看還在不在這一頁。
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { createExport, listExports, type ApiError } from '../../api/client'
 import type { ExportList, NewExportBody } from '../../api/types'
 import { navigate } from '../../router'
@@ -24,6 +24,10 @@ const QUIET = { redirectOn401: false, pageOn403: false }
 
 export function useCreate(segmentId: string, userId: string, { goneRef, unconfirmedRef, stay, loginStay }: PageStay, onAuto: (why: Why) => void) {
   const [flow, setFlowState] = useState<Flow>({ step: 'idle' })
+  /** 按鍵與非同步的結果讀這份：畫面還沒更新完時，flow 還是上一次的 */
+  const flowRef = useRef<Flow>(flow)
+  /** 第一次送出被擋在換新值那一步：回到確認內容，要說沒有開始 */
+  const [notSent, setNotSent] = useState(false)
   const [dialog, setDialog] = useState<OpenDialog | null>(null)
   const [doing, setDoing] = useState<Doing | null>(null)
   const [loginError, setLoginError] = useState<ApiError | null>(null)
@@ -36,6 +40,7 @@ export function useCreate(segmentId: string, userId: string, { goneRef, unconfir
     void guarded(async () => {
       setDoing(kind)
       setLoginError(null)
+      setNotSent(false)
       try {
         await work()
       } finally {
@@ -43,12 +48,18 @@ export function useCreate(segmentId: string, userId: string, { goneRef, unconfir
       }
     })
 
-  const apply = (next: Flow) => {
+  /** 狀態只從這裡寫 */
+  const setFlow = (next: Flow) => {
+    flowRef.current = next
     unconfirmedRef.current = runOf(next) !== null
     setFlowState(next)
+  }
+
+  const apply = (next: Flow) => {
+    setFlow(next)
     if ((next.step === 'unstarted' || next.step === 'blocked') && isAuto(next.why)) {
       setDialog(null)
-      if (next.step === 'unstarted') setFlowState({ step: 'idle' })
+      if (next.step === 'unstarted') setFlow({ step: 'idle' })
       onAuto(next.why)
     }
   }
@@ -64,7 +75,7 @@ export function useCreate(segmentId: string, userId: string, { goneRef, unconfir
     }
     let made: ExportList
     try {
-      made = await createExport(now, { redirectOn401 })
+      made = await createExport(now, { redirectOn401, mayResend: () => !goneRef.current })
     } catch (e) {
       if (goneRef.current) return
       const next = afterSend(previous, now, known, asApiError(e))
@@ -72,7 +83,7 @@ export function useCreate(segmentId: string, userId: string, { goneRef, unconfir
       apply({ step: 'idle' })
       setDialog((d) => d && { ...d, confirming: true })
       // 換 CSRF 途中的 401 不會自己到登入頁：問一次，真的過期就會過去
-      if (!asked) await relogin(stay)
+      if (!asked && (await relogin(stay)) !== 'out' && !goneRef.current) setNotSent(true)
       return
     }
     if (!goneRef.current) go(made.export_id, false)
@@ -109,7 +120,7 @@ export function useCreate(segmentId: string, userId: string, { goneRef, unconfir
   const send = (content: Content) => {
     setDialog((d) => d && { ...d, confirming: false })
     run('sending', async () => {
-      const previous = runOf(flow)
+      const previous = runOf(flowRef.current)
       if (previous) return look(previous, content.body, true)
       let known: Set<string>
       try {
@@ -125,7 +136,7 @@ export function useCreate(segmentId: string, userId: string, { goneRef, unconfir
 
   /** now = 畫面現在會送的內容 */
   const check = (now: NewExportBody) => {
-    const of = runOf(flow)
+    const of = runOf(flowRef.current)
     if (of) run('checking', () => look(of, now, false))
   }
 
@@ -133,12 +144,12 @@ export function useCreate(segmentId: string, userId: string, { goneRef, unconfir
     run('login', async () => {
       const result = await relogin(loginStay)
       if (goneRef.current) return
-      const next = afterLogin(flow, result)
+      const next = afterLogin(flowRef.current, result)
       if (next === 'failed') setLoginError(result as ApiError)
       else if (next === 'confirm') {
         apply({ step: 'idle' })
         setDialog((d) => d && { ...d, confirming: true })
-      } else if (next === 'check') await look(runOf(flow)!, now, false)
+      } else if (next === 'check') await look(runOf(flowRef.current)!, now, false)
     })
 
   /** 「看正在製作的那一份」：查不到就到匯出紀錄 */
@@ -157,17 +168,18 @@ export function useCreate(segmentId: string, userId: string, { goneRef, unconfir
 
   const open = (content: Content) => {
     setLoginError(null)
+    setNotSent(false)
     setDialog({ content, confirming: true })
   }
 
   /** 取消、關閉、Esc 唯一的出口 */
   const leave = () => {
-    const out = afterClose(flow, sending.current)
+    const out = afterClose(flowRef.current, sending.current)
     if (!out) return
     setDialog(null)
-    setFlowState(out.flow)
+    setFlow(out.flow)
     if (out.deleted) setDeleted(true)
   }
 
-  return { flow, dialog, doing, loginError, deleted, open, leave, send, check, login, findPreparing }
+  return { flow, dialog, doing, loginError, notSent, deleted, open, leave, send, check, login, findPreparing }
 }

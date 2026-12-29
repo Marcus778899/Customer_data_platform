@@ -5,7 +5,7 @@ import type { ExportPreview, IdentifierType } from '../../api/types'
 import { AppLink } from '../../components/AppLink'
 import { LucideIcon } from '../../components/LucideIcon'
 import { IDENTIFIER_HEADERS, type Consent, type Verdict } from './create'
-import { num, type LoginCheck } from './model'
+import { isForbidden, isLogin, num, type LoginCheck } from './model'
 import { ReqId } from './ReqId'
 import { LoginTrouble } from './Trouble'
 import { Waterfall } from './Waterfall'
@@ -50,6 +50,7 @@ export function Rail({
   dataIdentifiers,
   error,
   checked,
+  computing,
   consent,
   columns,
   unconfirmed,
@@ -66,6 +67,8 @@ export function Rail({
   dataIdentifiers: IdentifierType[]
   error: ApiError | undefined
   checked: boolean
+  /** 人數還沒回來；跟能不能按是兩回事（重讀失敗時也可能還在算） */
+  computing: boolean
   consent: Consent
   columns: Column[]
   unconfirmed: boolean
@@ -75,7 +78,7 @@ export function Rail({
   onLogin: () => Promise<LoginCheck>
 }) {
   const c = data?.counts
-  const waiting = verdict.kind === 'wait'
+  const waiting = verdict.kind === 'wait' || computing
   const nobody = verdict.kind === 'nobody'
   const compared = dataIdentifiers.length > 0 && checked
   const stale = !error && waiting && compared
@@ -94,11 +97,11 @@ export function Rail({
     const slow = error.code === 'AUDIENCE_QUERY_TIMEOUT'
     head = (
       <p className="ct-n">
-        <strong className="none">{slow ? '這次算太久，沒有算出來' : error.status === 403 || error.status === 401 ? '沒有算出來' : '暫時算不出人數'}</strong>
+        <strong className="none">{slow ? '這次算太久，沒有算出來' : isForbidden(error) || isLogin(error) ? '沒有算出來' : '暫時算不出人數'}</strong>
       </p>
     )
     if (error.status === 401) note = <LoginTrouble onLogin={onLogin} onIn={onRecount} />
-    else if (error.status !== 403) {
+    else if (!isForbidden(error)) {
       note = (
         <p className="ct-note err" role="alert">
           {slow ? '受眾人數多或條件複雜時會這樣。' : error.status === 0 ? '連不上伺服器。' : '伺服器暫時無法回應。'}
@@ -152,6 +155,8 @@ export function Rail({
     )
   }
 
+  /** 匯出鈕下面那一句；有未確認時不寫「按下去會再請你確認」 */
+  const why = nobody || (unconfirmed && verdict.kind === 'ready') ? '' : verdict.text
   const exportLabel = verdict.kind === 'ready' || verdict.kind === 'empty' ? `匯出 ${num(c!.exported)} 人…` : '匯出…'
 
   return (
@@ -206,7 +211,7 @@ export function Rail({
         {verdict.kind === 'tooSlow' ? (
           <>
             {checked && <p className="ex-gapb">不等人數也可以先做，做好後、下載前就看得到少了誰。</p>}
-            <button {...off(canExport, ' secondary')} onClick={() => canExport && onExport()}>
+            <button {...off(canExport, ' secondary')} onClick={() => !unconfirmed && onExport()}>
               不等人數，直接做…
             </button>
           </>
@@ -215,12 +220,12 @@ export function Rail({
             回受眾看條件
           </AppLink>
         ) : (
-          <button {...off(canExport)} aria-describedby="ex-go-why" onClick={() => !unconfirmed && onExport()}>
+          <button {...off(canExport)} aria-describedby={why ? 'ex-go-why' : undefined} onClick={() => !unconfirmed && onExport()}>
             <LucideIcon name="file-down" />
             {exportLabel}
           </button>
         )}
-        {!nobody && verdict.text && !(unconfirmed && verdict.kind === 'ready') && <p id="ex-go-why">{verdict.text}</p>}
+        {why && <p id="ex-go-why">{why}</p>}
       </div>
     </section>
   )

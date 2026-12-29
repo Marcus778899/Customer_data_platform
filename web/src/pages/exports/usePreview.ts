@@ -33,7 +33,7 @@ export function usePreview(segmentId: string, identifiers: IdentifierType[], { s
         asked = true
         return stay.redirectOn401()
       }
-      previewExport({ segment_id: segmentId, identifiers: ids }, { redirectOn401 }).then(
+      previewExport({ segment_id: segmentId, identifiers: ids }, { redirectOn401, mayResend: () => live }).then(
         (data) => {
           if (!live) return
           const next = { want, identifiers: ids, data }

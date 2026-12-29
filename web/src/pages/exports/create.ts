@@ -79,7 +79,7 @@ export interface Verdict {
 const NEED = '至少勾一種聯絡方式，才算得出名單有幾人。'
 export function judgeRail({ previewError, rereadFailed, waiting, checked, counts }: RailInput): Verdict {
   const off = (kind: RailKind, text: string): Verdict => ({ kind, enabled: false, text })
-  if (previewError?.status === 403) return off('role', '你的角色已經不能匯出名單。請管理員來做。')
+  if (previewError && isForbidden(previewError)) return off('role', '你的角色已經不能匯出名單。請管理員來做。')
   if (rereadFailed) return off('rereadFailed', '讀到新的條件才能匯出。')
   if (waiting) return off('wait', checked ? '算好就可以按。' : NEED)
   if (previewError?.code === 'AUDIENCE_QUERY_TIMEOUT') {
@@ -309,6 +309,9 @@ export function flowText(flow: Flow, ctx: TextContext): Said | null {
       return autoText(why, ctx, again)
   }
 }
+
+/** 第一次送出時換新值被擋、人還登入著或問不到：伺服器已經拒絕，沒有送成 */
+export const NOT_SENT: Said = { tone: 'error', lead: '這次沒有開始製作。', rest: '可以再按一次。' }
 
 /** 沒開始的自動關掉（版本、欄位、其他 4xx）放在頁面上方的那一句 */
 export const noticeText = (why: Why, ctx: TextContext) => autoText(why, ctx, false)

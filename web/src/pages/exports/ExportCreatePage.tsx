@@ -11,7 +11,7 @@ import { navigate } from '../../router'
 import { useFetch } from '../../useFetch'
 import { AdminOnly } from './AdminOnly'
 import {
-  canResend, consentText, contentKey, droppedText, fieldName, flowText, IDENTIFIER_HEADERS, inOrder, isAuto, judgeRail, noticeText, runOf,
+  canResend, changedBy, consentText, contentKey, droppedText, fieldName, flowText, IDENTIFIER_HEADERS, inOrder, isAuto, judgeRail, NOT_SENT, noticeText, runOf,
   type Content, type Said, type TextContext, type Why,
 } from './create'
 import { CreateDialog } from './CreateDialog'
@@ -115,7 +115,7 @@ function Create({ id }: { id: string }) {
   const [seen, setSeen] = useState(0)
   if (source.changes !== seen) {
     setSeen(source.changes)
-    if (notice?.kind !== 'conflict' && !blockedAuto) {
+    if (notice?.kind !== 'conflict') {
       setNotice({ kind: 'version' })
       attributes.clearDropped()
     }
@@ -206,7 +206,7 @@ function Create({ id }: { id: string }) {
   }
   const onExport = () => {
     if (verdict.enabled) return openDialog()
-    if (!checked && (verdict.kind === 'none' || verdict.kind === 'wait')) {
+    if (!checked && (verdict.kind === 'none' || verdict.kind === 'wait' || verdict.kind === 'tooSlow')) {
       setMissing(true)
       firstBox.current?.focus()
     }
@@ -214,18 +214,16 @@ function Create({ id }: { id: string }) {
 
   // ---------- 頁面上方：換版、409、欄位被取消 ----------
   let top: Said | null = null
-  if (blockedAuto) top = said
-  else if (attributes.dropped && notice?.kind !== 'invalid') {
+  if (attributes.dropped && notice?.kind !== 'invalid') {
     top = { tone: 'warn', lead: '', rest: droppedText(attributes.dropped) }
   } else if (notice?.kind === 'version') {
-    const who = audience.updated_by ? `剛被${audience.updated_by.display_name}改過` : '剛用管理金鑰改過'
     top = {
       tone: 'warn',
-      lead: `「${audience.name}」${who}，`,
+      lead: `「${audience.name}」${changedBy(ctx.audience.who)}，`,
       rest: `現在是第 ${version} 版。條件已經換成新的，請先看過再匯出。勾選都還在。`,
     }
-  } else if (notice) top = noticeText(notice, ctx)
-  const conflictShown = top !== null && (blockedAuto ? flow.why.kind : notice?.kind) === 'conflict'
+  } else if (notice) top = blockedAuto && notice === flow.why ? said : noticeText(notice, ctx)
+  const conflictShown = top !== null && notice?.kind === 'conflict'
 
   const { rereadError } = source
   let reread = null
@@ -255,7 +253,7 @@ function Create({ id }: { id: string }) {
     const lookup = flow.step === 'unsure' && !login
     unconfirmedBox = (
       <Unconfirmed
-        said={blockedAuto ? null : said}
+        said={blockedAuto && top === said ? null : said}
         loginText={create.loginError && uncheckedText(create.loginError)}
         label={login ? '重新登入' : lookup ? '查結果' : '再送一次'}
         enabled={login || lookup || canResend(verdict)}
@@ -327,7 +325,7 @@ function Create({ id }: { id: string }) {
         <div>
           <PickIdentifiers
             picked={chosen}
-            counts={shownData?.counts}
+            counts={previewError ? undefined : shownData?.counts}
             computing={!preview.current}
             missing={missing}
             locked={unsure}
@@ -345,6 +343,7 @@ function Create({ id }: { id: string }) {
             dataIdentifiers={shownIdentifiers}
             error={previewError}
             checked={checked}
+            computing={!preview.current}
             consent={shownData ? consentText(shownData.counts.consent_unknown, shownData.counts.exported, ruleCount) : 'none'}
             columns={columns}
             unconfirmed={run !== null || create.doing !== null}
@@ -361,13 +360,13 @@ function Create({ id }: { id: string }) {
           <br />
           {previewError ? (
             '沒有算出來'
-          ) : verdict.kind === 'wait' ? (
+          ) : verdict.kind === 'wait' || !data ? (
             '計算中'
           ) : !checked ? (
             '先勾聯絡方式'
           ) : (
             <>
-              <strong>{num(data?.counts.exported ?? 0)}</strong> 人
+              <strong>{num(data.counts.exported)}</strong> 人
             </>
           )}
         </p>
@@ -386,7 +385,7 @@ function Create({ id }: { id: string }) {
         <CreateDialog
           name={audience.name}
           flow={flow}
-          said={dialog.confirming && !run ? null : said}
+          said={dialog.confirming && !run ? (create.notSent ? NOT_SENT : null) : said}
           dialog={dialog}
           doing={create.doing}
           loginText={create.loginError && uncheckedText(create.loginError)}
