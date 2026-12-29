@@ -211,7 +211,7 @@ export function Rail({
         {verdict.kind === 'tooSlow' ? (
           <>
             {checked && <p className="ex-gapb">不等人數也可以先做，做好後、下載前就看得到少了誰。</p>}
-            <button {...off(canExport, ' secondary')} onClick={() => !unconfirmed && onExport()}>
+            <button {...off(canExport, ' secondary')} aria-describedby={why ? 'ex-go-why' : undefined} onClick={() => !unconfirmed && onExport()}>
               不等人數，直接做…
             </button>
           </>

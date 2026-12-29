@@ -62,4 +62,31 @@ describe('右欄', () => {
     rail({ unconfirmed: true })
     expect(screen.getByRole('button', { name: /匯出 9 人/ }).getAttribute('aria-describedby')).toBeNull()
   })
+
+  describe('人數回不是角色問題的 403', () => {
+    const refused = () => {
+      const error = new ApiError(403, 'CSRF_INVALID', 'req-403')
+      rail({ verdict: judgeRail({ previewError: error, rereadFailed: false, waiting: false, checked: true }), data: undefined, error })
+    }
+    it('標題是「暫時算不出人數」', () => {
+      refused()
+      expect(screen.getByText('暫時算不出人數')).toBeTruthy()
+    })
+    it('下面寫伺服器暫時無法回應與請求編號', () => {
+      refused()
+      const note = screen.getByRole('alert').textContent
+      expect(note).toContain('伺服器暫時無法回應。')
+      expect(note).toContain('請求編號：req-403')
+    })
+  })
+
+  it.each([
+    [false, '至少勾一種聯絡方式才能做。'],
+    [true, null],
+  ])('「不等人數，直接做…」（有勾：%s）的說明指向下面那一句', (checked, text) => {
+    const error = new ApiError(503, 'AUDIENCE_QUERY_TIMEOUT', null)
+    rail({ verdict: judgeRail({ previewError: error, rereadFailed: false, waiting: false, checked }), data: undefined, checked, error })
+    const id = screen.getByRole('button', { name: '不等人數，直接做…' }).getAttribute('aria-describedby')
+    expect(id ? document.getElementById(id)?.textContent : null).toBe(text)
+  })
 })
