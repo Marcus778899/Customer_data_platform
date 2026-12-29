@@ -50,6 +50,11 @@ public final class SharedContainers {
         }
     }
 
+    /** 共用的 PostgreSQL 容器（要在容器裡跑 {@code psql} 腳本的測試用；不要停它或改全域設定）。 */
+    public static PostgreSQLContainer postgres() {
+        return PgHolder.INSTANCE;
+    }
+
     /**
      * 回傳 DynamicPropertyRegistrar：建立專屬 database 與 vhost 並登記連線屬性。
      *
