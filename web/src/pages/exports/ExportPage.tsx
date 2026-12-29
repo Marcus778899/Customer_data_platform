@@ -1,6 +1,6 @@
 // 一份名單（設計稿 ed-*、dl-*、ob-*）
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { checkSession, listExportEvents, listOutboundReaders } from '../../api/client'
+import { listExportEvents, listOutboundReaders } from '../../api/client'
 import type { ExportEvent, ExportList, ExportView } from '../../api/types'
 import { useAuth } from '../../auth'
 import { AppLink } from '../../components/AppLink'
@@ -8,7 +8,6 @@ import { LucideIcon } from '../../components/LucideIcon'
 import { Crumbs } from '../../components/Shell'
 import { usePagedList } from '../../hooks'
 import { useFetch } from '../../useFetch'
-import { asApiError } from '../suppressions/model'
 import { StayFlash } from '../suppressions/StayFlash'
 import { AdminOnly } from './AdminOnly'
 import { Advanced, ColumnsCard } from './Columns'
@@ -16,7 +15,8 @@ import { DownloadNotice } from './DownloadNotice'
 import { EventLog } from './EventLog'
 import { Lifeline } from './Lifeline'
 import { LoadError } from './LoadError'
-import { badge, noticeHolds, num, shortDay, when, type LoginCheck, type ReaderKind } from './model'
+import { relogin } from './LoginButton'
+import { badge, noticeHolds, num, shortDay, when, type ReaderKind } from './model'
 import { Outbound, type ReaderAct } from './Outbound'
 import { ReaderDialog } from './ReaderDialog'
 import { ShareDialog } from './ShareDialog'
@@ -114,6 +114,8 @@ function Loaded({ id, view, data }: { id: string; view: ExportView; data: Return
   const [relogged, setRelogged] = useState(0)
   const h1 = useRef<HTMLHeadingElement>(null)
   useEffect(() => h1.current?.focus(), [])
+  /** 建立時查到的是先前送出的那一份，內容跟剛才畫面上的不同 */
+  const [earlier] = useState(() => (window.history.state as { earlier?: unknown } | null)?.earlier === true)
 
   // 焦點只在這裡安置：對話框關掉、「不確定」的內容換了、重新登入收掉提示後，
   // 原本有焦點的按鈕可能已經不在，放到一直都在的標題
@@ -132,17 +134,6 @@ function Loaded({ id, view, data }: { id: string; view: ExportView; data: Return
     clearFinished()
     void download.download()
   }
-  /** 重新登入：session 真的過期就照既有處理到登入頁 */
-  const relogin = async (): Promise<LoginCheck> => {
-    try {
-      await checkSession()
-      return 'in'
-    } catch (err) {
-      const failed = asApiError(err)
-      return failed.status === 401 ? 'out' : failed
-    }
-  }
-
   /** 「更新畫面」：讀成功才收掉下載提示 */
   const refreshPage = () =>
     void refresh('notice').then((ok) => {
@@ -200,6 +191,11 @@ function Loaded({ id, view, data }: { id: string; view: ExportView; data: Return
   return (
     <>
       {crumbs(e.segment_name)}
+      {earlier && (
+        <div className="msg warn ex-notice" role="status">
+          <p>這是先前送出的那一份，條件或欄位跟你剛才畫面上的不同。要照剛才的做，請再匯出一次。</p>
+        </div>
+      )}
       {finished && (
         <div className="msg success flash" role="status">
           <p>

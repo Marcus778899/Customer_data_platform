@@ -85,6 +85,34 @@ function Row({
   )
 }
 
+/** 不知道誰讀得到時的那張卡；登入檢查的說明跟著這張卡一起消失 */
+function DoubtCard({ doubt, onRetry, onLogin }: { doubt: Doubt; onRetry: () => void; onLogin: () => Promise<LoginCheck> }) {
+  const session = useLoginCheck(onLogin, onRetry)
+  const about = doubt.name ? ` ${doubt.name} 讀不讀得到` : '誰讀得到'
+  const unsure = knowledge(doubt) === 'unsure'
+  const { error } = doubt
+  const login = error !== undefined && isLogin(error)
+  const forbidden = error !== undefined && isForbidden(error)
+  const why = !error ? '' : login ? '登入已經過期，' : forbidden ? '你的角色已經不能看匯出紀錄，' : '現在讀不到最新狀態，'
+  return (
+    <div className="card msg" role="status">
+      <p>
+        {unsure ? `${why}還不確定${about}這份名單。` : `正在確認${about}這份名單…`}
+        {forbidden && '要確認請找管理員。'}
+      </p>
+      {login && session.text && <p>{session.text}</p>}
+      {unsure && login && <p>{session.button(false, true)}</p>}
+      {unsure && !login && !forbidden && (
+        <p>
+          <button type="button" className="btn secondary" onClick={onRetry}>
+            重試
+          </button>
+        </p>
+      )}
+    </div>
+  )
+}
+
 export function Outbound({
   e,
   readers,
@@ -105,7 +133,6 @@ export function Outbound({
   readers: readonly OutboundReader[] | undefined
   onAct: (act: ReaderAct) => void
 }) {
-  const session = useLoginCheck(onLogin, onRetry)
   if (e.status === 'EXPIRED' || !e.expires_at) {
     return (
       <section className="ex-sec">
@@ -120,40 +147,23 @@ export function Outbound({
   }
   const expires = e.expires_at
   if (doubt) {
-    const about = doubt.name ? ` ${doubt.name} 讀不讀得到` : '誰讀得到'
     const unsure = knowledge(doubt) === 'unsure'
     const { error } = doubt
-    const login = error !== undefined && isLogin(error)
-    const forbidden = error !== undefined && isForbidden(error)
-    const why = !error ? '' : login ? '登入已經過期，' : forbidden ? '你的角色已經不能看匯出紀錄，' : '現在讀不到最新狀態，'
+    const stuck = error !== undefined && (isLogin(error) || isForbidden(error))
     return (
       <section className="ex-sec">
         <div className="au-h">
           <h2 tabIndex={-1} ref={heading}>
             放到出件區
           </h2>
-          {unsure && !login && !forbidden && (
+          {unsure && !stuck && (
             <button type="button" className="btn secondary" onClick={() => onAct({ kind: 'share' })}>
               <LucideIcon name="plus" />
               放給一個帳號…
             </button>
           )}
         </div>
-        <div className="card msg" role="status">
-          <p>
-            {unsure ? `${why}還不確定${about}這份名單。` : `正在確認${about}這份名單…`}
-            {forbidden && '要確認請找管理員。'}
-          </p>
-          {login && session.text && <p>{session.text}</p>}
-          {unsure && login && <p>{session.button(false, true)}</p>}
-          {unsure && !login && !forbidden && (
-            <p>
-              <button type="button" className="btn secondary" onClick={onRetry}>
-                重試
-              </button>
-            </p>
-          )}
-        </div>
+        <DoubtCard doubt={doubt} onRetry={onRetry} onLogin={onLogin} />
       </section>
     )
   }

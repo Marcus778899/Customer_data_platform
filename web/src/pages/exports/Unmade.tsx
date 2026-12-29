@@ -44,7 +44,7 @@ export function Preparing({ retrying }: { retrying: boolean }) {
 export function Failed({ e }: { e: ExportList }) {
   const segment = `/audience/${encodeURIComponent(e.segment_id)}`
   const again = (secondary: boolean) => (
-    <AppLink className={`btn${secondary ? ' secondary' : ''}`} to={`${segment}/export`}>
+    <AppLink className={`btn${secondary ? ' secondary' : ''}`} to={`${segment}/export`} state={{ columns: e.columns }}>
       再做一次
     </AppLink>
   )

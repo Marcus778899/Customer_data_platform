@@ -17,6 +17,7 @@ import { Crumbs } from '../../components/Shell'
 import { Skeleton } from '../../components/ui'
 import { useFetch } from '../../useFetch'
 import { DeleteAudienceDialog } from './DeleteAudienceDialog'
+import { ExportAction } from './ExportAction'
 import { LoadFailed } from './LoadFailed'
 import { MoreMenu } from './MoreMenu'
 import { UsedBy } from './UsedBy'
@@ -61,12 +62,16 @@ function View({ audience }: { audience: Audience }) {
             {audience.description && <p className="au-desc">{audience.description}</p>}
           </div>
           <div className="jh-acts">
+            <ExportAction segmentId={id} user={user} />
             {canEdit ? (
               <>
                 <AppLink className="btn" to={`/audience/${encodeURIComponent(id)}/edit`}>
                   {edit}
                 </AppLink>
-                <MoreMenu onDelete={() => setDeleting(true)} />
+                <MoreMenu
+                  onDelete={() => setDeleting(true)}
+                  exportsTo={user.role === 'ADMIN' ? `/exports?segment_id=${encodeURIComponent(id)}` : undefined}
+                />
               </>
             ) : (
               <button type="button" className="btn" aria-disabled="true" aria-describedby="au-why">
@@ -75,9 +80,14 @@ function View({ audience }: { audience: Audience }) {
             )}
           </div>
         </div>
+        {user.role === 'EDITOR' && (
+          <p className="jh-why" id="au-export-why">
+            匯出名單只有管理員可以操作。
+          </p>
+        )}
         {!canEdit && (
           <p className="jh-why" id="au-why">
-            檢視者只能查看。要修改請找編輯者或管理員。
+            你的角色是檢視者。編輯受眾請找編輯者或管理員，匯出名單請找管理員。
           </p>
         )}
       </div>

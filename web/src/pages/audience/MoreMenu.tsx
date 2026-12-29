@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { AppLink } from '../../components/AppLink'
 import { LucideIcon } from '../../components/LucideIcon'
 
 /** 「⋯」收不常用的動作 */
-export function MoreMenu({ onDelete }: { onDelete: () => void }) {
+export function MoreMenu({ onDelete, exportsTo }: { onDelete: () => void; exportsTo?: string }) {
   const [open, setOpen] = useState(false)
   return (
     <div
@@ -15,6 +16,11 @@ export function MoreMenu({ onDelete }: { onDelete: () => void }) {
       </button>
       {open && (
         <div className="au-pop">
+          {exportsTo && (
+            <AppLink className="btn secondary" to={exportsTo}>
+              匯出過的名單
+            </AppLink>
+          )}
           <button
             type="button"
             className="btn danger"

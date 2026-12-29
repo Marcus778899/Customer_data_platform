@@ -131,6 +131,8 @@ export interface Opts {
   suppressedSince?: number | null
   audiences?: Record<string, string>
   before?: (w: World) => void
+  /** export-create-ui 補的端點：回 null 就照原本的處理 */
+  extra?: (c: Call) => Response | null
 }
 
 let unlisten: (() => void) | null = null
@@ -240,7 +242,7 @@ export function open(opts: Opts = {}): World {
       body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
     }
     const over = overrides.find((o) => o.method === method && o.path === url.pathname)
-    const res: Response | Promise<Response> | null = over ? over.h(call) : handle(call)
+    const res: Response | Promise<Response> | null = over ? over.h(call) : (opts.extra?.(call) ?? handle(call))
     if (res) api.calls.push(call)
     const out = Promise.resolve(res ?? inner(input, init))
     const signal = init?.signal
