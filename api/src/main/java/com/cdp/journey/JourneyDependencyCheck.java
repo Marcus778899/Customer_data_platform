@@ -32,6 +32,9 @@ public class JourneyDependencyCheck {
     private static final String PROPERTIES = "properties.";
     private static final String TRIGGER = "trigger.properties.";
     private static final int MAX_DEPTH = 10;
+    private static final String NO_EVENT_AUDIENCE_ENTRY =
+            "條件用到事件的屬性，但這個旅程用受眾進入，沒有事件可以比對。請改選客戶資料的欄位，或移除這個條件。";
+    private static final String NO_EVENT_SELECTED = "條件用到事件的屬性，但還沒選進入旅程的事件。請先選事件。";
 
     private final FieldStore fields;
     private final AudienceVersions audiences;
@@ -56,7 +59,11 @@ public class JourneyDependencyCheck {
         }
         List<Issue> issues = new ArrayList<>();
         for (Use use : uses(definition)) {
-            dictionary(use, carried, admin).ifPresent(
+            // 只有 trigger.properties 會沒有事件可比對，這時不查字典
+            Optional<String> problem = use.events().isEmpty()
+                    ? Optional.of(noEventMessage(definition))
+                    : dictionary(use, carried, admin);
+            problem.ifPresent(
                     message -> issues.add(new Issue(use.field(), message, null, use.nodeId())));
         }
         audienceIssues(definition, issues);
@@ -110,6 +117,16 @@ public class JourneyDependencyCheck {
         return scope + "/" + event + "/" + key;
     }
 
+    /** journeys.md §4.2 判斷順序表第 2、3 列（第 1 列有事件可比對，走一般的字典檢查）。 */
+    private static String noEventMessage(Map<String, Object> definition) {
+        Set<Object> types = list(definition.get("nodes")).stream()
+                .<Object>map(n -> map(n).get("type"))
+                .collect(Collectors.toSet());
+        return !types.contains("EventSourceNode") && types.contains("AudienceSourceNode")
+                ? NO_EVENT_AUDIENCE_ENTRY
+                : NO_EVENT_SELECTED;
+    }
+
     private Optional<String> dictionary(Use use, Set<String> carried, boolean admin) {
         if (use.scope() == null) {
             String name = use.events().get(0);
@@ -149,7 +166,7 @@ public class JourneyDependencyCheck {
 
     /** 訊息裡的主詞：客戶屬性是「欄位」，事件屬性帶上所屬事件。畫面原樣顯示，所以用顯示名稱。 */
     private String subject(Use use, String label) {
-        if (use.scope() != FieldScope.EVENT || use.events().isEmpty()) {
+        if (use.scope() != FieldScope.EVENT) {
             return "欄位「" + label + "」";
         }
         String events = use.events().stream()
@@ -223,7 +240,7 @@ public class JourneyDependencyCheck {
             Map<?, ?> leaf, String path, String nodeId, List<String> sources, List<Use> out) {
         String trigger = key(leaf, TRIGGER);
         if (trigger != null) {
-            // 沒有事件來源時沒有任何事件能提供這個屬性
+            // sources 是空的 = 沒有任何事件能提供這個屬性
             out.add(new Use(FieldScope.EVENT, sources, trigger, path + ".field", nodeId));
             return;
         }
