@@ -22,7 +22,7 @@ describe('導覽', () => {
       expect(nav.textContent).toContain('資料設定')
       expect(within(nav).getByRole('link', { name: '欄位管理' }).getAttribute('aria-current')).toBe('page')
       expect(within(nav).getByRole('link', { name: '封鎖名單' }).getAttribute('aria-current')).toBeNull()
-      expect(nav.textContent).not.toMatch(/匯出/)
+      expect(within(nav).getByRole('link', { name: '匯出紀錄' }).getAttribute('aria-current')).toBeNull()
     }
     expect(main()).not.toMatch(/封鎖名單|匯出名單/)
   })
@@ -45,6 +45,7 @@ describe('導覽', () => {
     start('/account/password')
     await sideNav()
     expect(screen.queryByRole('link', { name: '欄位管理' })).toBeNull()
+    expect(screen.queryByRole('link', { name: '匯出紀錄' })).toBeNull()
     expect(document.body.textContent).toContain('資料設定')
     expect(screen.getAllByRole('link', { name: '封鎖名單' }).length).toBeGreaterThan(0)
   })
