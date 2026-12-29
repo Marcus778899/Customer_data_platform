@@ -1,7 +1,9 @@
 // 名單人數：現在會給幾人，旁邊從受眾一路減下來（設計稿 ed-ready、ed-counts、ed-expired）
 import type { CSSProperties, ReactNode } from 'react'
+import type { ApiError } from '../../api/client'
 import type { ExportList } from '../../api/types'
 import { noIdentifierText, nowCount, num, percent, shortDay } from './model'
+import { ReqId } from './ReqId'
 
 function Bar({ w, r, end }: { w: number; r?: number; end?: boolean }) {
   return (
@@ -93,10 +95,14 @@ export function Summary({
   e,
   suppressedSince,
   onRecount,
+  recounting,
+  recountFailed,
 }: {
   e: ExportList
   suppressedSince: number | null
   onRecount: () => void
+  recounting: boolean
+  recountFailed: ApiError | null
 }) {
   const c = e.counts
   if (!c) return null
@@ -128,9 +134,21 @@ export function Summary({
         </p>
         <p>{text}</p>
         {!gone && suppressedSince === null && (
-          <button type="button" className="btn link sm" onClick={onRecount}>
-            再算一次
+          <button
+            type="button"
+            className={`btn link sm${recounting ? ' btn-busy' : ''}`}
+            aria-disabled={recounting || undefined}
+            aria-busy={recounting || undefined}
+            onClick={onRecount}
+          >
+            {recounting ? '重新計算中…' : '再算一次'}
           </button>
+        )}
+        {recountFailed && (
+          <p role="alert">
+            沒有更新到，這裡是先前讀到的內容。
+            <ReqId error={recountFailed} />
+          </p>
         )}
       </div>
       <div>

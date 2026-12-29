@@ -8,6 +8,7 @@ import { LucideIcon } from '../../components/LucideIcon'
 import { Crumbs } from '../../components/Shell'
 import { usePagedList } from '../../hooks'
 import { useFetch } from '../../useFetch'
+import { asApiError } from '../suppressions/model'
 import { StayFlash } from '../suppressions/StayFlash'
 import { AdminOnly } from './AdminOnly'
 import { Advanced, ColumnsCard } from './Columns'
@@ -15,7 +16,7 @@ import { DownloadNotice } from './DownloadNotice'
 import { EventLog } from './EventLog'
 import { Lifeline } from './Lifeline'
 import { LoadError } from './LoadError'
-import { badge, num, shortDay, when } from './model'
+import { badge, noticeHolds, num, shortDay, when, type ReaderKind } from './model'
 import { Outbound, type ReaderAct } from './Outbound'
 import { ReaderDialog } from './ReaderDialog'
 import { ShareDialog } from './ShareDialog'
@@ -35,21 +36,10 @@ export function ExportPage({ id }: { id: string }) {
 const crumbs = (name: string) => <Crumbs items={[{ label: '匯出紀錄', to: '/exports' }, { label: name }]} />
 
 function One({ id }: { id: string }) {
-  const { view, error, finished, apply, reload, clearFinished } = useExport(id)
+  const data = useExport(id)
+  const { view, error, reload } = data
 
-  if (view) {
-    return (
-      <Loaded
-        id={id}
-        view={view}
-        retrying={error !== undefined}
-        finished={finished}
-        apply={apply}
-        reload={() => void reload()}
-        clearFinished={clearFinished}
-      />
-    )
-  }
+  if (view) return <Loaded id={id} view={view} data={data} />
   if (error?.status === 404) {
     return (
       <>
@@ -92,25 +82,17 @@ function One({ id }: { id: string }) {
   )
 }
 
-type Flash = { text: string; rest?: string }
+type Flash = { id: number; kind: ReaderKind; name: string }
 
-function Loaded({
-  id,
-  view,
-  retrying,
-  finished,
-  apply,
-  reload,
-  clearFinished,
-}: {
-  id: string
-  view: ExportView
-  retrying: boolean
-  finished: ExportView | undefined
-  apply: (view: ExportView) => void
-  reload: () => void
-  clearFinished: () => void
-}) {
+const FLASH: Record<ReaderKind, (name: string) => [string, string?]> = {
+  share: (name) => [`${name} 現在讀得到這份名單了。`, '要停止就按「收回」。'],
+  reshare: (name) => [`${name} 現在讀得到這份名單了。`, '要停止就按「收回」。'],
+  unshare: (name) => ['已經收回。', `${name} 再來讀就讀不到這份名單。`],
+  remove: (name) => [`已經移除 ${name}。`],
+}
+
+function Loaded({ id, view, data }: { id: string; view: ExportView; data: ReturnType<typeof useExport> }) {
+  const { error, finished, doubt, refreshing, stale, ticket, apply, applyWrite, markDoubt, reload, refresh, clearFinished } = data
   const { user } = useAuth()
   const e = view.export
   const listed = e.status === 'READY' || e.status === 'EXPIRED'
@@ -120,48 +102,74 @@ function Loaded({
   const readers = useFetch(e.status === 'READY' ? loadReaders : null)
   const [act, setAct] = useState<ReaderAct | null>(null)
   const [flash, setFlash] = useState<Flash | null>(null)
+  const flashes = useRef(0)
+  const [loginFailed, setLoginFailed] = useState(false)
   const h1 = useRef<HTMLHeadingElement>(null)
   useEffect(() => h1.current?.focus(), [])
 
-  const download = useDownload(id, user.user_id, { fresh: apply, started: log.reload })
+  // 重讀到的清單跟提示說的不一樣了，收掉（不是藏起來，之後也不再出現）
+  if (flash && !noticeHolds(flash.kind, flash.name, e.readers)) setFlash(null)
+
+  const download = useDownload(id, user.user_id, { ticket, fresh: apply, started: log.reload })
 
   const startDownload = () => {
-    setFlash(null)
+    setLoginFailed(false)
     clearFinished()
     void download.download()
   }
-  /** 重新登入：讓既有的 401 處理帶到登入頁（登入後回這一頁）；其實還登入著就更新畫面 */
-  const login = () => {
-    void getExport(id).then(
-      (fresh) => {
-        download.dismiss()
-        apply(fresh)
-      },
-      () => undefined,
-    )
+  /** 重新登入：session 真的過期時，既有的 401 處理會帶到登入頁；其實還登入著就更新畫面 */
+  const login = async () => {
+    const at = ticket()
+    try {
+      const fresh = await getExport(id)
+      apply(fresh, at)
+      log.reload()
+      readers.reload()
+      download.dismiss()
+      setAct(null)
+      return true
+    } catch (err) {
+      return asApiError(err).status === 401
+    }
   }
 
-  const after = (changed: boolean) => {
-    setAct(null)
-    if (!changed) return
-    reload()
+  /** 「更新畫面」：讀成功才收掉下載提示 */
+  const refreshPage = () =>
+    void refresh('notice').then((ok) => {
+      if (!ok) return
+      download.dismiss()
+      log.reload()
+    })
+
+  const reread = () => {
+    void reload()
     log.reload()
     readers.reload()
   }
-  const done = (next: ExportList, name: string) => {
-    const kind = act?.kind
+  const after = (changed: boolean, update?: { name: string | null }) => {
     setAct(null)
-    apply({ export: next, suppressed_since: view.suppressed_since })
+    if (update) markDoubt(update.name)
+    if (changed) reread()
+  }
+  const done = (next: ExportList, name: string) => {
+    const kind = act!.kind
+    setAct(null)
+    applyWrite(next)
     log.reload()
     readers.reload()
-    download.dismiss()
-    setFlash(
-      kind === 'unshare'
-        ? { text: '已經收回。', rest: `${name} 再來讀就讀不到這份名單。` }
-        : kind === 'remove'
-          ? { text: `已經移除 ${name}。` }
-          : { text: `${name} 現在讀得到這份名單了。`, rest: '要停止就按「收回」。' },
-    )
+    setFlash({ id: ++flashes.current, kind, name })
+  }
+  const open = (next: ReaderAct) => {
+    setFlash(null)
+    setAct(next)
+  }
+  const handlers = {
+    ticket,
+    onFresh: apply,
+    onDone: done,
+    onUnsure: markDoubt,
+    onLogin: login,
+    onClose: after,
   }
 
   const b = badge(e)
@@ -169,6 +177,7 @@ function Loaded({
   const locked = csvOff || download.busy !== null
   const preparing = download.busy === 'download'
   const readerList = readers.data?.items ?? readers.last?.items
+  const [flashTitle, flashRest] = flash ? FLASH[flash.kind](flash.name) : []
 
   return (
     <>
@@ -186,25 +195,23 @@ function Loaded({
       {download.notice && (
         <DownloadNotice
           notice={download.notice}
-          again={download.busy === 'again'}
+          state={{
+            again: download.busy === 'again',
+            refreshing: refreshing === 'notice',
+            refreshFailed: stale?.from === 'notice' ? stale.error : null,
+            loginFailed,
+          }}
           on={{
             close: download.dismiss,
             again: () => void download.again(),
             retry: startDownload,
-            refresh: () => {
-              download.dismiss()
-              reload()
-              log.reload()
+            refresh: refreshPage,
+            login: () => {
+              setLoginFailed(false)
+              void login().then((ok) => setLoginFailed(!ok))
             },
-            login,
           }}
         />
-      )}
-      {flash && (
-        <StayFlash key={flash.text} onClose={() => setFlash(null)}>
-          <b>{flash.text}</b>
-          {flash.rest}
-        </StayFlash>
       )}
       <div className="jh notabs">
         <div className="jh-top">
@@ -262,7 +269,7 @@ function Loaded({
 
       {e.status === 'PREPARING' && (
         <>
-          <Preparing retrying={retrying} />
+          <Preparing retrying={error !== undefined} />
           <ColumnsCard e={e} />
         </>
       )}
@@ -274,11 +281,30 @@ function Loaded({
       )}
       {listed && (
         <>
-          <Summary e={e} suppressedSince={view.suppressed_since} onRecount={reload} />
+          <Summary
+            e={e}
+            suppressedSince={view.suppressed_since}
+            onRecount={() => void refresh('recount')}
+            recounting={refreshing === 'recount'}
+            recountFailed={stale?.from === 'recount' ? stale.error : null}
+          />
           <Lifeline key={e.status} e={e} />
           <div className="au-ed">
             <div>
-              <Outbound e={e} readers={readerList} onAct={setAct} />
+              {flash && (
+                <StayFlash key={flash.id} onClose={() => setFlash(null)}>
+                  <b>{flashTitle}</b>
+                  {flashRest}
+                </StayFlash>
+              )}
+              <Outbound
+                e={e}
+                readers={readerList}
+                // 對話框還開著時背後不換畫面；關掉才顯示「正在確認」
+                doubt={act ? undefined : doubt}
+                onRetry={reread}
+                onAct={open}
+              />
               <EventLog e={e} log={log} />
             </div>
             <div className="au-side">
@@ -289,10 +315,8 @@ function Loaded({
         </>
       )}
 
-      {act?.kind === 'share' && <ShareDialog e={e} onFresh={apply} onDone={done} onClose={after} />}
-      {act && act.kind !== 'share' && (
-        <ReaderDialog e={e} kind={act.kind} share={act.share} onFresh={apply} onDone={done} onClose={after} />
-      )}
+      {act?.kind === 'share' && <ShareDialog view={view} {...handlers} />}
+      {act && act.kind !== 'share' && <ReaderDialog e={e} kind={act.kind} share={act.share} {...handlers} />}
     </>
   )
 }

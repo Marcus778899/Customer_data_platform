@@ -74,8 +74,8 @@ export type Failure =
   | 'unsure'
   | 'rejected'
 
-export function judgeFailure(e: ApiError, wasUnsure: boolean): Failure {
-  if (isLogin(e)) return wasUnsure ? 'login' : 'redirect'
+export function judgeFailure(e: ApiError, sentBefore: boolean): Failure {
+  if (isLogin(e)) return sentBefore ? 'login' : 'redirect'
   if (isForbidden(e)) return 'forbidden'
   if (e.code === 'OUTBOUND_READER_NOT_FOUND') return 'noReader'
   if (e.code === 'OUTBOUND_READER_REVOKED') return 'revoked'
@@ -107,6 +107,85 @@ export function noAccountText(readers: readonly OutboundReader[], shares: readon
 /** 「沒有人讀得到」的那一筆，有同名而且可用的新帳號才能重新放 */
 export const canShareAgain = (share: ExportShare, readers: readonly OutboundReader[]) =>
   share.status === 'MISSING' && readers.some((r) => r.name === share.name && r.status === 'ACTIVE')
+
+// ---------- 誰的結果算數 ----------
+
+/**
+ * 取號：讀取在「送出時」、寫入在「收到回應時」、結果不明在「判定時」。
+ * 比畫面上那一份舊的結果，成功或失敗一律丟掉；丟掉的不影響還在路上的其他讀取。
+ */
+export function createClock() {
+  let issued = 0
+  let shown = 0
+  return {
+    ticket: () => ++issued,
+    accept(at: number) {
+      if (at < shown) return false
+      shown = at
+      return true
+    },
+  }
+}
+
+// ---------- 出件區知不知道誰讀得到 ----------
+
+/** 有過不明的寫入（或按了「關閉並更新」）之後，下一次讀取成功之前 */
+export interface Doubt {
+  name: string | null
+  failed: boolean
+}
+
+export type Knowledge = 'known' | 'checking' | 'unsure'
+
+export const knowledge = (doubt: Doubt | undefined): Knowledge => (!doubt ? 'known' : doubt.failed ? 'unsure' : 'checking')
+
+/** 成功提示說的事，重讀到的清單還是不是這樣 */
+export function noticeHolds(kind: ReaderKind, name: string, shares: readonly ExportShare[]) {
+  const share = shares.find((s) => s.name === name)
+  return kind === 'share' || kind === 'reshare' ? share?.status === 'ACTIVE' : share === undefined
+}
+
+// ---------- 對話框打開之後 ----------
+
+export type ReaderKind = 'share' | 'reshare' | 'remove' | 'unshare'
+
+export interface DialogRead {
+  view: Read<ExportView>
+  /** 只有放與重新放要帳號清單 */
+  readers?: Read<readonly OutboundReader[]>
+}
+
+export type DialogState =
+  | { kind: 'loading' | 'login' | 'forbidden' | 'expired' | 'unusable' | 'ready' }
+  | { kind: 'error'; error: ApiError }
+  | { kind: 'changed'; why: 'shared' | 'revoked' | 'gone' | 'active' }
+
+export function judgeDialog(kind: ReaderKind, read: DialogRead | null, opened?: ExportShare): DialogState {
+  if (!read) return { kind: 'loading' }
+  const errors = [read.view.error, read.readers?.error].filter((e): e is ApiError => e !== undefined)
+  if (errors.some(isLogin)) return { kind: 'login' }
+  if (errors.some(isForbidden)) return { kind: 'forbidden' }
+  if (read.view.error?.status === 404) return { kind: 'unusable' }
+  const e = read.view.ok?.export
+  if (e?.status === 'EXPIRED') return { kind: 'expired' }
+  if (e && e.status !== 'READY') return { kind: 'unusable' }
+  if (errors.length > 0 || !e) return { kind: 'error', error: errors[0] }
+  if (kind === 'reshare') {
+    const reader = read.readers?.ok?.find((r) => r.name === opened?.name)
+    if (!reader) return { kind: 'changed', why: 'gone' }
+    const state = accountState(reader, e.readers)
+    if (state === 'shared' || state === 'revoked') return { kind: 'changed', why: state }
+  }
+  if (kind === 'remove' && opened?.status !== 'ACTIVE' && e.readers.some((s) => s.name === opened?.name && s.status === 'ACTIVE')) {
+    return { kind: 'changed', why: 'active' }
+  }
+  return { kind: 'ready' }
+}
+
+/** 收回是讓人停止讀取：還沒讀完、讀不到都照常可以送 */
+export function maySend(kind: ReaderKind, state: DialogState['kind']) {
+  return state === 'ready' || (kind === 'unshare' && (state === 'loading' || state === 'error'))
+}
 
 // ---------- 顯示 ----------
 

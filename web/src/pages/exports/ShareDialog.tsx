@@ -1,15 +1,13 @@
 // 放給一個帳號（設計稿 ob-share、ob-errors）
 import { useEffect, useRef, useState } from 'react'
-import type { ApiError } from '../../api/client'
-import type { ExportList, ExportView, OutboundReader } from '../../api/types'
+import type { ExportList, ExportView } from '../../api/types'
 import { Dialog } from '../review/Dialog'
 import { DialogButton } from '../suppressions/DialogButton'
-import { asApiError } from '../suppressions/model'
-import { Note } from '../suppressions/Note'
 import { useRefocus } from '../suppressions/useSending'
 import { FailureNote } from './FailureNote'
-import { accountState, day, noAccountText, nowCount, num, selectable } from './model'
-import { readBoth } from './readers'
+import { accountState, day, judgeDialog, noAccountText, nowCount, num, selectable } from './model'
+import { useDialogRead } from './readers'
+import { LoginButtons, ReadProblem } from './ReadProblem'
 import { useReaderSend } from './useReaderSend'
 
 const NOTE = {
@@ -19,56 +17,42 @@ const NOTE = {
   revoked: '帳號已撤銷，不能登入',
 }
 
-type Data = { view: ExportView; readers: OutboundReader[] }
+export interface DialogHandlers {
+  ticket: () => number
+  onFresh: (view: ExportView, at: number) => void
+  onDone: (e: ExportList, name: string) => void
+  onUnsure: (name: string) => void
+  onLogin: () => Promise<boolean>
+  /** changed = 送出過要重讀；update = 按了「關閉並更新」，重讀回來前不知道誰讀得到 */
+  onClose: (changed: boolean, update?: { name: string | null }) => void
+}
 
 export function ShareDialog({
-  e,
+  view: page,
+  ticket,
   onFresh,
   onDone,
+  onUnsure,
+  onLogin,
   onClose,
-}: {
-  e: ExportList
-  onFresh: (view: ExportView) => void
-  onDone: (e: ExportList, name: string) => void
-  /** changed = 送出過，呼叫端要重讀 */
-  onClose: (changed: boolean) => void
-}) {
-  const id = e.export_id
-  const [data, setData] = useState<Data | null>(null)
-  const [error, setError] = useState<ApiError | null>(null)
+}: { view: ExportView } & DialogHandlers) {
+  const id = page.export.export_id
   const [chosen, setChosen] = useState<string | null>(null)
-  const { failed, send, busy, sending, attempted, unsure } = useReaderSend(id, 'PUT', onDone)
+  const { failed, send, busy, sending, sent } = useReaderSend(id, 'PUT', { done: onDone, unsure: onUnsure })
+  const { read, load } = useDialogRead({ id, withReaders: true, sent, ticket, onFresh })
+  const state = judgeDialog('share', read)
   const list = useRef<HTMLUListElement>(null)
   const focused = useRef(false)
 
-  async function load() {
-    setError(null)
-    try {
-      const next = await readBoth(id, { pageOn403: false, redirectOn401: !unsure.current })
-      setData(next)
-      onFresh(next.view)
-    } catch (err) {
-      setError(asApiError(err))
-    }
-  }
-
-  const opened = useRef(false)
-  useEffect(() => {
-    if (opened.current) return
-    opened.current = true
-    void load()
-  })
-
-  const gone = failed && ['expired', 'unusable', 'forbidden', 'login'].includes(failed.kind)
-  const stale = data && data.view.export.status !== 'READY' ? data.view.export.status : null
-  const notFound = error?.code === 'EXPORT_NOT_FOUND'
-  const unknown = failed?.kind === 'unsure'
-  const view = gone ? 'gone' : unknown ? 'unsure' : stale || notFound ? 'stale' : error ? 'error' : data ? 'form' : 'loading'
-  const anchor = useRefocus(view)
+  /** 送出後帳號找不到或剛撤銷：要看重讀的結果 */
+  const rereading = failed?.kind === 'noReader' || failed?.kind === 'revoked'
+  const sendFailed = failed && !rereading && failed.kind !== 'unsure' ? failed : null
+  const shown = sendFailed ? 'failed' : failed?.kind === 'unsure' ? 'unsure' : state.kind
+  const anchor = useRefocus(shown)
 
   // 帳號讀到後焦點移到第一個可選的；被撤銷的那一列捲進看得到的地方
   useEffect(() => {
-    if (!data || view !== 'form') return
+    if (shown !== 'ready') return
     if (!focused.current) {
       focused.current = true
       const box = anchor.current?.closest('[role="dialog"]')
@@ -77,10 +61,13 @@ export function ShareDialog({
     if (failed?.kind === 'revoked') {
       list.current?.querySelector(`[data-name="${CSS.escape(failed.name)}"]`)?.scrollIntoView({ block: 'nearest' })
     }
-  }, [data, view, failed, anchor])
+  }, [shown, failed, anchor])
 
   const close = () => {
-    if (!sending.current) onClose(attempted.current || view === 'stale')
+    if (!sending.current) onClose(sent())
+  }
+  const update = () => {
+    if (!sending.current) onClose(true, { name: failed?.name ?? null })
   }
   const submit = (name: string) =>
     void send(name, (f) => {
@@ -91,22 +78,21 @@ export function ShareDialog({
 
   const cancel = <DialogButton label="取消" secondary off={busy} onClick={close} />
   const sum = () => {
-    const fresh = data?.view ?? null
-    const source = fresh?.export ?? e
-    const now = fresh ? nowCount(source, fresh.suppressed_since) : null
-    const count = now ?? source.counts?.exported ?? 0
+    const fresh = read?.view.ok ?? page
+    const source = fresh.export
+    const now = nowCount(source, fresh.suppressed_since)
     return (
       <div className="hold-sum">
         <div className="hold-cnt">
           <strong>
-            {num(count)} <small>人</small>
+            {num(now ?? source.counts?.exported ?? 0)} <small>人</small>
           </strong>
         </div>
         <p>
           <b>{source.segment_name}</b>
           <br />
           {source.columns.map((c) => c.header).join('、')}
-          {fresh && now === null && (
+          {now === null && (
             <>
               <br />
               <span className="ex-gap">可能會再少幾人</span>
@@ -119,66 +105,39 @@ export function ShareDialog({
 
   let title = '把名單放到出件區？'
   let content
-  if (view === 'gone') {
+  if (sendFailed) {
     content = (
       <>
-        <FailureNote failed={failed!} verb="放成" />
-        <div className="dlg-actions">
-          <DialogButton
-            label={failed!.kind === 'forbidden' || failed!.kind === 'login' ? '關閉' : '關閉並更新'}
-            autofocus
-            onClick={close}
-          />
-        </div>
+        <FailureNote failed={sendFailed} verb="放成" />
+        {sendFailed.kind === 'login' ? (
+          <LoginButtons onLogin={onLogin} onClose={close} />
+        ) : (
+          <div className="dlg-actions">
+            {sendFailed.kind === 'expired' || sendFailed.kind === 'unusable' ? (
+              <DialogButton label="關閉並更新" autofocus onClick={update} />
+            ) : (
+              <DialogButton label="關閉" autofocus onClick={close} />
+            )}
+          </div>
+        )}
       </>
     )
-  } else if (view === 'unsure') {
-    title = `把名單放給 ${failed!.name}？`
+  } else if (failed?.kind === 'unsure') {
+    title = `把名單放給 ${failed.name}？`
     content = (
       <>
-        <FailureNote failed={failed!} verb="放成" />
+        <FailureNote failed={failed} verb="放成" />
         <div className="dlg-actions">
           {cancel}
-          <DialogButton label="再試一次" busy={busy} onClick={() => submit(failed!.name)} />
+          <DialogButton label="再試一次" busy={busy} onClick={() => submit(failed.name)} />
         </div>
       </>
     )
-  } else if (view === 'stale') {
-    content = (
-      <>
-        <Note tone={stale === 'EXPIRED' ? 'warn' : 'error'}>
-          {stale === 'EXPIRED' ? (
-            <>
-              <b>這份名單剛剛到期，</b>內容不能再讀。需要的話再匯出一次。
-            </>
-          ) : (
-            <>
-              <b>這份名單現在不能用。</b>畫面可能是舊的。
-            </>
-          )}
-        </Note>
-        <div className="dlg-actions">
-          <DialogButton label="關閉並更新" autofocus onClick={close} />
-        </div>
-      </>
-    )
-  } else if (view === 'error') {
+  } else if (state.kind === 'loading') {
     content = (
       <>
         {sum()}
-        <Note error={error}>
-          <b>{error!.status === 0 ? '連不上伺服器，' : '暫時'}讀不到帳號清單。</b>
-        </Note>
-        <div className="dlg-actions">
-          {cancel}
-          <DialogButton label="重新讀取" onClick={() => void load()} />
-        </div>
-      </>
-    )
-  } else if (view === 'loading') {
-    content = (
-      <>
-        {sum()}
+        {rereading && <FailureNote failed={failed} verb="放成" />}
         <div role="status" aria-busy="true">
           <span className="sr">正在讀取帳號</span>
           <span className="skel" />
@@ -190,8 +149,26 @@ export function ShareDialog({
         </div>
       </>
     )
+  } else if (state.kind !== 'ready') {
+    content = (
+      <>
+        {state.kind === 'error' && sum()}
+        {rereading && <FailureNote failed={failed} verb="放成" />}
+        <ReadProblem
+          state={state}
+          verb="放成"
+          name={failed?.name ?? ''}
+          cancel={close}
+          onReload={() => void load()}
+          onClose={close}
+          onUpdate={update}
+          onLogin={onLogin}
+        />
+      </>
+    )
   } else {
-    const { readers, view: fresh } = data!
+    const fresh = read!.view.ok!
+    const readers = read!.readers!.ok!
     const shares = fresh.export.readers
     const none = noAccountText(readers, shares)
     const picked = readers.find((r) => r.name === chosen)
@@ -200,12 +177,12 @@ export function ShareDialog({
     content = (
       <>
         {sum()}
-        {failed && <FailureNote failed={failed} verb="放成" />}
+        {failed && <FailureNote failed={failed} verb="放成" refreshed />}
         <fieldset className="ex-pick" style={{ margin: 0 }}>
           <legend className="sr">放給哪個帳號</legend>
           <ul className="ex-box ex-acc" ref={list}>
             {readers.map((r) => {
-              const state = accountState(r, shares)
+              const account = accountState(r, shares)
               return (
                 <li key={r.name} data-name={r.name}>
                   <label className="ex-row">
@@ -213,11 +190,11 @@ export function ShareDialog({
                       type="radio"
                       name="outbound-reader"
                       checked={usable && chosen === r.name}
-                      disabled={!selectable(state) || busy}
+                      disabled={!selectable(account) || busy}
                       onChange={() => setChosen(r.name)}
                     />
                     <b>{r.name}</b>
-                    {NOTE[state] && <small className="many">{NOTE[state]}</small>}
+                    {NOTE[account] && <small className="many">{NOTE[account]}</small>}
                   </label>
                 </li>
               )

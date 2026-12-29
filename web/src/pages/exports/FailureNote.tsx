@@ -14,7 +14,16 @@ export interface Failed {
   name: string
 }
 
-export function FailureNote({ failed, verb }: { failed: Failed; verb: Verb }) {
+export function FailureNote({
+  failed,
+  verb,
+  refreshed = false,
+}: {
+  failed: Failed
+  verb: Verb
+  /** 帳號清單已經重讀回來 */
+  refreshed?: boolean
+}) {
   const { kind, error, name, wasUnsure } = failed
   const not = `${wasUnsure ? '這次' : ''}沒有${verb}`
   if (kind === 'unsure') {
@@ -47,7 +56,7 @@ export function FailureNote({ failed, verb }: { failed: Failed; verb: Verb }) {
           <b>
             {not}，找不到 {name}。
           </b>
-          可能剛被刪除或改名，清單已經更新。
+          可能剛被刪除或改名{refreshed ? '，清單已經更新' : ''}。
         </>
       )}
       {kind === 'revoked' && (

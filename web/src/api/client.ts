@@ -390,8 +390,8 @@ export const listExportEvents = (id: string, opts: { cursor?: string; quiet?: bo
   })
 /** 給 `<a download>` 用；不可用 fetch 讀（會多記一次下載） */
 export const exportCsvPath = (id: string) => `${oneExport(id)}/csv`
-export const listOutboundReaders = () =>
-  request<{ items: OutboundReader[] }>('GET', '/api/v1/outbound-readers', { pageOn403: false, timeoutMs: EXPORT_TIMEOUT_MS })
+export const listOutboundReaders = (stay: Stay = {}) =>
+  request<{ items: OutboundReader[] }>('GET', '/api/v1/outbound-readers', { ...stay, pageOn403: false, timeoutMs: EXPORT_TIMEOUT_MS })
 /** redirectOn401 = false：上一次結果不明，401 要留在原頁 */
 export const shareExport = (id: string, name: string, redirectOn401 = true) =>
   request<ExportList>('PUT', `${oneExport(id)}/readers/${enc(name)}`, { redirectOn401, timeoutMs: EXPORT_TIMEOUT_MS })

@@ -1,117 +1,103 @@
 // 對清單上的一個帳號：重新放、收回、移除（設計稿 ob-remove）
-import { useEffect, useRef, useState } from 'react'
-import type { ApiError } from '../../api/client'
-import type { ExportList, ExportShare, ExportView } from '../../api/types'
+import type { ExportList, ExportShare } from '../../api/types'
 import { Dialog } from '../review/Dialog'
 import { DialogButton } from '../suppressions/DialogButton'
-import { asApiError } from '../suppressions/model'
-import { Note } from '../suppressions/Note'
 import { useRefocus } from '../suppressions/useSending'
 import { FailureNote, type Verb } from './FailureNote'
-import { accountState, day, selectable, when } from './model'
-import { readBoth } from './readers'
+import { day, judgeDialog, maySend, when } from './model'
+import { useDialogRead } from './readers'
+import { LoginButtons, ReadProblem } from './ReadProblem'
+import type { DialogHandlers } from './ShareDialog'
 import { useReaderSend } from './useReaderSend'
 
 export function ReaderDialog({
   e,
   kind,
   share,
+  ticket,
   onFresh,
   onDone,
+  onUnsure,
+  onLogin,
   onClose,
-}: {
-  e: ExportList
-  kind: 'reshare' | 'unshare' | 'remove'
-  share: ExportShare
-  onFresh: (view: ExportView) => void
-  onDone: (e: ExportList, name: string) => void
-  onClose: (changed: boolean) => void
-}) {
+}: { e: ExportList; kind: 'reshare' | 'unshare' | 'remove'; share: ExportShare } & DialogHandlers) {
   const id = e.export_id
   const { name } = share
   const putting = kind === 'reshare'
   const verb: Verb = putting ? '放成' : kind === 'unshare' ? '收回' : '移除'
-  const { failed, send, busy, sending, attempted, unsure } = useReaderSend(id, putting ? 'PUT' : 'DELETE', onDone)
-  const [readError, setReadError] = useState<ApiError | null>(null)
-  /** 重讀後發現不能再重新放的原因 */
-  const [blocked, setBlocked] = useState<string | null>(null)
+  const { failed, send, busy, sending, sent } = useReaderSend(id, putting ? 'PUT' : 'DELETE', { done: onDone, unsure: onUnsure })
+  const { read, load } = useDialogRead({ id, withReaders: putting, sent, ticket, onFresh })
+  const state = judgeDialog(kind, read, share)
 
-  async function load() {
-    setReadError(null)
-    try {
-      const { view, readers } = await readBoth(id, { pageOn403: false, redirectOn401: !unsure.current })
-      onFresh(view)
-      if (!putting) return
-      const reader = readers.find((r) => r.name === name)
-      const state = reader && accountState(reader, view.export.readers)
-      if (view.export.status !== 'READY') setBlocked('這份名單現在不能用。畫面可能是舊的。')
-      else if (state === 'shared') setBlocked('這份已經放給它了。')
-      else if (!state || !selectable(state)) setBlocked(`${name} 現在不能放：帳號已經撤銷或不在了。`)
-    } catch (err) {
-      // 收回不靠帳號狀態判斷，讀不到照樣可以送
-      if (putting) setReadError(asApiError(err))
-    }
-  }
-
-  const opened = useRef(false)
-  useEffect(() => {
-    if (opened.current) return
-    opened.current = true
-    void load()
-  })
-
-  const view = failed ? failed.kind : blocked ? 'blocked' : readError ? 'error' : 'form'
-  const anchor = useRefocus(view)
+  const rereading = failed?.kind === 'noReader' || failed?.kind === 'revoked'
+  // 送出中不換畫面；收回沒讀完、讀不到也照常顯示表單
+  const form = !failed && (busy || maySend(kind, state.kind) || state.kind === 'loading')
+  const anchor = useRefocus(failed ? failed.kind : form ? 'form' : state.kind)
   const close = () => {
-    if (!sending.current) onClose(attempted.current || blocked !== null)
+    if (!sending.current) onClose(sent())
   }
-  const submit = () => void send(name)
+  const update = () => {
+    if (!sending.current) onClose(true, { name })
+  }
+  const submit = () =>
+    void send(name, (f) => {
+      if (f.kind === 'noReader' || f.kind === 'revoked') void load()
+    })
   const cancel = <DialogButton label="取消" secondary autofocus off={busy} onClick={close} />
-  const only = (label: string) => (
+  const only = (label: string, onClick: () => void) => (
     <div className="dlg-actions">
-      <DialogButton label={label} autofocus onClick={close} />
+      <DialogButton label={label} autofocus onClick={onClick} />
     </div>
+  )
+  const problem = (
+    <ReadProblem
+      state={state}
+      verb={verb}
+      name={name}
+      cancel={close}
+      onReload={() => void load()}
+      onClose={close}
+      onUpdate={update}
+      onLogin={onLogin}
+    />
   )
 
   let title = putting ? `重新放給 ${name}？` : kind === 'unshare' ? `收回 ${name} 的這份名單？` : `移除 ${name}？`
   let content
-  if (view === 'unsure') {
+  if (failed?.kind === 'unsure') {
     if (putting) title = `把名單放給 ${name}？`
     content = (
       <>
-        <FailureNote failed={failed!} verb={verb} />
+        <FailureNote failed={failed} verb={verb} />
         <div className="dlg-actions">
           {cancel}
           <DialogButton label="再試一次" busy={busy} onClick={submit} />
         </div>
       </>
     )
+  } else if (rereading) {
+    const unread = state.kind === 'error' || state.kind === 'login' || state.kind === 'forbidden'
+    content = (
+      <>
+        <FailureNote failed={failed} verb={verb} refreshed={state.kind === 'ready' || state.kind === 'changed'} />
+        {unread ? problem : only('關閉', close)}
+      </>
+    )
   } else if (failed) {
     content = (
       <>
         <FailureNote failed={failed} verb={verb} />
-        {only(['expired', 'unusable'].includes(failed.kind) ? '關閉並更新' : '關閉')}
+        {failed.kind === 'login' ? (
+          <LoginButtons onLogin={onLogin} onClose={close} />
+        ) : failed.kind === 'expired' || failed.kind === 'unusable' ? (
+          only('關閉並更新', update)
+        ) : (
+          only('關閉', close)
+        )}
       </>
     )
-  } else if (view === 'blocked') {
-    content = (
-      <>
-        <Note>{blocked}</Note>
-        {only('關閉並更新')}
-      </>
-    )
-  } else if (view === 'error') {
-    content = (
-      <>
-        <Note error={readError}>
-          <b>{readError!.status === 0 ? '連不上伺服器，' : '暫時'}讀不到帳號清單。</b>
-        </Note>
-        <div className="dlg-actions">
-          {cancel}
-          <DialogButton label="重新讀取" onClick={() => void load()} />
-        </div>
-      </>
-    )
+  } else if (!form) {
+    content = problem
   } else {
     content = (
       <>
@@ -121,9 +107,7 @@ export function ReaderDialog({
               <b>{e.segment_name}</b>，{when(share.shared_at)} {share.shared_by.display_name}放的。
             </p>
             <ul className="dlg-list">
-              <li>
-                收回後，{name} 再來讀就讀不到。如果正好在讀，那一次會讀完。
-              </li>
+              <li>收回後，{name} 再來讀就讀不到。如果正好在讀，那一次會讀完。</li>
               <li>
                 <b>已經讀走的收不回來。</b>
               </li>
@@ -152,7 +136,7 @@ export function ReaderDialog({
         )}
         <div className="dlg-actions">
           {cancel}
-          <DialogButton label={putting ? '重新放' : verb} busy={busy} onClick={submit} />
+          <DialogButton label={putting ? '重新放' : verb} off={!maySend(kind, state.kind)} busy={busy} onClick={submit} />
         </div>
       </>
     )

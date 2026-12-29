@@ -1,7 +1,7 @@
 // 放到出件區：逐列回答「現在讀得到嗎」
 import type { ExportList, ExportShare, OutboundReader } from '../../api/types'
 import { LucideIcon } from '../../components/LucideIcon'
-import { canShareAgain, day, when } from './model'
+import { canShareAgain, day, knowledge, when, type Doubt } from './model'
 
 export type ReaderAct =
   | { kind: 'share' }
@@ -86,9 +86,14 @@ function Row({
 export function Outbound({
   e,
   readers,
+  doubt,
+  onRetry,
   onAct,
 }: {
   e: ExportList
+  /** 不知道誰讀得到時，不列帳號狀態 */
+  doubt: Doubt | undefined
+  onRetry: () => void
   /** GET /outbound-readers；還沒讀到或讀不到為 undefined */
   readers: readonly OutboundReader[] | undefined
   onAct: (act: ReaderAct) => void
@@ -104,6 +109,39 @@ export function Outbound({
     )
   }
   const expires = e.expires_at
+  if (doubt) {
+    const who = doubt.name ? ` ${doubt.name} ` : '誰'
+    const unsure = knowledge(doubt) === 'unsure'
+    return (
+      <section className="ex-sec">
+        <div className="au-h">
+          <h2>放到出件區</h2>
+          {unsure && (
+            <button type="button" className="btn secondary" onClick={() => onAct({ kind: 'share' })}>
+              <LucideIcon name="plus" />
+              放給一個帳號…
+            </button>
+          )}
+        </div>
+        <div className="card msg" role="status">
+          {unsure ? (
+            <>
+              <p>
+                現在讀不到最新狀態，還不確定{who}讀不讀得到這份名單。
+              </p>
+              <p>
+                <button type="button" className="btn secondary" onClick={onRetry}>
+                  重試
+                </button>
+              </p>
+            </>
+          ) : (
+            <p>正在確認{who}讀不讀得到這份名單…</p>
+          )}
+        </div>
+      </section>
+    )
+  }
   const noAccounts = readers !== undefined && readers.length === 0
   return (
     <section className="ex-sec">

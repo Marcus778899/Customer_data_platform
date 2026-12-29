@@ -73,7 +73,7 @@ describe('④ 時間到了重做一次', () => {
 describe('放、收回送出失敗', () => {
   it.each<[string, ApiError, boolean, string]>([
     ['第一次 401', E.e401, false, 'redirect'],
-    ['不確定後 401', E.e401, true, 'login'],
+    ['送過之後 401', E.e401, true, 'login'],
     ['403', E.e403, false, 'forbidden'],
     ['帳號找不到', err(404, 'OUTBOUND_READER_NOT_FOUND'), false, 'noReader'],
     ['帳號已撤銷', err(409, 'OUTBOUND_READER_REVOKED'), false, 'revoked'],

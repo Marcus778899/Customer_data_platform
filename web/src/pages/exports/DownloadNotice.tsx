@@ -1,5 +1,6 @@
 // 下載的提示（設計稿 dl-states）：交出去之前說「這次沒有下載」，之後只說「還沒看到下載開始」
 import type { ReactNode } from 'react'
+import type { ApiError } from '../../api/client'
 import { DialogButton } from '../suppressions/DialogButton'
 import { serverText } from './model'
 import { ReqId } from './ReqId'
@@ -13,12 +14,22 @@ export interface NoticeActions {
   login: () => void
 }
 
+/** 進行中的動作與它的失敗 */
+export interface NoticeState {
+  again: boolean
+  refreshing: boolean
+  refreshFailed: ApiError | null
+  loginFailed: boolean
+}
+
 type Before = Extract<Notice, { phase: 'before' }>['result']
 type After = Extract<Notice, { phase: 'after' }>['result']
 
 const BROWSER = '檔案可能已經在下載，請先看瀏覽器的下載清單。'
 
-function Stopped({ result, on }: { result: Before; on: NoticeActions }) {
+const LOGIN_UNCHECKED = '現在連不上伺服器，確認不了登入狀態。請稍後再按一次。'
+
+function Stopped({ result, state, on }: { result: Before; state: NoticeState; on: NoticeActions }) {
   if (result.kind === 'expired' || result.kind === 'csvExpired') {
     return (
       <div className="msg warn" role="alert">
@@ -51,10 +62,23 @@ function Stopped({ result, on }: { result: Before; on: NoticeActions }) {
         {text}
         {result.kind === 'retry' && <ReqId error={result.error} />}
       </p>
+      {result.kind === 'login' && state.loginFailed && <p>{LOGIN_UNCHECKED}</p>}
+      {result.kind === 'unusable' && state.refreshFailed && (
+        <p>
+          沒有更新到，畫面上是先前讀到的。
+          <ReqId error={state.refreshFailed} />
+        </p>
+      )}
       {action && (
         <p>
-          <button type="button" className="btn secondary" onClick={action[1]}>
-            {action[0]}
+          <button
+            type="button"
+            className={`btn secondary${result.kind === 'unusable' && state.refreshing ? ' btn-busy' : ''}`}
+            aria-disabled={(result.kind === 'unusable' && state.refreshing) || undefined}
+            aria-busy={(result.kind === 'unusable' && state.refreshing) || undefined}
+            onClick={action[1]}
+          >
+            {result.kind === 'unusable' && state.refreshing ? '更新中…' : action[0]}
           </button>
         </p>
       )}
@@ -62,7 +86,7 @@ function Stopped({ result, on }: { result: Before; on: NoticeActions }) {
   )
 }
 
-function Handed({ result, again, on }: { result: After; again: boolean; on: NoticeActions }) {
+function Handed({ result, state, on }: { result: After; state: NoticeState; on: NoticeActions }) {
   const close = <DialogButton label="關閉" secondary onClick={on.close} />
   let body: ReactNode
   let button = close
@@ -89,13 +113,14 @@ function Handed({ result, again, on }: { result: After; again: boolean; on: Noti
           <ReqId error={result.error} />
         </>
       )
-      button = <DialogButton label="再看一次" secondary busy={again} onClick={on.again} />
+      button = <DialogButton label="再看一次" secondary busy={state.again} onClick={on.again} />
       break
     case 'login':
       body = (
         <>
           <b>還沒看到下載開始，登入已經過期。</b>
           {BROWSER}重新登入後，「誰做過什麼」會列出這次有沒有下載。
+          {state.loginFailed && ` ${LOGIN_UNCHECKED}`}
         </>
       )
       button = <DialogButton label="重新登入" secondary onClick={on.login} />
@@ -133,10 +158,10 @@ function Handed({ result, again, on }: { result: After; again: boolean; on: Noti
   )
 }
 
-export function DownloadNotice({ notice, again, on }: { notice: Notice; again: boolean; on: NoticeActions }) {
+export function DownloadNotice({ notice, state, on }: { notice: Notice; state: NoticeState; on: NoticeActions }) {
   return notice.phase === 'before' ? (
-    <Stopped result={notice.result} on={on} />
+    <Stopped result={notice.result} state={state} on={on} />
   ) : (
-    <Handed result={notice.result} again={again} on={on} />
+    <Handed result={notice.result} state={state} on={on} />
   )
 }

@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { exportCsvPath, getExport, listExportEvents } from '../../api/client'
 import type { ExportView } from '../../api/types'
-import { asApiError } from '../suppressions/model'
-import { isForbidden, isLogin, isStarted, judgeAfter, judgeBefore, type After, type Before, type Probe, type Read } from './model'
+import { isForbidden, isLogin, isStarted, judgeAfter, judgeBefore, type After, type Before, type Probe } from './model'
+import { settle as read } from './readers'
 
 const WATCH_MS = 10_000
 const WATCH_STEP_MS = 2000
@@ -12,12 +12,6 @@ const WATCH_REQUEST_MS = 3000
 export type Notice =
   | { phase: 'before'; result: Exclude<Before, { kind: 'handover' }> }
   | { phase: 'after'; result: After }
-
-const read = <T>(p: Promise<T>): Promise<Read<T>> =>
-  p.then(
-    (ok) => ({ ok }),
-    (e: unknown) => ({ error: asApiError(e) }),
-  )
 
 async function probe(id: string): Promise<Probe> {
   const [view, events] = await Promise.all([read(getExport(id, { redirectOn401: false, pageOn403: false })), read(listExportEvents(id, { quiet: true }))])
@@ -39,7 +33,7 @@ function handOver(id: string) {
 export function useDownload(
   id: string,
   me: string,
-  on: { fresh: (view: ExportView) => void; started: () => void },
+  on: { ticket: () => number; fresh: (view: ExportView, at: number) => void; started: () => void },
 ) {
   const [busy, setBusy] = useState<'download' | 'again' | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
@@ -54,10 +48,10 @@ export function useDownload(
     }
   }, [])
 
-  function finish(result: After, p?: Probe) {
+  function finish(result: After, p?: Probe, at = 0) {
     setNotice({ phase: 'after', result })
     if (result.kind === 'started') on.started()
-    if (p?.view.ok && (result.kind === 'gone' || result.kind === 'csvGone')) on.fresh(p.view.ok)
+    if (p?.view.ok && (result.kind === 'gone' || result.kind === 'csvGone')) on.fresh(p.view.ok, at)
   }
 
   /** ③；回 null = 時間到還沒看到，或人已經離開 */
@@ -76,8 +70,9 @@ export function useDownload(
   }
 
   async function recheck() {
+    const at = on.ticket()
     const p = await probe(id)
-    if (alive.current) finish(judgeAfter(p, known.current, me), p)
+    if (alive.current) finish(judgeAfter(p, known.current, me), p, at)
   }
 
   async function guarded(kind: 'download' | 'again', work: () => Promise<void>) {
@@ -95,13 +90,14 @@ export function useDownload(
   const download = () =>
     guarded('download', async () => {
       setNotice(null)
+      const at = on.ticket()
       const p = await probe(id)
       // 還沒交出去人就離開了：內容是沒有遮罩的個資，不再交給瀏覽器
       if (!alive.current) return
       const before = judgeBefore(p)
       if (before.kind !== 'handover') {
         setNotice({ phase: 'before', result: before })
-        if (p.view.ok && (before.kind === 'expired' || before.kind === 'csvExpired')) on.fresh(p.view.ok)
+        if (p.view.ok && (before.kind === 'expired' || before.kind === 'csvExpired')) on.fresh(p.view.ok, at)
         return
       }
       known.current = before.known
