@@ -180,8 +180,9 @@
 | export-integration-api | backend | done | 0 | PR #473 |
 | export-create-ui | frontend | done | 1 | PR #476 |
 | export-integration-ui | frontend | done | 0 | PR #481 |
-| ui-ratify | designer | in-progress | 1 | PR #482 第 2 輪：qa 8、architect 必修 4、視覺評審 3，已合併成 11 列一次退回；designer 修正中。之後拆兩張前端單（ratify-journey-ui、ratify-forms-ui）可同時做 |
-| submit-check-contract | architect | in-progress | 1 | PR #484 第 2 輪：qa 與 architect 指出同一處（journeys.md §4.4 寫得比程式多），一次退回修正中；合併後開後端小單改 JourneyDependencyCheck |
+| ui-ratify | designer | qa-fail | 2 | PR #482 第 2 輪（a333022）：architect APPROVE；qa FAIL 3（第 2 次）→ 仲裁中；視覺評審進行中。之後前端單拆三張：ratify-trace-ui、ratify-journey-ui、ratify-forms-ui，檔案不重疊 |
+| submit-check-contract | architect | done | 1 | PR #484 |
+| audience-perf-release | backend | in-progress | 0 | Issue #486；backend 寫環境與腳本，先跑小資料量就停；大資料量要等其他 agent 停、跟甲方約時間 |
 
 ## 卡住／待甲方決定
 
