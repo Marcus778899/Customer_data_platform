@@ -29,7 +29,8 @@ import org.springframework.test.context.TestPropertySource;
  *
  * <p>沒有帳號設定時的依據：PGlite 0.6.4（回報 PostgreSQL 19.0）重現，<b>不是正式的 PostgreSQL 18</b>。
  * cursor 第一批四種情況都要 23～26 秒；一段 5,000 列在「比客戶多」兩種情況 22～26 秒、在「比客戶少」約 0.07 秒
- * （本來就快）；整份約 0.1～0.25 秒（本來就快）。加 {@code enable_nestloop = off} 後全部 0.06～0.36 秒。
+ * （本來就快）；整份約 0.1～0.25 秒，但這<b>不代表整份本來就快</b>：回報 PostgreSQL 18.7 的 PGlite 上，沒有設定時
+ * 讀整份約 117 秒（#470）。加 {@code enable_nestloop = off} 後全部 0.06～0.36 秒。
  *
  * <p>所有情況共用一份資料，依序執行；讀取用 statement_timeout 限時，慢的情況最多花 {@link #BUDGET_MS}。
  */

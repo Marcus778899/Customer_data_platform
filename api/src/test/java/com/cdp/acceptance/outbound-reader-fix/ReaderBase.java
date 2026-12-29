@@ -20,6 +20,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
 
 import com.cdp.acceptance.exportcoreapi.ExportBase;
+import com.cdp.acceptance.support.SharedContainers;
 
 /**
  * outbound-reader-fix 驗收共用：出件區帳號一律由 {@code tools/outbound/reader-create.sql} 用真的 {@code psql} 建，
@@ -35,18 +36,8 @@ abstract class ReaderBase extends ExportBase {
 
     protected record Reader(String name, String password) {}
 
-    /**
-     * 腳本要在 PostgreSQL 容器裡跑。共用容器沒有公開的取得方式，用反射拿（不為這張單改共用的 support）。
-     */
-    private static PostgreSQLContainer sharedPostgres() throws ReflectiveOperationException {
-        var field = Class.forName("com.cdp.acceptance.support.SharedContainers$PgHolder")
-                .getDeclaredField("INSTANCE");
-        field.setAccessible(true);
-        return (PostgreSQLContainer) field.get(null);
-    }
-
     protected Reader createReaderByScript() throws Exception {
-        PostgreSQLContainer pg = sharedPostgres();
+        PostgreSQLContainer pg = SharedContainers.postgres();
         String name = "rd_" + uniq();
         String database = URI.create(env.getProperty("spring.datasource.url").substring("jdbc:".length()))
                 .getPath()

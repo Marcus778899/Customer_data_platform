@@ -53,11 +53,13 @@ ALTER ROLE <帳號> SET enable_nestloop = off;
 列出現有的出件區帳號：
 
 ```sql
-SELECT member::regrole FROM pg_auth_members
-WHERE roleid = 'cdp_outbound_reader'::regrole AND NOT admin_option;
+SELECT r.rolname FROM pg_roles r JOIN pg_auth_members a ON a.member = r.oid
+WHERE a.roleid = 'cdp_outbound_reader'::regrole AND NOT r.rolsuper
+  AND r.rolname NOT IN (current_user, session_user)
+GROUP BY r.rolname HAVING NOT bool_or(a.admin_option);
 ```
 
-沒設的帳號在大名單、大量退訂時，cursor 與 `row_no` 分段可能要幾十秒以上（只影響快慢，不會多給或少給）。
+沒設的帳號在大名單、大量退訂時，整份讀取、cursor 與 `row_no` 分段都可能要幾十秒以上（只影響快慢，不會多給或少給）。
 
 ## 名單剛做好卻讀得很慢
 
@@ -163,7 +165,7 @@ DECLARE
 BEGIN
     FOR f IN SELECT oid::regprocedure AS signature FROM pg_proc
              WHERE pronamespace = 'pg_catalog'::regnamespace
-               AND (proname ~ '^pg_(try_)?advisory_.*lock' OR proname IN ('lo_creat', 'lo_create', 'lo_from_bytea'))
+               AND (proname ~ '^pg_(try_)?advisory_(xact_)?lock' OR proname IN ('lo_creat', 'lo_create', 'lo_from_bytea'))
     LOOP
         EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', f.signature);
         EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO <核心帳號>', f.signature);
@@ -172,10 +174,5 @@ END
 $$;
 ```
 
-副作用：這個區塊也會收回 `pg_advisory_unlock_all`。部分驅動（例：asyncpg）歸還連線時會呼叫它，讀取工具
-可能因此報 `permission denied`（依權限規則推得，沒有用該驅動實測）。遇到時由超級使用者把這一個授權回群組
-（它只能放掉自己連線的鎖）：
-
-```sql
-GRANT EXECUTE ON FUNCTION pg_catalog.pg_advisory_unlock_all() TO cdp_outbound_reader;
-```
+只收回取鎖的函式。放鎖的函式（例：`pg_advisory_unlock_all`，部分驅動歸還連線時會呼叫）照舊開放，只放得掉
+自己連線的鎖。

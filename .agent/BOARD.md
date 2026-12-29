@@ -177,7 +177,8 @@
 | export-records-ui | frontend | done | 2 | PR #469 |
 | outbound-reader-fix | backend | done | 0 | PR #468 |
 | suppression-integration | frontend | done | 0 | PR #467 |
-| export-integration-api | backend | review | 0 | PR #473（11774ee）；README 三處（#470）已改；10 個整合測試第一次由 CI 執行，qa、architect 進行中 |
+| export-integration-api | backend | done | 0 | PR #473 |
+| export-create-ui | frontend | in-progress | 0 | Issue #474；驗收測試已鎖定（d2a5621，997 條，粗略實作上全綠）；frontend 實作中 |
 
 ## 卡住／待甲方決定
 
@@ -338,6 +339,8 @@
 - outbound-reader-fix（PR #468）接點：開 export-integration 時讀取帳號要用 reader-create.sql 建，需要共用容器就在 support/ 加公開的取得方法、不要再抄反射。開 audience-perf-test 時：帳號用腳本建，在正式的 PostgreSQL 18 上量 100 萬客戶時 100 人的名單、一段 5,000 列與 500 列（注意 JIT），以及 100 萬人名單分段走完要多久；「名單剛做好、統計沒更新」降為確認即可。下張 architect 單：export.md §6「建立」改成五項設定並寫明 enable_nestloop 是為了速度，讀法 3 補「段不要切小，建議 5,000 列以上」。部署注意「沒顯示密碼要調回 notice 再換一次」作廢。#455 合併後可關（請甲方）
 - 工具誤判（2026-12-29）：ae pr ruling export-records-ui 說仲裁提到的 web/tests/acceptance、web/tests/unit 不在驗收測試範圍要 amend；那只是仲裁跑過的整套指令，要改的測試都在原本範圍，未加。下一張 designer 單追認（export-records-ui 仲裁）：出件區遇到 401、403 的兩句、「誰讀得到」、登入確認不了的兩句；docs/ui/export.md 補「原按鈕不在時，焦點放到出件區標題」
 - 下一張 designer 單追認 export-records-ui 第 1～3 輪的文案（.agent/reports/export-records-ui.json 的 open_questions）；按鈕消失後焦點放哪裡一起定（#471）。uat 目視（匯出紀錄）：下載在 Chrome、Safari、Edge 遇到錯誤回應時留在原頁；人數很多的名單，收回後放著 20 秒，那一列不會再出現；用鍵盤走一次「結果不明 → Esc」「重試」。經驗：有「結果不明」的畫面，開單前先請 architect 把狀態 × 離開方式 × 收到回應的時機窮舉成表，再派 qa 寫測試（export-records-ui 因此多走兩輪）
+- 開 export-integration-ui、audience-perf-test 時：接點照 export-integration-api 第 1 次 architect 審查（.agent/reports/export-integration-api.review.md「開單接點」，之後追加到派工單檔尾）。重點：假後端的「製作中」由測試決定何時做好，不可用計時；用腳本建帳號時容器從 SharedContainers.postgres() 拿。uat 要實跑：把 CDP_EXPORT_CSV_RETENTION 調成幾分鐘，等它真的過期，看下載按鈕與說明；從另一台機器或外部工具用腳本建的帳號讀一次名單（測試沒有走加密與 pg_hba.conf）
+- 2026-12-29 export-integration-api 已合併（PR #473）：布告欄驗收條件 4（匯出部分）、5、6 的後端已由真流程證明，畫面留給 export-integration-ui 與 uat。#470 三處已改好可關（請甲方）；backlog #475（舊測試沒比對錯誤碼）。跑過舊版收回區塊的開發環境，pg_advisory_unlock_all 仍是收回狀態，正式環境不受影響
 
 ## 注意事項（踩過的坑）
 
