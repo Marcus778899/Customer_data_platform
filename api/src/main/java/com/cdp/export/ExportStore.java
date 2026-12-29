@@ -99,6 +99,9 @@ public interface ExportStore {
     /** 只改還在 PREPARING 且 attempts >= minAttempts 的。 */
     void markFailed(String exportId, ExportFailure failure, int minAttempts);
 
+    /** 更新快照表的統計（要在交易內；先用 {@link #limitStatementTime} 限時）。 */
+    void analyzeMembers();
+
     // ---------- 下載 ----------
 
     List<SnapshotRow> page(String exportId, List<ExportColumn> columns, int afterRowNo, int limit);

@@ -172,8 +172,10 @@
 | export-outbound-api | backend | done | 0 | PR #453 |
 | canvas-message-type-ui | frontend | done | 1 | PR #459 |
 | audience-integration | frontend | done | 1 | PR #458 |
-| contract-tidy | architect | review | 1 | PR #461；第 2 輪 qa PASS、architect APPROVE（d94d200）、CI 全過；沒有推翻甲方決策；等甲方核可後合併 |
-| export-stats-fix | backend | review | 0 | PR #463（5f7dc1e）；名單轉 READY 後更新快照表統計，不需容器的後端測試 482 個全過；CI、qa、architect 進行中 |
+| contract-tidy | architect | done | 1 | PR #461 |
+| export-stats-fix | backend | done | 0 | PR #463 |
+| export-records-ui | frontend | in-progress | 0 | Issue #464；驗收測試已鎖定（3eede62，220 個案例，組合表每一列都有），frontend 實作中 |
+| outbound-reader-fix | backend | in-progress | 0 | Issue #465；qa 寫驗收測試中；README 引用的契約文字在 PR #461，等甲方核可 |
 
 ## 卡住／待甲方決定
 
@@ -327,6 +329,8 @@
 - 下一張改軌跡頁的前端單：照 .agent/reports/canvas-message-type-ui.ruling.md 第 3 節改 useDeliveryPages.ts（用 idempotency_key 去重、載入中不重複送、重新整理時舊的載入作廢、錯誤跟著清掉）並補 5 條單元測試；若第 2 次 architect 審查有必修就這張一起做。下一張 designer 單：同檔第 4 節三項文案（已知 N 則沒有送出、還沒載入的步驟說法、載入失敗後的按鈕名稱）。下張 architect 單順手：journey-engine.md §4 補「發送紀錄寫入後不再改變；同一筆不會出現在兩頁」
 - 下一張改軌跡頁或審核頁的前端單：照 .agent/reports/canvas-message-type-ui.review.md（APPROVE 6a9ce82）建議 1（紀錄區空狀態跟摘要卡對不上）、2（6 處改壞測試照過，補單元測試）、3（同 ruling 第 3 節）。開 suppression-integration 時：第 1 則被擋、第 2 則還在排隊的實際文案、只有一則在排隊、假後端要用 trace_seq 對應，照同檔「開單接點」。下一張 designer 單：「查不到發送結果。」後面的「另有 1 則」改成「有 1 則」
 - export-list-ui 拆成兩張依序開：export-records-ui（匯出紀錄、單筆、下載、出件區）→ export-create-ui（受眾頁標頭、勾選、確認）。先前寫「開 export-list-ui 時」的接點已整理進 .agent/reports/drafts/export-ui-cases.md，之後以那份為準；export-create-ui 用第 1、4、5 節
+- export-stats-fix 審查（.agent/reports/export-stats-fix.review.md）：出件區讀取很慢只解決一半，剩下的併進 outbound-reader-fix（取代先前寫的 outbound-readme-fix，負責檔案 tools/outbound/，qa 要寫驗收測試）。開 audience-perf-test 時加量：同檔「開單接點」三項。發版前請 security 判定：更新統計會把約 200 人的識別碼與屬性留在資料庫統計表，名單刪光後仍在（只有資料表擁有者與超級使用者看得到），D-104「180 天後刪除」包不包含。下張 architect 單：export.md §6「建立」補上新的帳號設定。升級與執行若以後分成兩個資料庫帳號，ANALYZE 會無聲略過
+- 開 export-create-ui 時：驗收要列編輯者、檢視者直接開 /audience/{id}/export 的整頁說明；假後端沿用 web/tests/acceptance/export-records-ui/fixtures.tsx；組合表在 .agent/reports/drafts/export-ui-cases.md 第 1、4、5 節
 
 ## 注意事項（踩過的坑）
 

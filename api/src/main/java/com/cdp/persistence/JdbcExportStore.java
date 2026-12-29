@@ -248,6 +248,12 @@ public class JdbcExportStore implements ExportStore {
     }
 
     @Override
+    public void analyzeMembers() {
+        // 不加 SKIP_LOCKED：遇到鎖會靜靜略過，不會留下警告
+        jdbc.sql("analyze audience_export_member").update();
+    }
+
+    @Override
     public Optional<Record> lockPreparing(String exportId) {
         return jdbc.sql(SELECT + " where e.export_id = :id and e.status = 'PREPARING' for update of e skip locked")
                 .param("id", exportId)
