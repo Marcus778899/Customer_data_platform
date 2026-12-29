@@ -166,12 +166,13 @@
 | 查不到 | 已到期、被收回，或帳號被撤銷 | 丟掉已讀的，這份名單現在不能讀 |
 
 - 讀法 3 先取 `max(row_no)`，再每次讀一段號碼，直到超過它；中間某一段是 0 列也要繼續。`max(row_no)` 是空值就不用分段讀，直接比 `shared_at`。每一段各自拿掉當下被封鎖的人
+- 只數人數時，`count(*)` 得到 0 也算一列都沒有，要比 `shared_at`：名單被收回時它照樣回一列、值是 0
 - 報錯或斷線：丟掉已讀的，整份重讀
-- 讀法 3 每一段都要重新判斷封鎖，通常比前兩種慢。不要改用 `ORDER BY row_no LIMIT n` 往後翻：每次都要處理後面所有的列，名單越大越慢。這裡只比較快慢，不保證要花多久
+- 讀法 3 每一段都要重新判斷封鎖，通常比前兩種慢。這個成本每一段都要付，跟一段讀幾列幾乎無關，平台客戶越多越高，所以段不要切小，建議一段 5,000 列以上。不要改用 `ORDER BY row_no LIMIT n` 往後翻：每次都要處理後面所有的列，名單越大越慢。這裡只比較快慢，不保證要花多久
 
 | 帳號動作（代管方維運，D-105；不提供 API 或畫面） | 做法 | 效果 |
 |---|---|---|
-| 建立 | `tools/outbound/reader-create.sql`，給帳號名稱 | 產生隨機密碼只顯示一次；`LOGIN`、連線上限 5；`statement_timeout` 與 `idle_in_transaction_session_timeout` 各 5 分鐘、預設唯讀交易、`default_transaction_isolation` 為 `read committed`（這四項帳號自己改得掉，只防誤用；權限界線是授權與 view 的條件）；一開始讀不到任何名單。名稱已存在（含送件帳號）、或資料庫仍對 `PUBLIC` 開放 `TEMPORARY` → 失敗、什麼都不建 |
+| 建立 | `tools/outbound/reader-create.sql`，給帳號名稱 | 產生隨機密碼只顯示一次；`LOGIN`、連線上限 5。帳號設定五項：`statement_timeout`、`idle_in_transaction_session_timeout` 各 5 分鐘；`default_transaction_read_only` 為 `on`；`default_transaction_isolation` 為 `read committed`；`enable_nestloop` 為 `off`（只為了大名單讀得快，不影響讀到什麼）。這五項帳號自己都改得掉，權限界線是授權與 view 的條件。一開始讀不到任何名單。名稱已存在（含送件帳號）、或資料庫仍對 `PUBLIC` 開放 `TEMPORARY` → 失敗、什麼都不建 |
 | 撤銷 | `tools/outbound/reader-revoke.sql` | 分兩步：先 `NOLOGIN` 並提交，從這一刻起不能再登入、還連著的之後查詢也讀到 0 列；再中斷它的全部連線並確認沒有剩下。第二步失敗 → 明確報錯、結束碼不是 0，第一步照樣有效；可以重跑 |
 | 換密碼 | `tools/outbound/reader-rotate.sql` | 舊密碼立即失效；不會重新啟用已撤銷的帳號 |
 
