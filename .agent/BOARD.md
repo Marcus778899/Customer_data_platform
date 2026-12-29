@@ -369,6 +369,7 @@
 - 開 #502 時另加（ratify-journey-ui qa，.agent/reports/ratify-journey-ui.qa.md）：建議 1（第 5 節前六條各補一條測試）、建議 2（比較兩格是否一樣時不含受眾名稱與版本）、建議 4（節點 ID 相同但種類換掉也要列為修改）。下一張 designer 單：A/B 加、拿掉對照組要不要寫出「對照組」
 - v0.5.0 uat 的項目已合成一份：.agent/reports/drafts/uat-v0.5.0-plan.md（三輪），取代布告欄各處「uat 要看／要實跑／目視」的備註；環境用獨立的 uatcdp 容器與假設定，伺服器由 manager 開關（這樣不會留下關不掉的程序），不碰甲方的 cdp
 - uat v0.5.0 第一輪（docs/uat/v0.5.0.md）：驗收條件 1～3 PASS；blocker 0、major 2（F-1 README 指令，manager 已改成 make demo-customers；F-3 受眾列表人數與名稱沒對齊）、minor 9。三輪跑完後把要修的合成一張前端單，不要一輪開一張；F-5～F-7、F-9 的文字要先由 designer 定
+- uat v0.5.0 第二輪（docs/uat/v0.5.0.md）：驗收條件 4～6 本機能測的部分 PASS；blocker 0、major 0、minor 1（F-12 高度敏感的說明沒講不能匯出）。第三輪拆兩段：前半 B7、斷線、鍵盤、各審查的操作項目進行中；後半 四種寬度版面、backlog 可否關閉、甲方驗收清單
 
 ## 注意事項（踩過的坑）
 
