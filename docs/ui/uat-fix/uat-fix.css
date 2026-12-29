@@ -2,10 +2,12 @@
    前端不要整份貼：「改原本那一行」的照 docs/ui/uat-fix-v0.5.0.md 2.1 的表，直接改 app.css 原來的規則；只有最後一段是新增 */
 
 /* 改原本那一行 */
-/* F-10 停用的按鈕只有一種樣子：灰底、灰字、灰框（同既有的 .btn.off）；正在送出的維持原色變淡 */
+/* F-10 停用的按鈕只有一種樣子：灰底、灰字、淺灰框；正在送出的維持原色變淡 */
 .btn[aria-disabled="true"]:not(.btn-busy), .btn:disabled,
-.jh-acts .btn[aria-disabled="true"]:not(.btn-busy), .eh .btn[aria-disabled="true"]:not(.btn-busy) {
-  background: var(--color-neutral-bg); color: var(--color-neutral-fg); border-color: var(--color-border-strong);
+.btn.off[aria-disabled="true"]:not(.btn-busy),
+.jh-acts .btn[aria-disabled="true"]:not(.btn-busy), .eh .btn[aria-disabled="true"]:not(.btn-busy),
+.msg.error .btn.secondary[aria-disabled="true"]:not(.btn-busy) {
+  background: var(--color-neutral-bg); color: var(--color-text-muted); border-color: var(--color-border);
   cursor: not-allowed; opacity: 1; filter: none;
 }
 .btn.btn-busy, .jh-acts .btn.btn-busy { cursor: progress; opacity: .7; }
@@ -33,6 +35,7 @@ table.stack:not(.fm-list, .sup-list, .ex-rd) td { vertical-align: baseline; }
 body { text-wrap: pretty; }
 h1, h2, h3, h4, td, .ct-n strong.none { text-wrap: balance; }
 table.ex-list td:nth-child(n + 3) small { text-wrap: balance; } /* 人數那一欄不改，會把數字跟單位拆開 */
+.au-sub { text-wrap: pretty; } /* 「至少 3 次」不拆開 */
 .h1-nm { display: inline-block; max-width: 100%; text-wrap: balance; }
 @media (min-width: 641px) { td:has(> .cust-sub) { min-width: 7em; } }
 /* F-10 連結樣子的按鈕停用時沒有灰底 */
@@ -40,7 +43,11 @@ table.ex-list td:nth-child(n + 3) small { text-wrap: balance; } /* 人數那一�
 /* F-11 沒接的出口是黃底，前面不用再加點 */
 .meta2 li:has(+ .status-warn)::after { content: ""; margin-right: var(--space-2); }
 .meta2 .status-warn { padding: 0 var(--space-2); }
-/* F-16 篩選列跟清單分開 */
+/* F-10 不能改的面板裡，選中的那顆 */
+.seg .btn[aria-pressed="true"]:disabled { background: var(--color-neutral-fg); border-color: var(--color-neutral-fg); color: var(--color-primary-text); }
+/* F-16 欄位可以縮到比最長的選項窄；篩選列跟清單分開；欄名不折行 */
+form.search .field { min-width: 0; }
 form.search.card { margin-bottom: var(--space-4); }
+table:has(.cust-sub) th { white-space: nowrap; }
 /* F-4 用在哪裡 */
 .au-usedby { margin-top: var(--space-5); }
