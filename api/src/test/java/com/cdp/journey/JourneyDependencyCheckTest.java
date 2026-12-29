@@ -243,4 +243,51 @@ class JourneyDependencyCheckTest {
                 .extracting(Issue::message)
                 .containsExactly(AUDIENCE_ONLY);
     }
+
+    /** 受眾入口、沒選事件的入口各一次：等事件節點（篩選 properties.amount）加條件節點（客戶屬性、事件屬性各一）。 */
+    private List<Issue> waitAndConditionIssues(Map<String, Object> entry) {
+        when(audiences.pin(any())).thenReturn(Map.of("s1", 1));
+        Map<String, Object> wait = node(
+                "wait",
+                "WaitForEventNode",
+                Map.of("event_name", "paid", "event_filter", attribute("properties.amount")));
+        Map<String, Object> condition = Map.of(
+                "op", "AND", "children", List.of(attribute("tier"), attribute("trigger.properties.amount")));
+        return check.check(
+                Map.of("nodes", List.of(entry, wait, node("cond_1", "ConditionNode", Map.of("condition", condition)))),
+                "j1",
+                null,
+                false);
+    }
+
+    @Test
+    void withoutAnEntryEventOnlyTheTriggerPropertySentenceChanges() {
+        event("paid", DefinitionStatus.ACTIVE);
+        String base = "definition.nodes[2].config.condition.children";
+
+        for (var scenario : Map.of(audienceEntry(), AUDIENCE_ONLY, eventEntry(null), NO_EVENT_YET).entrySet()) {
+            assertThat(waitAndConditionIssues(scenario.getKey()))
+                    .extracting(Issue::field, Issue::message)
+                    .containsExactly(
+                            tuple(
+                                    "definition.nodes[1].config.event_filter.field",
+                                    "事件「paid」的屬性「amount」尚未啟用或已停用，請管理員到欄位管理啟用。"),
+                            tuple(base + "[0].field", "欄位「tier」尚未啟用或已停用，請管理員到欄位管理啟用。"),
+                            tuple(base + "[1].field", scenario.getValue()));
+        }
+    }
+
+    @Test
+    void theWaitedEventIsNotAnEntryEvent() {
+        event("paid", DefinitionStatus.ACTIVE);
+        field(FieldScope.EVENT, "paid", "amount", Sensitivity.INTERNAL);
+        field(FieldScope.PROFILE, null, "tier", Sensitivity.INTERNAL);
+
+        for (var scenario : Map.of(audienceEntry(), AUDIENCE_ONLY, eventEntry(null), NO_EVENT_YET).entrySet()) {
+            assertThat(waitAndConditionIssues(scenario.getKey()))
+                    .extracting(Issue::field, Issue::message)
+                    .containsExactly(
+                            tuple("definition.nodes[2].config.condition.children[1].field", scenario.getValue()));
+        }
+    }
 }
