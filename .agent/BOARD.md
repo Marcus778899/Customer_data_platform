@@ -188,6 +188,7 @@
 | ratify-journey-ui | frontend | done | 0 | PR #503 |
 | ratify-forms-ui | frontend | done | 0 | PR #500 |
 | ratify-trace-ui | frontend | done | 0 | PR #498 |
+| uat-fix-ui | designer | qa-fail | 1 | PR #505 第 1 輪（d6b673c）：qa 2 項、視覺評審 4 項、architect 3 項，合成一次退回；表單類的匯出到期拆成第三張前端單 |
 
 ## 卡住／待甲方決定
 
@@ -372,6 +373,7 @@
 - uat v0.5.0 第二輪（docs/uat/v0.5.0.md）：驗收條件 4～6 本機能測的部分 PASS；blocker 0、major 0、minor 1（F-12 高度敏感的說明沒講不能匯出）。第三輪拆兩段：前半 B7、斷線、鍵盤、各審查的操作項目進行中；後半 四種寬度版面、backlog 可否關閉、甲方驗收清單
 - uat v0.5.0 第三輪前半：B7、斷線、鍵盤、各審查的操作項目 PASS；blocker 0、major 0、minor 3（F-13～F-15）。累計 major 1 待修（F-3）、minor 13。留到修正後重測再做：恢復入口對話框、真後端 5xx、backlog #351 #354 #355 #356 #361～#365 可否關閉、甲方驗收清單。後半（四種寬度版面）進行中
 - uat v0.5.0 三輪完成（docs/uat/v0.5.0.md）：驗收條件 1～6 本機能測的都 PASS；blocker 0、major 4（F-1 已改好；待修 F-3 列表沒對齊、F-16 旅程進度清單 375 水平捲動、F-17 手動排版後唯讀圖誤畫迴圈）、minor 19。先開 uat-fix-ui（designer 定案），再兩張前端單，修完重測並寫甲方驗收清單。測試用容器 uatcdp 先停著（資料留給重測），重測完 down -v
+- 甲方驗收時請看：匯出 CSV 的「是或否」欄位寫 true／false（契約 export.md §4 的規定），要不要改成「是／否」，看收檔的是人還是系統（backlog，出自 uat 第二輪與 uat-fix-ui B-4）
 
 ## 注意事項（踩過的坑）
 
