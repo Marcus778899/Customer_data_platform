@@ -7,7 +7,7 @@ spring:
     username: ${POSTGRES_USER}
     password: ${POSTGRES_PASSWORD}
     hikari:
-      # 每條連線關 JIT（固定行為）：條件多的受眾單人判斷只要幾毫秒，PostgreSQL 卻先花約 2 秒編譯
+      # 固定關 JIT，否則條件多的受眾單人判斷會先花約 2 秒編譯；覆蓋這一項要保留 set jit = off
       connection-init-sql: set jit = off
   rabbitmq:
     host: ${RABBITMQ_HOST}
