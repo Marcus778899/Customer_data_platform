@@ -49,12 +49,12 @@ describe('noChangeText、quoted', () => {
 describe('reviewNames', () => {
   const dict = (failed: boolean) => ({ fields: failed ? undefined : [], events: failed ? undefined : [], fieldsError: failed, eventsError: failed }) as unknown as Dictionary
   it('清單讀到但沒有：記下代碼', () => {
-    const { names, used } = reviewNames(dict(false), () => undefined)
+    const { names, used } = reviewNames(dict(false))
     expect([names.event('e'), names.eventField('e', 'properties.k')]).toEqual(['（還沒啟用的事件）', '（還沒啟用的欄位）'])
     expect([used.unreadable, [...used.events], [...used.fields]]).toEqual([false, ['e'], ['k']])
   })
   it('清單讀不到：不記代碼', () => {
-    const { names, used } = reviewNames(dict(true), () => undefined)
+    const { names, used } = reviewNames(dict(true))
     expect([names.event('e'), names.condField('k', [])]).toEqual(['（名稱讀不到的事件）', '（名稱讀不到的欄位）'])
     expect([used.unreadable, used.events.size + used.fields.size]).toEqual([true, 0])
   })

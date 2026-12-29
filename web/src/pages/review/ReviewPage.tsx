@@ -60,15 +60,17 @@ export function ReviewPage({ id }: { id: string }) {
     ...(data?.draft ? (data.base?.audiences ?? []).map((a) => a.segment_id) : []),
   ])
   const dict = useDictionary()
-  const reading = readingAudiences || !dict.ready
-  const baseName = (segmentId: string) => data?.base?.audiences?.find((a) => a.segment_id === segmentId)?.name
-  const nameOf = (segmentId: string) => audienceName(info.get(segmentId)?.name ?? baseName(segmentId), failed.has(segmentId))
-  const { names, used } = reviewNames(
-    dict,
-    (segmentId) => info.get(segmentId)?.name ?? baseName(segmentId) ?? dict.audiences?.find((a) => a.segment_id === segmentId)?.name ?? (failed.has(segmentId) ? nameOf(segmentId) : undefined),
-  )
+  // 明細讀不到時名稱改從受眾清單找，清單也有了結果才寫字
+  const reading = readingAudiences || !dict.ready || (failed.size > 0 && !dict.audiences && !dict.audiencesError)
+  // 「誰會進入」與差異表共用：明細 → 上一版 → 受眾清單 → 替代字
+  const nameOf = (segmentId: string) =>
+    audienceName(
+      [info.get(segmentId), ...(data?.base?.audiences ?? []), ...(dict.audiences ?? [])].find((a) => a?.segment_id === segmentId)?.name,
+      failed.has(segmentId),
+    )
+  const { names, used } = reviewNames(dict)
   const changes = data?.draft
-    ? diffNodes(data.base, data.draft.definition, audienceSummarize(id, data.base, info, names, failed), audienceRepinned(id, data.base, info))
+    ? diffNodes(data.base, data.draft.definition, audienceSummarize(id, data.base, data.draft.definition, info, names, nameOf), audienceRepinned(id, data.base, info))
     : []
   const moved = repinnedIndirect(data?.base ?? null, {
     direct,

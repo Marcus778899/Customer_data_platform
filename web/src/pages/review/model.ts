@@ -2,7 +2,7 @@
 import { ROLE_LABEL } from '../../auth'
 import { ApiError } from '../../api/client'
 import type { CurrentUser, DraftDefinition, JourneyDetail, JourneyNode, Review, TransactionalNode } from '../../api/types'
-import { displayName, messageTypeOf, summaryOf } from '../../canvas/model'
+import { displayName, summaryOf } from '../../canvas/model'
 
 export type ActionKey = 'edit' | 'resubmit' | 'discard' | 'stop' | 'withdraw' | 'approve' | 'reject' | 'delete'
 
@@ -156,13 +156,29 @@ function stable(v: unknown): string {
   return JSON.stringify(v) ?? 'null'
 }
 
-/** 比對用的設定：省略、null、明寫行銷是同一件事（journeys.md §4.4），不算修改 */
-function configOf(n: JourneyNode): unknown {
-  if (n.type !== 'SendMessageNode' || !n.config || messageTypeOf(n) !== 'MARKETING') return n.config
-  const rest: Record<string, unknown> = { ...n.config }
-  delete rest.message_type
-  return rest
+/** 各節點省略時的預設值（journeys.md §4、§4.2、§4.4） */
+const DEFAULTS: Record<string, Record<string, unknown>> = {
+  AudienceSourceNode: { mode: 'ON_ENTER', debounce: 'P1D' },
+  SplitTestNode: { assignment_seed: 'STABLE' },
+  SendMessageNode: { message_type: 'MARKETING' },
 }
+
+/** 每一層的 null 都等於省略；分組的 is_control 省略等於 false */
+function withoutBlanks(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(withoutBlanks)
+  if (!v || typeof v !== 'object') return v
+  return Object.fromEntries(
+    Object.entries(v)
+      .filter(([key, x]) => x !== null && x !== undefined && !(key === 'is_control' && x === false))
+      .map(([key, x]) => [key, withoutBlanks(x)]),
+  )
+}
+
+/** 比對用的設定：意思一樣的寫法比起來要一樣 */
+const configOf = (n: JourneyNode): unknown => ({ ...DEFAULTS[n.type], ...(withoutBlanks(n.config ?? {}) as object) })
+
+/** 設定不同、兩邊寫出來卻一樣（例如兩個都還沒啟用的事件）：要說有改，不可以像沒改 */
+const LOOKS_SAME = '；設定有改，但寫出來跟上一版一樣'
 
 export type Summarize = (n: JourneyNode, side: 'before' | 'after') => string
 
@@ -179,14 +195,19 @@ export function diffNodes(
   for (const n of draft.nodes) {
     const old = before.get(n.id)
     if (!old) out.push({ id: n.id, change: 'added', name: displayName(n), before: null, after: summarize(n, 'after') })
-    else if ((old.name ?? null) !== (n.name ?? null) || stable(configOf(old)) !== stable(configOf(n)) || repinned(n))
+    else {
+      const changed = stable(configOf(old)) !== stable(configOf(n))
+      if (!changed && displayName(old) === displayName(n) && !repinned(n)) continue
+      const was = summarize(old, 'before')
+      const now = summarize(n, 'after')
       out.push({
         id: n.id,
         change: 'modified',
         name: displayName(n),
-        before: `${displayName(old)}・${summarize(old, 'before')}`,
-        after: `${displayName(n)}・${summarize(n, 'after')}`,
+        before: `${displayName(old)}・${was}`,
+        after: `${displayName(n)}・${now}${changed && was === now ? LOOKS_SAME : ''}`,
       })
+    }
   }
   for (const n of base?.nodes ?? [])
     if (!after.has(n.id)) out.push({ id: n.id, change: 'removed', name: displayName(n), before: summarize(n, 'before'), after: null })

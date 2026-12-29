@@ -17,7 +17,7 @@ export const audienceName = (name: string | undefined, failed: boolean) => name 
  * 審核頁用的名稱查詢（畫布仍用 namesFrom）：查不到的寫替代字，並記下用到了哪些。
  * used 在呼叫 names 的當下才填，要在取完所有名稱之後讀。
  */
-export function reviewNames(dict: Dictionary, audience: (id: string) => string | undefined) {
+export function reviewNames(dict: Dictionary) {
   const found = lookups(dict)
   const used = { unreadable: false, events: new Set<string>(), fields: new Set<string>() }
   const missing = (kind: 'event' | 'field', failed: boolean, code: string) => {
@@ -30,7 +30,6 @@ export function reviewNames(dict: Dictionary, audience: (id: string) => string |
   }
   const names: Names = {
     ...namesFrom(dict),
-    audience,
     event: (name) => (name ? (found.event(name)?.display_name ?? missing('event', dict.eventsError, name)) : name),
     eventField: (event, ref) => found.eventField(event, keyOfRef(ref))?.display_name ?? missing('field', dict.fieldsError, keyOfRef(ref)),
     condField: (ref, entry) => found.condField(ref, entry)?.display_name ?? missing('field', dict.fieldsError, keyOfRef(ref)),

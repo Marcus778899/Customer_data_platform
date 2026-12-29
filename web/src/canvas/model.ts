@@ -342,7 +342,7 @@ export const linkTargets = (def: Def, selfId: string): DefNode[] =>
 export const hasEntry = (def: Def) => def.nodes.some((n) => isEntry(n.type))
 export const hasAudienceEntry = (def: Def) => def.nodes.some((n) => n.type === 'AudienceSourceNode')
 /** 進入事件名稱（可能多個入口） */
-export const entryEventNames = (def: Def): string[] =>
+export const entryEventNames = (def: Pick<Def, 'nodes'>): string[] =>
   def.nodes.flatMap((n) => {
     const e = n.type === 'EventSourceNode' ? n.config.event_name : ''
     return typeof e === 'string' && e ? [e] : []
