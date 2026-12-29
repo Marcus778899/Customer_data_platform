@@ -17,7 +17,7 @@ import {
 import { CreateDialog } from './CreateDialog'
 import { LoadError } from './LoadError'
 import { relogin } from './LoginButton'
-import { num, uncheckedText } from './model'
+import { isForbidden, num, uncheckedText } from './model'
 import { PickAttributes } from './PickAttributes'
 import { PickIdentifiers } from './PickIdentifiers'
 import { Rail } from './Rail'
@@ -214,14 +214,22 @@ function Create({ id }: { id: string }) {
 
   // ---------- 頁面上方：換版、409、欄位被取消 ----------
   let top: Said | null = null
+  /** 右欄要寫的就是同一件事：放上方，右欄不重複 */
+  const same = (kind: Why['kind']) => flow.step === 'blocked' && flow.why.kind === kind
   if (attributes.dropped && notice?.kind !== 'invalid') {
-    top = { tone: 'warn', lead: '', rest: droppedText(attributes.dropped) }
+    // 409 那一次還沒開始的事，不因為後來點名欄位就不說
+    const changed = notice?.kind === 'conflict' && !blockedAuto ? noticeText(notice, ctx) : null
+    top = same('invalid')
+      ? said
+      : { tone: 'warn', lead: '', rest: droppedText(attributes.dropped) + (changed ? changed.lead + changed.rest : '') }
   } else if (notice?.kind === 'version') {
-    top = {
-      tone: 'warn',
-      lead: `「${audience.name}」${changedBy(ctx.audience.who)}，`,
-      rest: `現在是第 ${version} 版。條件已經換成新的，請先看過再匯出。勾選都還在。`,
-    }
+    top = same('conflict')
+      ? said
+      : {
+          tone: 'warn',
+          lead: `「${audience.name}」${changedBy(ctx.audience.who)}，`,
+          rest: `現在是第 ${version} 版。條件已經換成新的，請先看過再匯出。勾選都還在。`,
+        }
   } else if (notice) top = blockedAuto && notice === flow.why ? said : noticeText(notice, ctx)
   const conflictShown = top !== null && notice?.kind === 'conflict'
 
@@ -235,7 +243,7 @@ function Create({ id }: { id: string }) {
       ) : (
         <Trouble
           title={
-            rereadError.status === 403
+            isForbidden(rereadError)
               ? '你的角色已經不能看這裡。'
               : conflictShown
                 ? '讀不到新的條件。'

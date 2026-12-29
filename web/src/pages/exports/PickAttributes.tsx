@@ -7,7 +7,7 @@ import { fieldName, MAX_ATTRIBUTES } from './create'
 import { LoadError } from './LoadError'
 import { LoginTrouble, Trouble } from './Trouble'
 import type { useAttributes } from './useAttributes'
-import type { LoginCheck } from './model'
+import { isForbidden, type LoginCheck } from './model'
 
 const LEVEL = { PUBLIC: '一般', INTERNAL: '內部', PII: '', RESTRICTED: '' } as const
 
@@ -51,7 +51,7 @@ export function PickAttributes({
     body =
       error.status === 401 ? (
         <LoginTrouble onLogin={onLogin} onIn={reload} />
-      ) : error.status === 403 ? (
+      ) : isForbidden(error) ? (
         <Trouble title="你的角色已經不能看這裡。" onRetry={reload} />
       ) : (
         <LoadError title="暫時讀不到欄位" text="不附資料也可以先匯出聯絡方式。" error={error} onRetry={reload} />
