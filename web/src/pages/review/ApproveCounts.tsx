@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import { getDraft } from '../../api/client'
 import { useFetch } from '../../useFetch'
 import { audienceEntries, type EntryRef } from './audienceRefs'
+import { uncountedLine } from './entryLine'
 import { PublishCounts, type KnownJourney } from './PublishCounts'
 import { useAudienceInfo } from './useAudienceInfo'
 
@@ -11,7 +12,7 @@ export function useDraftEntries(journeyId: string) {
   const load = useMemo(() => () => getDraft(journeyId), [journeyId])
   const draft = useFetch(load)
   const entries: EntryRef[] = audienceEntries(draft.data?.definition?.nodes)
-  const info = useAudienceInfo(entries.map((e) => e.segmentId))
+  const { info } = useAudienceInfo(entries.map((e) => e.segmentId))
   return {
     entries,
     nameOf: (id: string) => info.get(id)?.name,
@@ -38,7 +39,8 @@ export function ApproveCounts({
     return (
       <div className="wont fail" role="alert">
         <p>
-          <b>現在查不到人數</b>核准時已經在受眾裡的人，一樣不會進入。
+          <b>現在查不到人數</b>
+          {uncountedLine('核准', '受眾', known.has_entry_hold ? 'yes' : 'no')}
           {known.has_entry_hold && '這個旅程還有客戶在等待放行，如果這次改了入口，他們也不會進入。'}
         </p>
         <button type="button" className="btn secondary sm" onClick={draft.reload}>

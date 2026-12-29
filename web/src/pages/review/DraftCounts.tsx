@@ -4,6 +4,7 @@ import { ApiError, getAudienceCounts } from '../../api/client'
 import { useFetch } from '../../useFetch'
 import type { EntryRef } from './audienceRefs'
 import { CancelledHolds, type PublishInfo } from './CancelledHolds'
+import { entryLine, uncountedLine, type Hold } from './entryLine'
 
 export function DraftCounts({
   journeyId,
@@ -44,12 +45,13 @@ export function DraftCounts({
 
   const only = entries.length === 1 ? nameOf(entries[0].segmentId) : undefined
   const where = only ? `「${only}」` : '受眾'
+  const hold: Hold = publish?.hasHold ? 'yes' : publish?.holdUnknown ? 'unknown' : 'no'
 
   if (loading)
     return (
       <div className="wont quiet" role="status">
         <span className="ct-busy">計算中</span>
-        <p>{entries.length > 0 ? `正在算目前有多少人在${where}裡。這些人不會進入。` : '正在算目前有多少人在等待放行。'}</p>
+        <p>{entries.length > 0 ? `正在算目前有多少人在${where}裡。` : '正在算目前有多少人在等待放行。'}</p>
       </div>
     )
   if (error) {
@@ -59,7 +61,7 @@ export function DraftCounts({
       <div className="wont fail" role="alert">
         <p>
           <b>{timeout ? '算太久，現在沒有人數' : '現在查不到人數'}</b>
-          {entries.length > 0 && `${action}時已經在${where}裡的人，一樣不會進入。`}
+          {entries.length > 0 && uncountedLine(action, where, hold)}
           {publish?.hasHold && '這個旅程還有客戶在等待放行，如果這次改了入口，他們也不會進入。'}
           {publish?.holdUnknown && '如果這個旅程有客戶在等待放行，而這次改了入口，他們也不會進入。'}
         </p>
@@ -77,13 +79,18 @@ export function DraftCounts({
   return (
     <div className="wonts">
       {items.map((i) => {
-        const name = entries.length > 1 ? `「${i.name}」` : '受眾'
+        const line = entryLine({
+          count: i.count,
+          cancelled: cancelled.some((c) => c.node_id === i.node_id),
+          hold,
+          name: entries.length > 1 ? `「${i.name}」` : '受眾',
+        })
         return (
           <div key={i.node_id} className={`wont${i.count === 0 ? ' quiet' : ''}`}>
             <strong>{i.count.toLocaleString('en-US')} 人</strong>
             <p>
-              <b>{i.count === 0 ? `目前沒有人在${entries.length > 1 ? name : '這個受眾'}裡` : `已經在${name}裡，不會進入`}</b>
-              {i.count === 0 ? '之後符合條件的人都會進入。' : '發佈之後才符合條件的人，才會開始走。'}
+              <b>{line.title}</b>
+              {line.text}
             </p>
           </div>
         )

@@ -366,7 +366,8 @@ export function JourneyPage({ id, loc }: { id: string; loc: Loc }) {
           onDone={(r) => {
             // 換頁後才回來的結果，不可關掉別的對話框
             setAsking((a) => (a?.hold.hold_id === r.hold.hold_id ? null : a))
-            setResult(r)
+            // A 旅程晚到的成功不可蓋掉 B 旅程頁的提示
+            setResult((cur) => (cur && cur.hold.journey_id !== r.hold.journey_id ? cur : r))
             reloadHolds()
           }}
         />

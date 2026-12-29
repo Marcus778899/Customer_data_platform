@@ -191,8 +191,9 @@ export function buildModel(def: JourneyVersion, overlay: TraceOverlay | null, st
   const heightOf = (id: string) => {
     const rows = rowsById.get(id)
     if (!rows) return cardH
-    const extra = statById.has(id) || (overlay?.passes?.get(id) ?? 0) >= 2 || !!overlay?.ends?.get(id)?.note
-    return cardHeight(rows.length, extra)
+    if (statById.has(id)) return cardHeight(rows.length, true)
+    const note = (overlay?.passes?.get(id) ?? 0) >= 2 || !!overlay?.ends?.get(id)?.note
+    return cardHeight(rows.length, note && 'note')
   }
   for (const n of def.nodes) g.setNode(n.id, { width: CARD_W, height: heightOf(n.id) })
   const rawEdges: { id: string; source: string; port: string; target: string }[] = []

@@ -16,10 +16,16 @@ export const VAR_ROW_H = 28
 export const STATUS_H = CARD_H_STAT - CARD_H
 export const isMany = (outputs: number) => outputs >= MANY_FROM
 
-/** 卡片高：5 組以上 72＋28×組數（有人數或狀態列再加一列）；其他照舊 */
-export function cardHeight(outputs: number, status = false): number {
-  const extra = status ? STATUS_H : 0
-  return isMany(outputs) ? 72 + VAR_ROW_H * outputs + extra : CARD_H + extra
+/** 多組卡片的人數列放不下會換成兩行 */
+const STAT_H = 44
+
+/** 卡片下方多的一列：true = 人數；'note' = 軌跡的次數或原因 */
+export type CardStatus = boolean | 'note'
+
+/** 卡片高：5 組以上 72＋28×組數（人數列再加 44、次數或原因列加 24）；其他有任一列就是 144 */
+export function cardHeight(outputs: number, status: CardStatus = false): number {
+  if (!isMany(outputs)) return status ? CARD_H_STAT : CARD_H
+  return 72 + VAR_ROW_H * outputs + (status === true ? STAT_H : status ? STATUS_H : 0)
 }
 
 /** 自動縮放的下限、上限；手機找不到不切字的值時可放大到 PHONE_MAX */

@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { Issue, MessageType } from '../api/types'
 import { AudiencePicker } from './AudiencePicker'
 import { AudienceSentence } from './AudienceSentence'
+import { ClearedHint } from './ClearedHint'
 import { CondLeafFields } from './CondLeafFields'
 import { DebounceField } from './DebounceField'
 import { EntryWay, type EntryType } from './EntryWay'
@@ -13,8 +14,9 @@ import { FieldsState, NoFieldsNote } from './FieldNotes'
 import { TryIt } from './TryIt'
 import { conditionSentence, isAttrLeaf, segmentOfKey } from './tryEval'
 import { useLocked } from './lock'
-import { retargetTrigger } from './retarget'
-import { removeAndFocus } from './rowFocus'
+import { retargetTrigger, type Cleared } from './retarget'
+import { removeAndFocus, removeSplitAndFocus } from './rowFocus'
+import { triggerContext, type TriggerContext } from './triggerNote'
 import { useRowIds } from './useRowIds'
 import { PanelActions } from './ValueControls'
 import {
@@ -175,12 +177,14 @@ function GroupEditor({
   group,
   depth,
   entry,
+  trigger,
   onChange,
   onRemove,
 }: {
   group: CondGroup
   depth: number
   entry: readonly string[]
+  trigger: TriggerContext
   onChange: (g: CondGroup) => void
   onRemove?: () => void
 }) {
@@ -210,7 +214,7 @@ function GroupEditor({
         {group.children.map((c, i) =>
           isGroup(c) ? (
             <li key={rows.ids[i]}>
-              <GroupEditor group={c} depth={depth + 1} entry={entry} onChange={(g) => setChild(i, g)} onRemove={() => removeChild(i)} />
+              <GroupEditor group={c} depth={depth + 1} entry={entry} trigger={trigger} onChange={(g) => setChild(i, g)} onRemove={() => removeChild(i)} />
             </li>
           ) : isSegLeaf(c) ? (
             <li key={rows.ids[i]} className="cond-row">
@@ -233,6 +237,7 @@ function GroupEditor({
               <CondLeafFields
                 leaf={c}
                 entry={entry}
+                trigger={trigger}
                 labels={{ field: '欄位', operator: '比較', value: '值' }}
                 onChange={(l) => setChild(i, l)}
                 action={
@@ -362,6 +367,8 @@ function Body({
   const names = useNames()
   const { dict, condField } = useCanvasDict()
   const entry = entryEventNames(def)
+  /** 上一次換事件清掉的條件；面板以節點為 key，關掉就沒了 */
+  const [cleared, setCleared] = useState<Cleared | null>(null)
   /** 事件與它不適用的條件一起改：自己的篩選；進入事件另外影響引用觸發事件屬性的條件節點與退出屬性 */
   const changeEvent = (event: string) => {
     const reset = filterRef.current?.retarget(event)
@@ -377,10 +384,16 @@ function Body({
         return { ...n, config }
       }),
     })
-    changeDef((d) => (node.type === 'EventSourceNode' && dict?.fields ? retargetTrigger(d, swap(d), condField) : swap(d)))
+    const others = node.type === 'EventSourceNode' && !!dict?.fields
+    // 清了哪些先用現在的草稿算好：更新函式可能被 React 重複執行，不能在裡面累加
+    setCleared(others ? retargetTrigger(def, swap(def), condField).cleared : null)
+    changeDef((d) => (others ? retargetTrigger(d, swap(d), condField).def : swap(d)))
   }
   /** 欄位清單沒回來就沒辦法判斷哪些條件不適用，有條件時先不讓換事件 */
   const eventBlocked = !dict?.fields && (!!node.config.event_filter || (node.type === 'EventSourceNode' && JSON.stringify(def).includes('"trigger.properties.')))
+  const waitingFields = eventBlocked && !locked && !dict?.fieldsError && (
+    <p className="hint">欄位清單載入好之後才能換事件，因為要先確認哪些條件還能用。</p>
+  )
   const nodeIndex = def.nodes.findIndex((x) => x.id === node.id)
   const str = (k: string) => (typeof node.config[k] === 'string' ? (node.config[k] as string) : '')
   switch (node.type) {
@@ -405,6 +418,8 @@ function Body({
         <>
           <EntryWay type={node.type} onSwitch={audience.switchEntry} />
           <EventSelect label="哪件事" value={str('event_name')} onChange={changeEvent} disabled={eventBlocked} hint="客戶做了這件事就進入旅程" />
+          {waitingFields}
+          {cleared && <ClearedHint cleared={cleared} />}
           <ProfileFilterFields node={node} set={set} />
           <EventFilterEditor ref={filterRef} kind="source" event={str('event_name')} unlimited={false} value={node.config.event_filter} onCommit={setFilter} issues={issues} nodeIndex={nodeIndex} locate={locate} />
         </>
@@ -424,6 +439,7 @@ function Body({
       return (
         <>
           <EventSelect label="等這個事件" value={str('event_name')} onChange={changeEvent} disabled={eventBlocked} />
+          {waitingFields}
           {!unlimited && <DurationField amountLabel="最多等" value={str('timeout') || null} onChange={(v) => cfg({ timeout: v ?? undefined })} />}
           <div className="check-row">
             <label>
@@ -456,7 +472,7 @@ function Body({
           </p>
           <FieldsState />
           <NoFieldsNote />
-          <GroupEditor group={condOf(node)} depth={1} entry={entry} onChange={(g) => cfg({ condition: g })} />
+          <GroupEditor group={condOf(node)} depth={1} entry={entry} trigger={triggerContext(def)} onChange={(g) => cfg({ condition: g })} />
           <TryIt cond={condOf(node)} entry={entry} />
           <span className="hint">最多 5 層。欄位選單列出客戶屬性與這個事件的屬性。找不到要的欄位？請管理員到「欄位管理」啟用。</span>
         </div>
@@ -574,7 +590,7 @@ function SplitEditor({ node, cfg }: { node: DefNode; cfg: (p: Record<string, unk
             />
           </label>
           {vs.length > 2 && (
-            <button type="button" className="btn ghost-dark sm" disabled={locked} onClick={() => cfg({ variants: vs.filter((_, j) => j !== i) })}>
+            <button type="button" className="btn ghost-dark sm" disabled={locked} onClick={(e) => removeSplitAndFocus(e.currentTarget, () => cfg({ variants: vs.filter((_, j) => j !== i) }))}>
               移除
             </button>
           )}

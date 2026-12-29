@@ -1484,7 +1484,7 @@ label.ex-row:has(:disabled) { cursor: not-allowed; background: var(--color-bg); 
 .ex-row input { width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--color-primary); }
 .ex-row b, .ex-row.no > span:not(.lv) { line-height: 1.4; } .ex-row small { display: block; font-size: var(--text-sm); line-height: 1.5; color: var(--color-text-muted); text-wrap: pretty; }
 .ex-row.bad { box-shadow: inset 4px 0 0 var(--color-danger-fg); }
-.ex-ids .ex-row { grid-template-columns: 20px minmax(0, 11em) minmax(0, 1fr) 7em; }
+.ex-ids .ex-row { grid-template-columns: 20px minmax(0, 11em) minmax(0, 1fr) 8.5em; }
 .ex-ids .cov { height: 8px; border-radius: 2px; background: var(--color-neutral-bg); overflow: hidden; } .ex-ids .cov i { display: block; height: 100%; width: var(--w); background: var(--color-text); }
 .ex-ids label.ex-row:has(:checked) .cov { background: var(--color-surface); } .ex-ids label.ex-row:has(:checked) .cov i { background: var(--color-primary); }
 .ex-ids .cnt { text-align: right; font-variant-numeric: tabular-nums; } .ex-ids .cnt.zero { color: var(--color-text-muted); }
@@ -1587,3 +1587,25 @@ table.ex-list small { display: block; font-size: var(--text-sm); line-height: 1.
 .ex-skel-n { width: 60%; height: 40px; }
 div.ex-wf > .skel { margin: 0; }
 .au-pop { display: grid; gap: var(--space-2); }
+
+/* ui-ratify V-1：右欄按鈕上方的訊息框，字跟著訊息框的顏色 */
+.sup-go .msg { padding: var(--space-3) var(--space-4); text-align: left; }
+.sup-go > .msg { margin-bottom: var(--space-3); }
+.sup-go .ex-unconfirmed { gap: var(--space-3); }
+.sup-go .msg p { margin: 0; color: inherit; }
+.sup-go .msg p + p { margin-top: var(--space-2); }
+/* V-2：審核頁兩個以上的入口分開 */
+.rv-who > :is(.au-say, .cd-ref) + .au-say { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
+/* V-3：請求編號放不下就整段換行 */
+.msg .mono.nw { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+/* V-4：最後一行不留孤字 */
+.ferr, .err-text, .sdesc { text-wrap: pretty; }
+/* V-7：兩段說明的段距 */
+.ex-notice .msg p + p { margin-top: var(--space-2); }
+/* V-8：審核頁讀不到的提示，兩句與按鈕分開 */
+.msg.rv-note p + p { margin-top: var(--space-2); }
+/* B3-1：人數到六位數放不下就換成兩行，數字不切 */
+.node .n-stat { display: flex; flex-wrap: wrap; column-gap: 4px; min-width: 0; max-width: 100%; overflow: visible; }
+.node .n-stat > span { white-space: nowrap; }
+/* B3-2：5 組以上的卡片，每一組都撐滿卡寬，百分比靠右、長名稱出「…」 */
+:is(.cnode, .node).many { align-items: stretch; }

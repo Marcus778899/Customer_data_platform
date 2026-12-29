@@ -1,17 +1,15 @@
 // 下拉相關的說明：停用／未啟用的欄位、清單載入中與失敗、一個都沒啟用。
 import { useEffect, useState } from 'react'
 import type { FieldDefinition } from '../api/types'
-import { useCanvasDict } from './dictionary'
+import { TRIGGER_PREFIX, useCanvasDict } from './dictionary'
+import { triggerNote, type TriggerContext } from './triggerNote'
 
-/** 選著的欄位不能新選時，說明原因與去哪裡處理 */
-export function FieldStatusNote({ field, def }: { field: string; def: FieldDefinition | undefined }) {
+/** 選著的欄位不能新選時，說明原因與去哪裡處理；trigger 有給時，查不到的事件屬性另外說明 */
+export function FieldStatusNote({ field, def, trigger }: { field: string; def: FieldDefinition | undefined; trigger?: TriggerContext }) {
   const { dict } = useCanvasDict()
   if (!field || !dict?.fields || def?.status === 'ACTIVE') return null
-  return (
-    <p className="hint">
-      {def?.status === 'DISABLED' ? '這個欄位已停用。請換一個，或請管理員到「欄位管理」啟用。' : '這個欄位還沒啟用。請管理員到「欄位管理」啟用。'}
-    </p>
-  )
+  const missing = trigger && field.startsWith(TRIGGER_PREFIX) ? triggerNote(trigger) : '這個欄位還沒啟用。請管理員到「欄位管理」啟用。'
+  return <p className="hint">{def?.status === 'DISABLED' ? '這個欄位已停用。請換一個，或請管理員到「欄位管理」啟用。' : missing}</p>
 }
 
 /** 清單還沒回來：先顯示骨架；失敗或 3 秒未回換成警告＋重試（journey-builder.md「載入與失敗」） */

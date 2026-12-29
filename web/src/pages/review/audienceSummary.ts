@@ -4,6 +4,7 @@ import { condOf, messageTypeOf, onlySegment, profileFilterOf, summaryOf } from '
 import { messageTypeText } from '../../plain'
 import type { Names } from '../../canvas/dictionary'
 import { segmentsOf } from './audienceRefs'
+import { audienceName, quoted } from './readState'
 import type { Summarize } from './model'
 
 export interface AudienceMention {
@@ -27,13 +28,20 @@ export const audienceRepinned =
       return old !== undefined && now !== undefined && old !== now
     })
 
-export function audienceSummarize(journeyId: string, base: JourneyVersion | null, info: ReadonlyMap<string, Audience>, names?: Names): Summarize {
+export function audienceSummarize(
+  journeyId: string,
+  base: JourneyVersion | null,
+  info: ReadonlyMap<string, Audience>,
+  names?: Names,
+  /** 明細讀不到的受眾 */
+  failed: ReadonlySet<string> = new Set(),
+): Summarize {
   const mention = (id: string, side: 'before' | 'after'): AudienceMention => {
     const old = base?.audiences?.find((a) => a.segment_id === id)
     const current = info.get(id)
     return side === 'before'
-      ? { name: old?.name ?? current?.name ?? '指定的受眾', version: old?.version }
-      : { name: current?.name ?? old?.name ?? '指定的受眾', version: pinnedVersion(current, journeyId) }
+      ? { name: audienceName(old?.name ?? current?.name, failed.has(id)), version: old?.version }
+      : { name: audienceName(current?.name ?? old?.name, failed.has(id)), version: pinnedVersion(current, journeyId) }
   }
   return (n: JourneyNode, side) => {
     // 只改訊息類型也要看得出來（節點卡摘要不寫類型，這裡另外加）
@@ -41,7 +49,7 @@ export function audienceSummarize(journeyId: string, base: JourneyVersion | null
     if (type) return `${messageTypeText(type)}，${summaryOf(n, names)}`
     const ids = segmentsOf(n)
     if (ids.length === 0) return summaryOf(n, names)
-    const text = (id: string, lead: string, tail = '') => `${lead}「${mention(id, side).name}」${tail}${versionText(mention(id, side).version)}`
+    const text = (id: string, lead: string, tail = '') => `${lead}${quoted(mention(id, side).name)}${tail}${versionText(mention(id, side).version)}`
     const list = () => ids.map((id) => text(id, '')).join('、')
     if (n.type === 'AudienceSourceNode') return text(ids[0], '進入受眾', '時')
     if (n.type === 'ConditionNode') {

@@ -78,7 +78,12 @@ const StepNodeView = memo(function StepNodeView({ data }: NodeProps<StepNode>) {
       {rows && <VariantRows rows={rows} />}
       {data.stat ? (
         <span className="n-stat">
-          <b>{fmtCount(data.stat.entered)}</b> 人數 <b>{fmtCount(data.stat.current)}</b> 目前
+          <span>
+            <b>{fmtCount(data.stat.entered)}</b> 人數
+          </span>{' '}
+          <span>
+            <b>{fmtCount(data.stat.current)}</b> 目前
+          </span>
         </span>
       ) : rows ? (
         // 多組卡片沒有類型行（出口 y 要對齊各列）；只有軌跡的次數說明另寫一行
