@@ -174,7 +174,7 @@
 | audience-integration | frontend | done | 1 | PR #458 |
 | contract-tidy | architect | done | 1 | PR #461 |
 | export-stats-fix | backend | done | 0 | PR #463 |
-| export-records-ui | frontend | in-progress | 1 | PR #469；第 1 輪 qa FAIL 6 項、architect 必修 5 項，合併成一份定案（.agent/reports/drafts/export-records-ui-round2.md）；qa 補驗收測試中，之後 frontend 一次修完 |
+| export-records-ui | frontend | done | 2 | PR #469 |
 | outbound-reader-fix | backend | done | 0 | PR #468 |
 | suppression-integration | frontend | done | 0 | PR #467 |
 
@@ -335,6 +335,8 @@
 - v0.5.0 發版前 export-create-ui 一定要合併：export-records-ui 的「再匯出一次」「再做一次」在那之前會到找不到頁面。下一張 designer 單追認 export-records-ui（.agent/reports/export-records-ui.json 的 open_questions）：移除已不在的帳號、放的對話框遇到 401／403、重新放時發現已放過或帳號不能用的句子；欄位與剩餘時間摘要；「請求編號」與「請求代碼」統一；375 寬欄位很多時要捲動才看到帳號清單
 - 開 export-integration、export-create-ui 時：接點照 .agent/reports/suppression-integration.review.md「開單接點」與建議 1、2（假後端 5 處要改成跟真後端一樣、長流程測試自設 60 秒逾時、分頁必須是真的）。uat 要實跑（封鎖名單）：真瀏覽器接真後端走完一次、背景迴圈照自己的間隔跑、收件區帳號用 tools/landing 腳本建立、被封鎖的人經「進入受眾就觸發」進旅程
 - outbound-reader-fix（PR #468）接點：開 export-integration 時讀取帳號要用 reader-create.sql 建，需要共用容器就在 support/ 加公開的取得方法、不要再抄反射。開 audience-perf-test 時：帳號用腳本建，在正式的 PostgreSQL 18 上量 100 萬客戶時 100 人的名單、一段 5,000 列與 500 列（注意 JIT），以及 100 萬人名單分段走完要多久；「名單剛做好、統計沒更新」降為確認即可。下張 architect 單：export.md §6「建立」改成五項設定並寫明 enable_nestloop 是為了速度，讀法 3 補「段不要切小，建議 5,000 列以上」。部署注意「沒顯示密碼要調回 notice 再換一次」作廢。#455 合併後可關（請甲方）
+- 工具誤判（2026-12-29）：ae pr ruling export-records-ui 說仲裁提到的 web/tests/acceptance、web/tests/unit 不在驗收測試範圍要 amend；那只是仲裁跑過的整套指令，要改的測試都在原本範圍，未加。下一張 designer 單追認（export-records-ui 仲裁）：出件區遇到 401、403 的兩句、「誰讀得到」、登入確認不了的兩句；docs/ui/export.md 補「原按鈕不在時，焦點放到出件區標題」
+- 下一張 designer 單追認 export-records-ui 第 1～3 輪的文案（.agent/reports/export-records-ui.json 的 open_questions）；按鈕消失後焦點放哪裡一起定（#471）。uat 目視（匯出紀錄）：下載在 Chrome、Safari、Edge 遇到錯誤回應時留在原頁；人數很多的名單，收回後放著 20 秒，那一列不會再出現；用鍵盤走一次「結果不明 → Esc」「重試」。經驗：有「結果不明」的畫面，開單前先請 architect 把狀態 × 離開方式 × 收到回應的時機窮舉成表，再派 qa 寫測試（export-records-ui 因此多走兩輪）
 
 ## 注意事項（踩過的坑）
 
