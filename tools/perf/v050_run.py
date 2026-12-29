@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pg
 from pg import lit
 
+import v050_jit
 import v050_seed
 from v050_lib import (USERS, admin_key, connect, consume, env, hot, load, log, percentiles, plans, request, save,
                       session, statements, summarize, timed, wait_until)
@@ -687,9 +688,17 @@ def sizes(c):
     save("sizes", {"database": v050_seed.database_size(c), "largest_tables": dict(tables)})
 
 
-STEPS = {"wait-v14": wait_v14, "upgrade": upgrade, "setup": setup, "m3": m3, "m6": m6, "m13": m13,
+def jit(c, label):
+    v050_jit.compare(c, label, rescan, journey_definition, build_list)
+
+
+def jit_single(c):
+    v050_jit.single(c, send_probes, event_journey)
+
+
+STEPS = {"jit-single": jit_single, "wait-v14": wait_v14, "upgrade": upgrade, "setup": setup, "m3": m3, "m6": m6, "m13": m13,
          "m14": m14, "m17": m17, "m19": m19, "sizes": sizes}
-WITH_LEVEL = {"suppress": suppress, "m5": m5, "m18": m18, "m26": m26}
+WITH_LEVEL = {"jit": jit, "suppress": suppress, "m5": m5, "m18": m18, "m26": m26}
 
 
 def main(argv):

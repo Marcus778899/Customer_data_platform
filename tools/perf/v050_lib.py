@@ -92,11 +92,11 @@ def _plan_setting(c, value):
     time.sleep(1.0)
 
 
-def plans(c, fn, match, min_ms=0, top=1):
+def plans(c, fn, match, min_ms=0, top=1, timing=False):
     """Run fn with auto_explain on; return (fn result, the `top` slowest logged statements whose text matches)."""
     c.query("alter system set auto_explain.log_analyze = on")
     c.query("alter system set auto_explain.log_buffers = on")
-    c.query("alter system set auto_explain.log_timing = off")
+    c.query("alter system set auto_explain.log_timing = " + ("on" if timing else "off"))
     path = c.scalar("select pg_current_logfile()")
     offset = int(c.scalar("select size from pg_stat_file(%s)" % pg.lit(path)))
     _plan_setting(c, min_ms)
@@ -130,7 +130,9 @@ def summarize(ms, body):
             line = re.sub(r"\(cost=[^)]*\) ", "", line.strip())
             nodes.append(line[:200])
     buffers = re.search(r"Buffers: (.*)", body)
-    return {"ms": ms, "buffers": buffers.group(1) if buffers else None, "nodes": nodes[:45]}
+    jit = re.search(r"JIT:\n(.*)", body, re.S)
+    return {"ms": ms, "buffers": buffers.group(1) if buffers else None, "nodes": nodes[:45],
+            "jit": [line.strip() for line in jit.group(1).split("\n") if line.strip()][:4] if jit else None}
 
 
 def statements(c, fn, match):
