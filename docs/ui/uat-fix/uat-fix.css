@@ -1,0 +1,37 @@
+/* uat-fix-v0.5.0 設計稿用的樣式：蓋在現在的 app.css 上面。
+   前端不要整份貼：「改原本那一行」的照 docs/ui/uat-fix-v0.5.0.md 2.1 的表，直接改 app.css 原來的規則；只有最後一段是新增 */
+
+/* 改原本那一行 */
+/* F-10 停用的按鈕只有一種樣子：灰底、灰字、灰框（同既有的 .btn.off）；正在送出的維持原色變淡 */
+.btn[aria-disabled="true"]:not(.btn-busy), .btn:disabled,
+.jh-acts .btn[aria-disabled="true"]:not(.btn-busy), .eh .btn[aria-disabled="true"]:not(.btn-busy) {
+  background: var(--color-neutral-bg); color: var(--color-neutral-fg); border-color: var(--color-border-strong);
+  cursor: not-allowed; opacity: 1; filter: none;
+}
+.btn.btn-busy, .jh-acts .btn.btn-busy { cursor: progress; opacity: .7; }
+/* F-16 直排時不換欄，下拉才會跟卡片一樣寬 */
+@media (max-width: 640px) { form.search { flex-wrap: nowrap; } }
+/* B-12 分隔線跟著前一項，換行時不會出現在行首 */
+.crumbs li + li::before { content: none; }
+.crumbs li:not(:last-child)::after { content: "/"; content: "/" / ""; margin-left: var(--space-2); }
+/* F-3、F-18 清單每一格的第一行對齊 */
+.au-cell { display: block; }
+table.stack:not(.fm-list, .sup-list, .ex-rd) td { vertical-align: baseline; }
+/* F-21 欄名與範例各佔一半左右 */
+@media (min-width: 641px) { .sup-cols label { grid-template-columns: auto minmax(96px, 9fr) minmax(0, 11fr); } }
+
+/* 新增 */
+/* F-19 最後一行不留一兩個字 */
+body { text-wrap: pretty; }
+h1, h2, h3, h4, td, .ct-n strong.none { text-wrap: balance; }
+.h1-nm { display: inline-block; max-width: 100%; text-wrap: balance; }
+@media (min-width: 641px) { td:has(> .cust-sub) { min-width: 7em; } }
+/* F-10 連結樣子的按鈕停用時沒有灰底 */
+.btn.link[aria-disabled="true"]:not(.btn-busy) { background: transparent; border-color: transparent; color: var(--color-text-muted); }
+/* F-11 沒接的出口是黃底，前面不用再加點 */
+.meta2 li:has(+ .status-warn)::after { content: ""; margin-right: var(--space-2); }
+.meta2 .status-warn { padding: 0 var(--space-2); }
+/* F-16 篩選列跟清單分開 */
+form.search.card { margin-bottom: var(--space-4); }
+/* F-4 用在哪裡 */
+.au-usedby { margin-top: var(--space-5); }
