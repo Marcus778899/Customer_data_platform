@@ -45,7 +45,7 @@
 | 型別 | 值 |
 |---|---|
 | `EnrollmentStatus` | `PENDING` `ACTIVE` `WAITING` `SUSPENDED` `COMPLETED` `GOAL_MET` `EXITED` `FAILED` `ABORTED`（語意見 spec 02 §3；v0.1.0 實際會出現 `ACTIVE` `WAITING` `COMPLETED` `FAILED`） |
-| `DeliveryStatus` | `PENDING`（已排入、尚未送） `SENT` `SKIPPED` `FAILED` `CANCELLED` |
+| `DeliveryStatus` | `PENDING`（已排入、尚未送） `SENT` `SKIPPED` `FAILED` `CANCELLED`；`PENDING`、`FAILED` 目前不會出現，見 §4 |
 | `CancelReason` | `JOURNEY_STOPPED`（旅程停止，`journeys.md` §3.5） `ENROLLMENT_ENDED`（`goal`／`global_exit` 使旅程進度中途結束，spec 02 §3）；v0.3.0 起 |
 | `SkipReason` | `CONSENT` `FREQUENCY_CAP` `QUIET_HOURS` `PRIORITY_LOST` `BUDGET_EXCEEDED` `KILL_SWITCH`（以上目前沒有守門，不會出現）；`SUPPRESSED`（客戶在封鎖名單、訊息是行銷；v0.5.0 起，`journeys.md` §4.4） |
 | `MessageType` | `TRANSACTIONAL`（交易通知） `MARKETING`（行銷訊息）；v0.5.0 起由發送節點指定（`journeys.md` §4.4） |
@@ -77,7 +77,7 @@
 | GET | `/api/v1/enrollments/{enrollment_id}` | — | `200` `EnrollmentDetail` | `404` `ENROLLMENT_NOT_FOUND` |
 | GET | `/api/v1/enrollments/{enrollment_id}/deliveries` | `cursor`、`limit`（1–100，預設 50） | `200` `Page<Delivery>`，依 `attempted_at` 新到舊 | `400`、`404` `ENROLLMENT_NOT_FOUND` |
 
-發送紀錄（`Delivery`）在有結果時（送出、沒發、取消）才寫入，寫入後不再改變；同一筆不會出現在兩頁（`delivery_history` 算第一頁）。訊息排入後、有結果之前查不到紀錄，所以目前不會回 `PENDING`。
+發送紀錄（`Delivery`）在有結果時（送出、沒發、取消）才寫入，寫入後不再改變；同一筆不會出現在兩頁（`delivery_history` 算第一頁）。訊息排入後、有結果之前（含一直送不出去）查不到紀錄，所以目前不會回 `PENDING`、`FAILED`。
 
 ### §4.1 資料模型
 
