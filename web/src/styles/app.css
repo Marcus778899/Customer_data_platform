@@ -1609,3 +1609,11 @@ div.ex-wf > .skel { margin: 0; }
 .node .n-stat > span { white-space: nowrap; }
 /* B3-2：5 組以上的卡片，每一組都撐滿卡寬，百分比靠右、長名稱出「…」 */
 :is(.cnode, .node).many { align-items: stretch; }
+/* 審核頁差異表：「之前」「這次送審」的句子很長，節點欄固定寬度才不會被擠成直排；其餘兩欄平分。窄螢幕維持卡片 */
+@media (min-width: 641px) {
+  table.rv-diff { table-layout: fixed; width: 100%; }
+  table.rv-diff th, table.rv-diff td { overflow-wrap: anywhere; }
+  table.rv-diff th:first-child { width: 9em; }
+  table.rv-diff th:nth-child(2) { width: 6em; }
+  table.rv-diff th:nth-child(2), table.rv-diff td:nth-child(2) { white-space: nowrap; }
+}

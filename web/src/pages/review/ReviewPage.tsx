@@ -223,7 +223,7 @@ export function ReviewPage({ id }: { id: string }) {
           ))}
           {changes.length > 0 ? (
             <div className="scroll">
-              <table className="stack">
+              <table className="stack rv-diff">
                 <caption>節點變更明細</caption>
                 <thead>
                   <tr>
