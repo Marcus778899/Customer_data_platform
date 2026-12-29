@@ -306,10 +306,18 @@ class SubmitCheckMessageAcceptanceTest extends AudienceJourneyBase {
 
     @Test
     void adminKeyCreate_isStillNotChecked() throws Exception {
-        String seg = someAudience();
+        // 金鑰建立不收 ConditionNode，事件屬性條件放在退出條件
+        Map<String, Object> definition = def(
+                obj("global_exit", obj("conditions", List.of(trigger("p_" + uniq())))),
+                start("asrc_1"),
+                node("asrc_1", "AudienceSourceNode", obj("segment_id", someAudience()), obj("next", "end_1")),
+                end("end_1"));
+        Actor editor = actor("EDITOR");
 
-        ok(key("POST", "/api/v1/journeys",
-                journey(obj(), List.of(audienceEntry("asrc_1", seg)), trigger("p_" + uniq()))), 201);
+        // 同一份定義：走草稿會被字典檢查擋下，金鑰建立不查
+        assertExactly(editor, newDraft(editor, definition), new Expected(EXIT_FIELD, null, AUDIENCE_ONLY));
+
+        ok(key("POST", "/api/v1/journeys", definition), 201);
     }
 
     // ---------- 共用 ----------
