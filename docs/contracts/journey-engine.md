@@ -77,6 +77,8 @@
 | GET | `/api/v1/enrollments/{enrollment_id}` | — | `200` `EnrollmentDetail` | `404` `ENROLLMENT_NOT_FOUND` |
 | GET | `/api/v1/enrollments/{enrollment_id}/deliveries` | `cursor`、`limit`（1–100，預設 50） | `200` `Page<Delivery>`，依 `attempted_at` 新到舊 | `400`、`404` `ENROLLMENT_NOT_FOUND` |
 
+發送紀錄（`Delivery`）在有結果時（送出、沒發、取消）才寫入，寫入後不再改變；同一筆不會出現在兩頁（`delivery_history` 算第一頁）。訊息排入後、有結果之前查不到紀錄，所以目前不會回 `PENDING`。
+
 ### §4.1 資料模型
 
 | 型別 | 欄位 | 型別 | 規則 |

@@ -248,7 +248,15 @@ journey-engine §3.1 `POST /api/v1/journeys` 第二版仍可用（金鑰、demo-
 | `trigger.properties.<鍵>` | 任一 `EventSourceNode` 的事件的屬性 |
 | 客戶屬性鍵 | 客戶屬性 |
 
-同一旅程線上版本已在用、後來才停用的可沿用（`fields.md` §4）。不符 → `Issue`（`rule` = `null`，`message` 寫明需請管理員到欄位管理啟用）；`RESTRICTED` 欄位在 `validate`、送審時依呼叫者角色檢查（`fields.md` §3）。
+同一旅程線上版本已在用、後來才停用的可沿用（`fields.md` §4）。不符 → `Issue`（`rule` = `null`，`message` 寫明需請管理員到欄位管理啟用）。例外：`trigger.properties.<鍵>`（條件節點、`global_exit` 的屬性條件）而旅程沒有任何進入事件可以比對時，`message` 改寫下一步、不帶欄位代碼；錯誤碼、`field`、`node_id`、`rule` 不變。看旅程全部的入口節點，依序判斷，符合就不往下看：
+
+| 順序 | 情況 | `message` |
+|---|---|---|
+| 1 | 至少一個 `EventSourceNode` 選了事件（有沒有受眾入口都一樣） | 不是例外：那些事件都沒有這個屬性時，照原本的寫法 |
+| 2 | 沒有 `EventSourceNode`，有 `AudienceSourceNode` | 條件用到事件的屬性，但這個旅程用受眾進入，沒有事件可以比對。請改選客戶資料的欄位，或移除這個條件。 |
+| 3 | 其他（`EventSourceNode` 都還沒選事件，或還沒有入口節點） | 條件用到事件的屬性，但還沒選進入旅程的事件。請先選事件。 |
+
+`RESTRICTED` 欄位在 `validate`、送審時依呼叫者角色檢查（`fields.md` §3）。
 
 ### §4.3 大量進入時暫停入口（v0.5.0，D-108）
 
@@ -316,6 +324,8 @@ journey-engine §3.1 `POST /api/v1/journeys` 第二版仍可用（金鑰、demo-
 | 節點推進：等待到期後走到發送節點 | 停在原本的等待，隔一段時間再試，沒有次數上限 | 一直停在那裡，恢復後接著走 |
 | 進入受眾就觸發：建立旅程進度後走到發送節點 | §4.2 第 4 條，沒有次數上限 | 恢復後照常進旅程 |
 | 佇列：真正送出前 | 放回佇列再試，沒有次數上限 | 恢復後重新檢查封鎖再決定送不送 |
+
+事件派發那一列（含次數上限）適用於派發中的任何查詢或寫入失敗，不只查封鎖：入口判斷受眾（§4.2）、建立旅程進度也一樣。例外：執行節點時的非暫時性錯誤不重試，照節點失敗處理。
 
 **給審核者的提示**：`TransactionalNode` = `{ "node_id", "node_name"（string | null）, "template_id", "channel_id", "change" }`，依 `nodes` 順序列出送審內容裡全部的 `TRANSACTIONAL` 節點。`change` 跟 `base_version`（送審當下的最新版本）的同一節點 `id` 比：
 
