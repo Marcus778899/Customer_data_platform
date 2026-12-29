@@ -165,7 +165,7 @@ describe('受眾列表', () => {
 })
 
 describe('受眾頁', () => {
-  it('白話句、版本、說明、人數帳單、樣本、排除、用在哪裡；條件唯讀；沒有匯出預留位置', async () => {
+  it('白話句、版本、說明、人數帳單、樣本、排除、用在哪裡；條件唯讀；管理員有「匯出名單」', async () => {
     const api = mockApi({ role: 'ADMIN' })
     await openView(user())
     await waitText('會圈到')
@@ -175,7 +175,7 @@ describe('受眾頁', () => {
       '要排除的人', '用在哪裡', JOURNEY.name, '固定用第3版', '全部客戶', '48,210', '符合條件', '1,302', '其中要排除', '54', '1,248',
       '占全部客戶2.6%', '張雅筑', 'y***@example.com', '128天前', '未具名客戶',
     ]) has(s)
-    hasNot('匯出名單')
+    expect(link('匯出名單').getAttribute('href')).toBe(`/audience/${S.sleep}/export`)
     expect(within(document.querySelector('main') as HTMLElement).queryAllByRole('combobox')).toHaveLength(0)
     expect(within(document.querySelector('main') as HTMLElement).queryAllByRole('textbox')).toHaveLength(0)
     expect(api.of('GET', `/api/v1/audiences/${S.sleep}/estimate`).length).toBeGreaterThan(0)
@@ -205,7 +205,8 @@ describe('受眾頁', () => {
     const edit = [...screen.queryAllByRole('button', { name: /編輯受眾/ }), ...screen.queryAllByRole('link', { name: /編輯受眾/ })][0]
     expect(edit).toBeTruthy()
     expect(disabled(edit)).toBe(true)
-    has('檢視者只能查看。要修改請找編輯者或管理員。')
+    has('你的角色是檢視者。編輯受眾請找編輯者或管理員，匯出名單請找管理員。')
+    expect(disabled(button('匯出名單'))).toBe(true)
     await waitText('1,248')
     await waitText('張雅筑')
     await u.click(edit)
