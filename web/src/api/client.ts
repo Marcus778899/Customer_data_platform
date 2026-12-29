@@ -47,6 +47,13 @@ import type {
   SuppressionImport,
   SuppressionPage,
   SuppressionRule,
+  ExportEvent,
+  ExportList,
+  ExportPreview,
+  ExportStatus,
+  ExportView,
+  NewExportBody,
+  OutboundReader,
 } from './types'
 
 export class ApiError extends Error {
@@ -361,3 +368,36 @@ export const removeSuppressionRule = (id: string) =>
   request<SuppressionRule>('POST', `${rulePath}/${enc(id)}/remove`, supPost())
 export const liftSuppressionRule = (id: string, reason: string) =>
   request<{ lifted_count: number }>('POST', `${rulePath}/${enc(id)}/lift`, supPost({ reason }))
+
+// ---------- 名單匯出與出件區（export.md §3） ----------
+/** 單筆要重算被封鎖人數：後端排隊與計算各有上限（CDP_AUDIENCE_QUERY_TIMEOUT），前端要比兩段加起來長 */
+const EXPORT_READ_TIMEOUT_MS = 60_000
+const EXPORT_TIMEOUT_MS = 30_000
+const exportPath = '/api/v1/exports'
+const oneExport = (id: string) => `${exportPath}/${enc(id)}`
+/** stay：401、403 要不要留在原頁由畫面自己說明 */
+export type Stay = Pick<Options, 'redirectOn401' | 'pageOn403'>
+
+export const listExports = (p: { segment_id?: string; status?: ExportStatus; cursor?: string; limit?: number } = {}) =>
+  request<Page<ExportList>>('GET', `${exportPath}${qs(p)}`, { timeoutMs: EXPORT_READ_TIMEOUT_MS })
+export const getExport = (id: string, stay: Stay = {}) =>
+  request<ExportView>('GET', oneExport(id), { ...stay, timeoutMs: EXPORT_READ_TIMEOUT_MS })
+export const listExportEvents = (id: string, opts: { cursor?: string; quiet?: boolean; timeoutMs?: number } = {}) =>
+  request<Page<ExportEvent>>('GET', `${oneExport(id)}/events${qs({ cursor: opts.cursor })}`, {
+    pageOn403: false,
+    redirectOn401: !opts.quiet,
+    timeoutMs: opts.timeoutMs ?? EXPORT_TIMEOUT_MS,
+  })
+/** 給 `<a download>` 用；不可用 fetch 讀（會多記一次下載） */
+export const exportCsvPath = (id: string) => `${oneExport(id)}/csv`
+export const listOutboundReaders = () =>
+  request<{ items: OutboundReader[] }>('GET', '/api/v1/outbound-readers', { pageOn403: false, timeoutMs: EXPORT_TIMEOUT_MS })
+/** redirectOn401 = false：上一次結果不明，401 要留在原頁 */
+export const shareExport = (id: string, name: string, redirectOn401 = true) =>
+  request<ExportList>('PUT', `${oneExport(id)}/readers/${enc(name)}`, { redirectOn401, timeoutMs: EXPORT_TIMEOUT_MS })
+export const unshareExport = (id: string, name: string, redirectOn401 = true) =>
+  request<ExportList>('DELETE', `${oneExport(id)}/readers/${enc(name)}`, { redirectOn401, timeoutMs: EXPORT_TIMEOUT_MS })
+export const previewExport = (body: { segment_id: string; identifiers: IdentifierType[] }) =>
+  request<ExportPreview>('POST', `${exportPath}/preview`, { body, pageOn403: false, timeoutMs: EXPORT_READ_TIMEOUT_MS })
+export const createExport = (body: NewExportBody) =>
+  request<ExportList>('POST', exportPath, { body, timeoutMs: EXPORT_TIMEOUT_MS })

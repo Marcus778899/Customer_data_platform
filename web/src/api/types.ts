@@ -570,3 +570,74 @@ export interface RulePreview {
   with_value: number
   as_of: string
 }
+
+// ---------- 名單匯出與出件區（export.md §2～§3） ----------
+export type ExportStatus = 'PREPARING' | 'READY' | 'FAILED' | 'EXPIRED'
+export type ExportFailure = 'QUERY_TIMEOUT' | 'TOO_MANY_ROWS' | 'PROCESSING_FAILED'
+export interface ExportColumn {
+  kind: 'IDENTIFIER' | 'ATTRIBUTE'
+  key: string
+  header: string
+  field_id: string | null
+  data_type: DataType | null
+  sensitivity: Sensitivity | null
+}
+export interface ExportCounts {
+  members: number
+  suppressed: number
+  no_identifier: number
+  exported: number
+  consent_unknown: number
+  identifiers: { type: IdentifierType; people: number; multiple: number }[]
+}
+export interface ExportShare {
+  name: string
+  status: 'ACTIVE' | 'REVOKED' | 'MISSING'
+  shared_by: UserRef
+  shared_at: string
+}
+export interface ExportList {
+  export_id: string
+  segment_id: string
+  segment_name: string
+  segment_version: number
+  status: ExportStatus
+  failure: ExportFailure | null
+  columns: ExportColumn[]
+  counts: ExportCounts | null
+  created_by: UserRef
+  created_at: string
+  snapshot_at: string | null
+  csv_expires_at: string | null
+  expires_at: string | null
+  csv_available: boolean
+  readers: ExportShare[]
+  purged_at: string | null
+}
+export interface ExportView {
+  export: ExportList
+  /** 快照裡現在被封鎖的人數；不是 READY 或暫時算不出來為 null */
+  suppressed_since: number | null
+}
+export interface ExportEvent {
+  event_id: string
+  at: string
+  actor: UserRef
+  action: 'DOWNLOADED' | 'SHARED' | 'UNSHARED'
+  reader: string | null
+}
+export interface OutboundReader {
+  name: string
+  status: 'ACTIVE' | 'REVOKED'
+}
+export interface ExportPreview {
+  segment_version: number
+  counts: ExportCounts
+  as_of: string
+}
+export interface NewExportBody {
+  segment_id: string
+  segment_version: number
+  identifiers: IdentifierType[]
+  attributes: string[]
+}

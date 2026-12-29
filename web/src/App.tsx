@@ -15,6 +15,9 @@ import { EntryHoldsPage } from './pages/entry-holds/EntryHoldsPage'
 import { EnrollmentBrowsePage } from './pages/EnrollmentBrowsePage'
 import { FieldPropsPage } from './pages/fields/FieldPropsPage'
 import { FieldsPage } from './pages/fields/FieldsPage'
+import { ExportCreatePage } from './pages/exports/ExportCreatePage'
+import { ExportPage } from './pages/exports/ExportPage'
+import { ExportsPage } from './pages/exports/ExportsPage'
 import { ForbiddenPage } from './pages/ForbiddenPage'
 import { JourneyListPage } from './pages/JourneyListPage'
 import { JourneyPage } from './pages/JourneyPage'
@@ -44,6 +47,7 @@ function currentNav(pathname: string): NavKey {
   if (pathname === '/customers' || pathname.startsWith('/customers/') || pathname.startsWith('/enrollments/'))
     return 'customers'
   if (pathname === '/audience' || pathname.startsWith('/audience/')) return 'audience'
+  if (pathname === '/exports' || pathname.startsWith('/exports/')) return 'exports'
   if (pathname === '/suppressions' || pathname.startsWith('/suppressions/')) return 'suppressions'
   if (pathname === '/fields' || pathname.startsWith('/fields/')) return 'fields'
   return null
@@ -196,6 +200,8 @@ export function App() {
   const audienceVersion = /^\/audience\/([^/]+)\/versions\/(\d+)\/?$/.exec(pathname)
   const audienceEdit = /^\/audience\/([^/]+)\/edit\/?$/.exec(pathname)
   const audience = /^\/audience\/([^/]+)\/?$/.exec(pathname)
+  const exportOne = /^\/exports\/([^/]+)\/?$/.exec(pathname)
+  const exportCreate = /^\/audience\/([^/]+)\/export\/?$/.exec(pathname)
   const here = pathname + search
   let page
   if (forbiddenAt === here) page = <ForbiddenPage />
@@ -217,6 +223,9 @@ export function App() {
   else if (audienceVersion) page = <AudienceVersionPage key={here} id={decodeURIComponent(audienceVersion[1])} version={Number(audienceVersion[2])} />
   else if (audienceEdit) page = <AudienceEditPage key={audienceEdit[1]} id={decodeURIComponent(audienceEdit[1])} />
   else if (audience) page = <AudienceViewPage key={audience[1]} id={decodeURIComponent(audience[1])} />
+  else if (exportCreate) page = <ExportCreatePage />
+  else if (pathname === '/exports') page = <ExportsPage loc={loc} />
+  else if (exportOne) page = <ExportPage key={exportOne[1]} id={decodeURIComponent(exportOne[1])} />
   else if (pathname === '/suppressions') page = <SuppressionsPage loc={loc} />
   else if (pathname === '/suppressions/import') page = <UploadPage />
   else if (pathname === '/fields') page = <FieldsPage loc={loc} />
