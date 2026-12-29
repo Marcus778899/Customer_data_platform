@@ -370,6 +370,8 @@
 - v0.5.0 uat 的項目已合成一份：.agent/reports/drafts/uat-v0.5.0-plan.md（三輪），取代布告欄各處「uat 要看／要實跑／目視」的備註；環境用獨立的 uatcdp 容器與假設定，伺服器由 manager 開關（這樣不會留下關不掉的程序），不碰甲方的 cdp
 - uat v0.5.0 第一輪（docs/uat/v0.5.0.md）：驗收條件 1～3 PASS；blocker 0、major 2（F-1 README 指令，manager 已改成 make demo-customers；F-3 受眾列表人數與名稱沒對齊）、minor 9。三輪跑完後把要修的合成一張前端單，不要一輪開一張；F-5～F-7、F-9 的文字要先由 designer 定
 - uat v0.5.0 第二輪（docs/uat/v0.5.0.md）：驗收條件 4～6 本機能測的部分 PASS；blocker 0、major 0、minor 1（F-12 高度敏感的說明沒講不能匯出）。第三輪拆兩段：前半 B7、斷線、鍵盤、各審查的操作項目進行中；後半 四種寬度版面、backlog 可否關閉、甲方驗收清單
+- uat v0.5.0 第三輪前半：B7、斷線、鍵盤、各審查的操作項目 PASS；blocker 0、major 0、minor 3（F-13～F-15）。累計 major 1 待修（F-3）、minor 13。留到修正後重測再做：恢復入口對話框、真後端 5xx、backlog #351 #354 #355 #356 #361～#365 可否關閉、甲方驗收清單。後半（四種寬度版面）進行中
+- uat v0.5.0 三輪完成（docs/uat/v0.5.0.md）：驗收條件 1～6 本機能測的都 PASS；blocker 0、major 4（F-1 已改好；待修 F-3 列表沒對齊、F-16 旅程進度清單 375 水平捲動、F-17 手動排版後唯讀圖誤畫迴圈）、minor 19。先開 uat-fix-ui（designer 定案），再兩張前端單，修完重測並寫甲方驗收清單。測試用容器 uatcdp 先停著（資料留給重測），重測完 down -v
 
 ## 注意事項（踩過的坑）
 
