@@ -55,6 +55,7 @@ ALTER ROLE <帳號> SET enable_nestloop = off;
 ```sql
 SELECT r.rolname FROM pg_roles r JOIN pg_auth_members a ON a.member = r.oid
 WHERE a.roleid = 'cdp_outbound_reader'::regrole AND NOT r.rolsuper
+  AND r.rolname NOT IN (current_user, session_user)
 GROUP BY r.rolname HAVING NOT bool_or(a.admin_option);
 ```
 
