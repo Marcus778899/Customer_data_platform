@@ -32,6 +32,8 @@ public class ExportLoop implements SchedulingConfigurer {
     static final int MAX_ROWS = 1_000_000;
     static final int MAX_ATTEMPTS = 3;
     static final int DELETE_BATCH = 5_000;
+    /** 更新統計只抽樣、通常不到一秒；時間多半花在等別人放開表鎖。 */
+    static final Duration STATISTICS_TIMEOUT = Duration.ofSeconds(10);
     private static final int CANDIDATES = 100;
     private static final Duration OVERDUE = Duration.ofDays(1);
 
@@ -123,8 +125,9 @@ public class ExportLoop implements SchedulingConfigurer {
     }
 
     private void build(String id) {
+        boolean ready;
         try {
-            tx.executeWithoutResult(status -> store.lockPreparing(id).ifPresent(record -> {
+            ready = tx.execute(status -> store.lockPreparing(id).map(record -> {
                 store.disableTransactionTimeouts();
                 store.limitStatementTime(properties.productionTimeout());
                 Instant now = now();
@@ -136,9 +139,29 @@ public class ExportLoop implements SchedulingConfigurer {
                 }
                 store.markReady(
                         id, counts, now, now.plus(properties.csvKeep()), now.plus(properties.keep()));
-            }));
+                return true;
+            }).orElse(false));
         } catch (RuntimeException e) {
             failed(id, e);
+            return;
+        }
+        if (ready) {
+            updateStatistics(id);
+        }
+    }
+
+    /**
+     * 出件區的 view 靠快照表的統計挑做法，等自動更新可能一直等不到（spec 07「V21」製作）。
+     * 在 READY 提交之後另開交易：失敗只記 log，名單照樣可用。
+     */
+    private void updateStatistics(String id) {
+        try {
+            tx.executeWithoutResult(status -> {
+                store.limitStatementTime(STATISTICS_TIMEOUT);
+                store.analyzeMembers();
+            });
+        } catch (RuntimeException e) {
+            log.warn("export statistics update failed export_id={} error={}", id, DbErrors.describe(e));
         }
     }
 

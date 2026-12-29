@@ -81,9 +81,9 @@ describe('F-29：被取消的訊息要看得出是因停止而取消', () => {
     await heading()
     const table = screen.getByRole('table')
     const cells = [...table.querySelectorAll('tbody td')].map((td) => norm(td))
-    expect(cells).toHaveLength(4)
+    expect(cells).toHaveLength(5)
     expect(cells[1]).toContain('發送訊息：提醒信')
-    expect(cells[3]).toContain('已取消')
+    expect(cells[4]).toContain('已取消')
     expect(mainText()).not.toContain('還沒有發出任何訊息')
   })
 
@@ -179,8 +179,8 @@ describe('D-090：依 cancel_reason 顯示取消原因', () => {
     openTrace({}, completed({ delivery_history: [cancelled(1, { cancel_reason: 'ENROLLMENT_ENDED' })] }))
     await heading()
     const cells = [...screen.getByRole('table').querySelectorAll('tbody td')].map((td) => norm(td))
-    expect(cells).toHaveLength(4)
-    expect(cells[3]).toContain('已取消')
+    expect(cells).toHaveLength(5)
+    expect(cells[4]).toContain('已取消')
     expect(mainText()).not.toContain('還沒有發出任何訊息')
   })
 

@@ -2,6 +2,7 @@
 // 契約：docs/contracts/journeys.md §3（節點 id 規則）、§4（節點與條件）；spec 03 §4。
 import { Graph, layout as dagreLayout } from '@dagrejs/dagre'
 import type { DraftDefinition, DraftLayout, JourneyNode, SegmentCondition } from '../api/types'
+import type { MessageType } from '../api/types'
 import { CARD_H, CARD_W, cardHeight } from '../graph/card'
 import { pushDown } from '../graph/settle'
 import type { Names } from './dictionary'
@@ -176,7 +177,7 @@ export function outputSpecs(n: DefNode): OutputSpec[] {
     case 'SendMessageNode':
       return [
         { port: 'sent', label: '送出後' },
-        { port: 'skipped', label: '被略過時（例如客戶已退訂）', optional: true },
+        { port: 'skipped', label: '被略過時（選填）', optional: true },
       ]
     case 'SplitTestNode':
       return variantsOf(n).map((v, i) => ({ port: v.port, label: v.label || `第 ${i + 1} 組` }))
@@ -186,6 +187,15 @@ export function outputSpecs(n: DefNode): OutputSpec[] {
       return []
   }
 }
+
+/** 發送節點的訊息類型（journeys.md §4.4）：省略或 null = 行銷；不認得的值回 null */
+export function messageTypeOf(n: { config?: Record<string, unknown> | null }): MessageType | null {
+  const v = n.config?.message_type ?? 'MARKETING'
+  return v === 'MARKETING' || v === 'TRANSACTIONAL' ? v : null
+}
+export const isTransactional = (n: { type: string; config?: Record<string, unknown> | null }) =>
+  n.type === 'SendMessageNode' && messageTypeOf(n) === 'TRANSACTIONAL'
+export const TRANSACTIONAL_LABEL = '交易通知'
 
 /** outputs 的值可能是陣列（StartNode.next，契約 journey-engine §3.1）；取第一個目標 */
 export function targetsOf(n: DefNode): { port: string; target: string }[] {
@@ -522,7 +532,7 @@ export function textOutline(def: Def): string[] {
     const outs = outputSpecs(n)
       .map((o) => ({ o, t: targetOfPort(n, o.port) }))
       .filter((x) => x.t)
-    const head = displayName(n)
+    const head = `${displayName(n)}${isTransactional(n) ? `（${TRANSACTIONAL_LABEL}）` : ''}`
     if (outs.length === 0) return `${head}（${n.type === 'EndNode' || n.type === 'GoalNode' || n.type === 'ExitNode' ? '出口' : '尚未連線'}）`
     return `${head} → ${outs.map(({ o, t }) => (outs.length > 1 ? `${o.label}：${name(t)}` : name(t))).join('；')}`
   })

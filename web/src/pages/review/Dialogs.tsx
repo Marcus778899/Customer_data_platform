@@ -5,6 +5,7 @@ import { RequestId } from '../../components/ui'
 import { friendlyTime } from '../../canvas/Banners'
 import { ApproveCounts, useDraftEntries } from './ApproveCounts'
 import { describeError } from './model'
+import { ApproveTransactional } from './Transactional'
 import { Dialog, TextField } from './Dialog'
 
 interface Common {
@@ -97,7 +98,10 @@ export function SubmitDialog({
   onConfirm,
   onClose,
   counts,
+  transactional,
 }: {
+  /** 交易通知節點清單 */
+  transactional?: ReactNode
   /** 已經在受眾裡、不會進入的人數 */
   counts?: ReactNode
   name: string
@@ -118,6 +122,7 @@ export function SubmitDialog({
   }
   return (
     <Dialog title={`把「${name}」送審？`} onClose={onClose}>
+      {transactional}
       {counts}
       <ul className="dlg-list">
         <li>會以草稿 v{draftVersion} 的目前內容送審。</li>
@@ -143,9 +148,10 @@ export function ApproveDialog({
   version,
   publishedVersion,
   hasHold,
+  reviewId,
   run,
   ...c
-}: Common & { journeyId: string; version: number; publishedVersion: number | null; hasHold: boolean; run: (note: string) => Promise<unknown> }) {
+}: Common & { reviewId: string; journeyId: string; version: number; publishedVersion: number | null; hasHold: boolean; run: (note: string) => Promise<unknown> }) {
   const [note, setNote] = useState('')
   const [timedOut, setTimedOut] = useState(false)
   const r = useRun(c.onDone)
@@ -180,6 +186,7 @@ export function ApproveDialog({
   }
   return (
     <Dialog title={`核准並發佈 v${version}？`} onClose={c.onClose}>
+      <ApproveTransactional draft={draft} reviewId={reviewId} publishedVersion={publishedVersion} />
       <ApproveCounts
         journeyId={journeyId}
         draft={draft}

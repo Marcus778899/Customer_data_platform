@@ -34,13 +34,36 @@ export const skipReasonText = lookup({
   PRIORITY_LOST: '被更優先的訊息取代',
   BUDGET_EXCEEDED: '超出預算',
   KILL_SWITCH: '發送功能已被暫停',
+  SUPPRESSED: '客戶在封鎖名單上',
 })
+
+/** 發送紀錄的類型；舊紀錄是 null，不可當成行銷 */
+export const messageTypeText = (t: string | null | undefined) =>
+  t === 'MARKETING' ? '行銷訊息' : t === 'TRANSACTIONAL' ? '交易通知' : '沒有記錄'
+
+/**
+ * 因封鎖名單沒有發送（journeys.md §4.4）：atNode = 走到節點就擋下；beforeSend = 排入後、送出前才擋下。
+ * 沒有發送紀錄（不在最新一批）時，只看軌跡仍認得出走到節點就擋下的那一種。
+ */
+export function blockedAt(
+  t: { node_type: string; out_port: string | null; evaluated?: Record<string, unknown> | null },
+  delivery?: { status: string; skip_reason: string | null },
+): 'atNode' | 'beforeSend' | null {
+  if (t.node_type !== 'SendMessageNode') return null
+  if (delivery) {
+    if (delivery.status !== 'SKIPPED' || delivery.skip_reason !== 'SUPPRESSED') return null
+    return t.out_port === 'skipped' ? 'atNode' : 'beforeSend'
+  }
+  const reason = t.evaluated?.skip_reason
+  return reason === 'SUPPRESSED' || (t.out_port === 'skipped' && reason === undefined) ? 'atNode' : null
+}
 
 export const channelText = lookup({ MOCK: '測試管道（不會真的送出）' })
 
 export const outPortText = lookup({
   next: '往下一步',
   sent: '已送出後往下一步',
+  skipped: '未發送',
   yes: '符合',
   no: '不符合',
 })

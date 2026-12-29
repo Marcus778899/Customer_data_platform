@@ -55,7 +55,7 @@ export const NOTE = '新增 VIP 分流與再次提醒，等待改 24 小時。'
 export function review(over: Record<string, unknown> = {}) {
   return {
     review_id: RID, journey_id: JID, action: 'PUBLISH', status: 'PENDING', revision: 4, base_version: 3, note: NOTE,
-    submitted_by: REF_AMY, submitted_at: '2026-11-07T02:20:00Z', decided_by: null, decided_at: null, reason: null, version: null, ...over,
+    submitted_by: REF_AMY, submitted_at: '2026-11-07T02:20:00Z', decided_by: null, decided_at: null, reason: null, version: null, transactional_nodes: [], ...over,
   }
 }
 export const brief = (r: Record<string, unknown>) => {
@@ -156,6 +156,7 @@ export function journeyBackend(opts: {
       return json(world.draft)
     },
     [`GET ${API}/versions/3`]: () => json(journeyVersion(3, '等 3 天')),
+    [`POST ${API}/draft/validate`]: () => json({ valid: true, errors: [], warnings: [], transactional_nodes: [] }),
     [`GET ${API}/draft/audience-counts`]: () => json({ items: [], cancelled_holds: [], as_of: '2026-11-07T03:00:00Z' }),
     [`GET ${API}/reviews`]: () => json(page(world.reviews)),
     [`POST ${API}/reviews/${RID}/approve`]: (c) => {

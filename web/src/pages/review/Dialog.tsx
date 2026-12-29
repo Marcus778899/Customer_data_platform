@@ -1,7 +1,7 @@
 // 對話框外殼：焦點進第一個欄位、Esc 取消、Tab 不出框、關閉後焦點回到觸發的按鈕
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 
-const FOCUSABLE = 'button:not([aria-disabled="true"]):not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href]'
+const FOCUSABLE = 'button:not([aria-disabled="true"]):not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href], [tabindex="0"]'
 
 export function Dialog({
   title,

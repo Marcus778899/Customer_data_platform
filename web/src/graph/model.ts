@@ -1,8 +1,8 @@
 import { Graph, layout } from '@dagrejs/dagre'
 import type { Delivery, EnrollmentStatus, JourneyVersion, NodeStat, TraceEntry } from '../api/types'
 import { TERMINAL } from '../format'
-import { cancelWhy, foldStopped, nodeTypeText } from '../plain'
-import { arrange, outputSpecs, variantsOf } from '../canvas/model'
+import { blockedAt, cancelWhy, foldStopped, nodeTypeText } from '../plain'
+import { arrange, isTransactional, outputSpecs, TRANSACTIONAL_LABEL, variantsOf } from '../canvas/model'
 import { CARD_H, CARD_H_STAT, CARD_W, cardHeight, isMany, outletY } from './card'
 
 export const RANK_SEP = 32
@@ -29,7 +29,7 @@ export const categoryOf = (type: string): [Category, string] => CATEGORY[type] ?
 /** 文字版節點清單用的簡短類型說明 */
 const TYPE_NOTE: Record<string, string> = { EventSourceNode: '事件來源', AudienceSourceNode: '受眾來源', SendMessageNode: '發送' }
 
-export type NodeState = 'visited' | 'current' | 'cancelled' | 'stopped' | 'failed' | 'unvisited' | 'plain'
+export type NodeState = 'visited' | 'current' | 'cancelled' | 'unsent' | 'stopped' | 'failed' | 'unvisited' | 'plain'
 
 export interface FlowNodeData extends Record<string, unknown> {
   name: string
@@ -38,6 +38,8 @@ export interface FlowNodeData extends Record<string, unknown> {
   typeText?: string
   category: Category
   categoryLabel: string
+  /** 交易通知節點 */
+  txn?: boolean
   state: NodeState
   /** 軌跡：這個節點被經過幾次（>= 2 才標示） */
   passes?: number
@@ -80,6 +82,8 @@ export interface GraphModel {
   textOrder: string[]
 }
 
+type End = { state: 'cancelled' | 'unsent' | 'stopped' | 'failed'; note?: string }
+
 export interface TraceOverlay {
   visited: ReadonlySet<string>
   current: string | null
@@ -88,8 +92,8 @@ export interface TraceOverlay {
   passes?: ReadonlyMap<string, number>
   /** 目前位置是第幾次進入（journey-engine §4.5 visit） */
   currentVisit?: number
-  /** 該節點最後一次經過的特殊結局（已取消、已中止、發生問題）；沒有的節點是一般的已經過 */
-  ends?: ReadonlyMap<string, { state: 'cancelled' | 'stopped' | 'failed'; note?: string }>
+  /** 該節點最後一次經過的特殊結局（已取消、未發送、已中止、發生問題）；沒有的節點是一般的已經過 */
+  ends?: ReadonlyMap<string, End>
 }
 
 /** outputs 缺漏或為 null（舊資料、終端節點）視為空物件 */
@@ -119,8 +123,11 @@ export function deriveOverlay(
   }
   trace.forEach((t, i) => {
     if (t.out_port === null) return
-    const target = outsOf(byId.get(t.node_id))[t.out_port]
-    if (target !== undefined && trace[i + 1]?.node_id === target) taken.add(edgeId(t.node_id, t.out_port))
+    const outs = outsOf(byId.get(t.node_id))
+    // 沒接「被略過時」就走「送出後」那一條（journeys.md §4.4）
+    const port = t.out_port === 'skipped' && outs.skipped === undefined ? 'sent' : t.out_port
+    const target = outs[port]
+    if (target !== undefined && trace[i + 1]?.node_id === target) taken.add(edgeId(t.node_id, port))
   })
   let current: string | null = null
   if (!TERMINAL.has(status)) {
@@ -131,7 +138,7 @@ export function deriveOverlay(
   for (const t of trace) passes.set(t.node_id, (passes.get(t.node_id) ?? 0) + 1)
   // 各節點最後一次經過的結局：停下的那一步（FAILED／ABORTED）優先，其次被取消的發送步驟
   const stopAt = folded.stopAt
-  const ends = new Map<string, { state: 'cancelled' | 'stopped' | 'failed'; note?: string }>()
+  const ends = new Map<string, End>()
   for (const t of trace) {
     ends.delete(t.node_id)
     if (t === stopAt) {
@@ -140,6 +147,7 @@ export function deriveOverlay(
     }
     const first = t.node_type === 'SendMessageNode' ? deliveries.find((x) => x.trace_seq === t.seq) : undefined
     if (first?.status === 'CANCELLED') ends.set(t.node_id, { state: 'cancelled', note: cancelWhy(first.cancel_reason) || undefined })
+    else if (blockedAt(t, first)) ends.set(t.node_id, { state: 'unsent', note: '客戶在封鎖名單上' })
   }
   return { visited, current, taken, passes, currentVisit: current ? (passes.get(current) ?? 1) : 1, ends }
 }
@@ -222,13 +230,18 @@ export function buildModel(def: JourneyVersion, overlay: TraceOverlay | null, st
   }
 
   const nodes: PlacedNode[] = def.nodes.map((n) => {
-    const [category, categoryLabel] = categoryOf(n.type)
+    const txn = isTransactional(n)
+    const [category, plainLabel] = categoryOf(n.type)
+    const categoryLabel = txn ? TRANSACTIONAL_LABEL : plainLabel
     let state: NodeState = 'plain'
     const end = overlay?.ends?.get(n.id)
-    if (overlay) state = end && end.state !== 'cancelled' ? end.state : overlay.current === n.id ? 'current' : end ? end.state : overlay.visited.has(n.id) ? 'visited' : 'unvisited'
-    const data: FlowNodeData = { name: n.name ?? nodeTypeText(n.type), type: n.type, typeText: nodeTypeText(n.type), category, categoryLabel, state }
+    if (overlay) state = end && end.state !== 'cancelled' && end.state !== 'unsent' ? end.state : overlay.current === n.id ? 'current' : end ? end.state : overlay.visited.has(n.id) ? 'visited' : 'unvisited'
+    // 交易通知的卡片不再寫「發送訊息」那一行（類別字已經寫了）
+    const typeText = txn ? '' : nodeTypeText(n.type)
+    const data: FlowNodeData = { name: n.name ?? (txn ? TRANSACTIONAL_LABEL : nodeTypeText(n.type)), type: n.type, typeText, category, categoryLabel, state }
+    if (txn) data.txn = true
     const passes = overlay?.passes?.get(n.id) ?? 0
-    if (state === 'cancelled' && end?.note) data.cancelNote = end.note
+    if ((state === 'cancelled' || state === 'unsent') && end?.note) data.cancelNote = end.note
     if (passes >= 2) data.passes = passes
     if (state === 'current' && (overlay?.currentVisit ?? 1) >= 2) data.visit = overlay!.currentVisit
     const st = statById.get(n.id)
@@ -257,7 +270,7 @@ function textOrder(def: JourneyVersion): string[] {
     const n = byId.get(id)
     if (!n || seen.has(id)) continue
     seen.add(id)
-    const note = TYPE_NOTE[n.type]
+    const note = isTransactional(n) ? TRANSACTIONAL_LABEL : TYPE_NOTE[n.type]
     out.push(`${n.name ?? (n.type === 'AudienceSourceNode' ? nodeTypeText(n.type) : n.type)}${note ? `（${note}）` : ''}`)
     queue.unshift(...Object.values(outsOf(n)))
   }

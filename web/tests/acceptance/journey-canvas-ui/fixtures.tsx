@@ -115,7 +115,7 @@ export function editorBackend(opts: {
       return json(draft())
     },
     [`GET /api/v1/journeys/${JID}`]: () => json(journeyDetail({ journey_id: JID, has_draft: true, ...opts.detail })),
-    [`POST ${DRAFT_PATH}/validate`]: () => json({ valid: true, errors: [], warnings: [] }),
+    [`POST ${DRAFT_PATH}/validate`]: () => json({ valid: true, errors: [], warnings: [], transactional_nodes: [] }),
     ...dictionaryRoutes(opts.dictionary),
     // journeys.md §4.2、audience.md §2（canvas-audience-ui）：受眾清單與送審前人數；要有內容的測試用 routes 覆寫
     'GET /api/v1/audiences': () => json({ items: [], next_cursor: null }),
