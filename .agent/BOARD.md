@@ -367,6 +367,7 @@
 - 發版前請 security 一起看（ratify-journey-ui 仲裁）：審核頁的差異表會寫出條件的值，可能是個資；檢視者以上本來就讀得到草稿與版本，權限沒有放寬。下一張 designer 單：把仲裁檔第 4 節（A5-4 與三處補句）貼進 docs/ui/ratify-v0.5.0.md；第一次送審沒有上一版時「這次有沒有換版本看不出來」要不要改短；受眾條件句讀不到的說明
 - 開 #502 時：接點與窮舉表照 .agent/reports/ratify-journey-ui.review.md 第 8 節；範圍加上建議 1（節點與旅程設定同時改時，審核頁完全沒提再次進入、達標、隨時退出有改），順手做建議 5（補 3 條單元測試）、6（4 處收成一份）。要先由 designer 定句子。uat 要看（畫布與審核頁）：同檔第 8 節 10 項。下一張 designer 單：同檔建議 2～4。contract-tidy-2：同檔建議 7（is_control 省略、null、false 都不是對照組；選填設定寫 null 等於省略）
 - 開 #502 時另加（ratify-journey-ui qa，.agent/reports/ratify-journey-ui.qa.md）：建議 1（第 5 節前六條各補一條測試）、建議 2（比較兩格是否一樣時不含受眾名稱與版本）、建議 4（節點 ID 相同但種類換掉也要列為修改）。下一張 designer 單：A/B 加、拿掉對照組要不要寫出「對照組」
+- v0.5.0 uat 的項目已合成一份：.agent/reports/drafts/uat-v0.5.0-plan.md（三輪），取代布告欄各處「uat 要看／要實跑／目視」的備註；環境用獨立的 uatcdp 容器與假設定，伺服器由 manager 開關（這樣不會留下關不掉的程序），不碰甲方的 cdp
 
 ## 注意事項（踩過的坑）
 
