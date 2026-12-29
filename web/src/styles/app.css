@@ -1575,3 +1575,15 @@ table.ex-list small { display: block; font-size: var(--text-sm); line-height: 1.
   .ex-now .btn.link { min-height: var(--touch-target); }
 }
 @media (prefers-reduced-motion: reduce) { label.ex-row { transition: none; } }
+
+/* export-create-ui：勾選頁的說明區塊（設計稿沒有另外定的間距） */
+.ex-notice, .ex-trouble { margin-bottom: var(--space-4); }
+.ex-src.stale .say { opacity: .45; }
+.ct > .ex-trouble { margin: 0; border-radius: 0; }
+.ex-unconfirmed { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); margin-bottom: var(--space-3); }
+.ex-unconfirmed .msg .mono.nw, .dlg-msg .mono.nw { white-space: normal; overflow-wrap: anywhere; }
+.ex-unconfirmed p, .ex-notice p { margin: 0; }
+.sup-go .ex-gapb { margin-bottom: var(--space-2); }
+.ex-skel-n { width: 60%; height: 40px; }
+div.ex-wf > .skel { margin: 0; }
+.au-pop { display: grid; gap: var(--space-2); }

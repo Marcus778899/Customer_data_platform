@@ -197,8 +197,9 @@ function qs(params: Record<string, string | number | undefined>) {
 }
 
 export const getMe = () => request<CurrentUser>('GET', '/api/v1/auth/me', { redirectOn401: false })
-/** 「重新登入」：先問還登不登入；401 照既有處理到登入頁 */
-export const checkSession = () => request<CurrentUser>('GET', '/api/v1/auth/me', { timeoutMs: 30_000 })
+/** 「重新登入」：先問還登不登入；401 照既有處理到登入頁（stay 可要求留在原頁） */
+export const checkSession = (stay: Stay = {}) =>
+  request<CurrentUser>('GET', '/api/v1/auth/me', { redirectOn401: stay.redirectOn401, timeoutMs: 30_000 })
 export const login = (email: string, password: string) =>
   request<void>('POST', '/api/v1/auth/login', { body: { email, password }, redirectOn401: false, csrf: false })
 export const logout = () => request<void>('POST', '/api/v1/auth/logout', { redirectOn401: false, csrf: false })
@@ -271,30 +272,31 @@ export const stopJourney = (id: string, reason: string) =>
   request<JourneyDetail>('POST', `/api/v1/journeys/${enc(id)}/stop`, { body: { reason } })
 
 // ---------- 欄位與事件管理（fields.md §2）；status 省略 = 只要 ACTIVE ----------
-export const listFields = (p: { scope?: FieldScope; event_name?: string; status?: DefinitionStatus[] } = {}) =>
+export const listFields = (p: { scope?: FieldScope; event_name?: string; status?: DefinitionStatus[] } = {}, ask: Ask = {}) =>
   request<{ items: FieldDefinition[] }>(
     'GET',
     `/api/v1/fields${qs({ scope: p.scope, event_name: p.event_name, status: p.status?.join(',') })}`,
+    ask,
   )
 export const createField = (body: NewFieldBody) => request<FieldDefinition>('POST', '/api/v1/fields', { body })
 export const updateField = (id: string, body: FieldPatch) =>
   request<FieldDefinition>('PATCH', `/api/v1/fields/${enc(id)}`, { body })
 export const getFieldValues = (id: string) =>
   request<FieldValues>('GET', `/api/v1/fields/${enc(id)}/values`, { pageOn403: false })
-export const listEventDefinitions = (p: { status?: DefinitionStatus[] } = {}) =>
-  request<{ items: EventDefinition[] }>('GET', `/api/v1/event-definitions${qs({ status: p.status?.join(',') })}`)
+export const listEventDefinitions = (p: { status?: DefinitionStatus[] } = {}, ask: Ask = {}) =>
+  request<{ items: EventDefinition[] }>('GET', `/api/v1/event-definitions${qs({ status: p.status?.join(',') })}`, ask)
 export const createEventDefinition = (body: NewEventBody) =>
   request<EventDefinition>('POST', '/api/v1/event-definitions', { body })
 export const updateEventDefinition = (eventName: string, body: EventPatch) =>
   request<EventDefinition>('PATCH', `/api/v1/event-definitions/${enc(eventName)}`, { body })
 
 // ---------- 受眾（audience.md §2） ----------
-export const getSettings = () => request<PlatformSettings>('GET', '/api/v1/settings', { pageOn403: false })
+export const getSettings = (ask: Ask = {}) => request<PlatformSettings>('GET', '/api/v1/settings', { ...ask, pageOn403: false })
 export const listAudiences = (p: { q?: string; cursor?: string; limit?: number } = {}) =>
   request<Page<AudienceSummary>>('GET', `/api/v1/audiences${qs({ q: p.q, cursor: p.cursor, limit: p.limit })}`)
 export const createAudience = (body: { name: string; description?: string | null; definition: Definition }) =>
   request<Audience>('POST', '/api/v1/audiences', { body })
-export const getAudience = (id: string) => request<Audience>('GET', `/api/v1/audiences/${enc(id)}`)
+export const getAudience = (id: string, ask: Ask = {}) => request<Audience>('GET', `/api/v1/audiences/${enc(id)}`, ask)
 export const getAudienceVersion = (id: string, version: number) =>
   request<AudienceVersion>('GET', `/api/v1/audiences/${enc(id)}/versions/${version}`)
 export const updateAudience = (
@@ -364,8 +366,8 @@ export const listSuppressionImports = (p: { cursor?: string; limit?: number } = 
 export const liftSuppressionImport = (id: string, reason: string) =>
   request<{ lifted_count: number }>('POST', `${importPath}/${enc(id)}/lift`, supPost({ reason }))
 
-export const listSuppressionRules = (status: 'ACTIVE' | 'REMOVED' = 'ACTIVE') =>
-  request<{ items: SuppressionRule[] }>('GET', `${rulePath}?status=${status}`, supOptions)
+export const listSuppressionRules = (status: 'ACTIVE' | 'REMOVED' = 'ACTIVE', stay: Stay = {}) =>
+  request<{ items: SuppressionRule[] }>('GET', `${rulePath}?status=${status}`, { ...supOptions, redirectOn401: stay.redirectOn401 })
 export const previewSuppressionRule = (field_id: string, values: string[] | null) =>
   request<RulePreview>('POST', `${rulePath}/preview`, supPost({ field_id, values }))
 export const createSuppressionRule = (field_id: string, values: string[] | null) =>
@@ -383,9 +385,11 @@ const exportPath = '/api/v1/exports'
 const oneExport = (id: string) => `${exportPath}/${enc(id)}`
 /** stay：401、403 要不要留在原頁由畫面自己說明 */
 export type Stay = Pick<Options, 'redirectOn401' | 'pageOn403'>
+/** 同上，另可指定時間上限 */
+export type Ask = Stay & Pick<Options, 'timeoutMs'>
 
-export const listExports = (p: { segment_id?: string; status?: ExportStatus; cursor?: string; limit?: number } = {}) =>
-  request<Page<ExportList>>('GET', `${exportPath}${qs(p)}`, { timeoutMs: EXPORT_READ_TIMEOUT_MS })
+export const listExports = (p: { segment_id?: string; status?: ExportStatus; cursor?: string; limit?: number } = {}, stay: Stay = {}) =>
+  request<Page<ExportList>>('GET', `${exportPath}${qs(p)}`, { ...stay, timeoutMs: EXPORT_READ_TIMEOUT_MS })
 export const getExport = (id: string, stay: Stay = {}) =>
   request<ExportView>('GET', oneExport(id), { ...stay, timeoutMs: EXPORT_READ_TIMEOUT_MS })
 export const listExportEvents = (id: string, opts: { cursor?: string; quiet?: boolean; timeoutMs?: number } & Stay = {}) =>
@@ -403,7 +407,7 @@ export const shareExport = (id: string, name: string, redirectOn401 = true) =>
   request<ExportList>('PUT', `${oneExport(id)}/readers/${enc(name)}`, { redirectOn401, timeoutMs: EXPORT_TIMEOUT_MS })
 export const unshareExport = (id: string, name: string, redirectOn401 = true) =>
   request<ExportList>('DELETE', `${oneExport(id)}/readers/${enc(name)}`, { redirectOn401, timeoutMs: EXPORT_TIMEOUT_MS })
-export const previewExport = (body: { segment_id: string; identifiers: IdentifierType[] }) =>
-  request<ExportPreview>('POST', `${exportPath}/preview`, { body, pageOn403: false, timeoutMs: EXPORT_READ_TIMEOUT_MS })
-export const createExport = (body: NewExportBody) =>
-  request<ExportList>('POST', exportPath, { body, timeoutMs: EXPORT_TIMEOUT_MS })
+export const previewExport = (body: { segment_id: string; identifiers: IdentifierType[] }, stay: Stay = {}) =>
+  request<ExportPreview>('POST', `${exportPath}/preview`, { ...stay, body, pageOn403: false, timeoutMs: EXPORT_READ_TIMEOUT_MS })
+export const createExport = (body: NewExportBody, stay: Stay = {}) =>
+  request<ExportList>('POST', exportPath, { ...stay, body, timeoutMs: EXPORT_TIMEOUT_MS })

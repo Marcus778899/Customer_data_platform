@@ -223,7 +223,7 @@ export function App() {
   else if (audienceVersion) page = <AudienceVersionPage key={here} id={decodeURIComponent(audienceVersion[1])} version={Number(audienceVersion[2])} />
   else if (audienceEdit) page = <AudienceEditPage key={audienceEdit[1]} id={decodeURIComponent(audienceEdit[1])} />
   else if (audience) page = <AudienceViewPage key={audience[1]} id={decodeURIComponent(audience[1])} />
-  else if (exportCreate) page = <ExportCreatePage />
+  else if (exportCreate) page = <ExportCreatePage key={exportCreate[1]} id={decodeURIComponent(exportCreate[1])} />
   else if (pathname === '/exports') page = <ExportsPage loc={loc} />
   else if (exportOne) page = <ExportPage key={exportOne[1]} id={decodeURIComponent(exportOne[1])} />
   else if (pathname === '/suppressions') page = <SuppressionsPage loc={loc} />

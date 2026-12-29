@@ -1,8 +1,20 @@
 // 「重新登入」：檢查期間鎖住；還登入著才做 onIn；確認不了就在旁邊說明
 import { useEffect, useRef, useState } from 'react'
-import type { ApiError } from '../../api/client'
+import { checkSession, type ApiError, type Stay } from '../../api/client'
 import { DialogButton } from '../suppressions/DialogButton'
+import { asApiError } from '../suppressions/model'
 import { uncheckedText, type LoginCheck } from './model'
+
+/** 重新登入：session 真的過期就照既有處理到登入頁 */
+export async function relogin(stay?: Stay): Promise<LoginCheck> {
+  try {
+    await checkSession(stay)
+    return 'in'
+  } catch (e) {
+    const failed = asApiError(e)
+    return failed.status === 401 ? 'out' : failed
+  }
+}
 
 export function useLoginCheck(onLogin: () => Promise<LoginCheck>, onIn: () => void) {
   const [checking, setChecking] = useState(false)

@@ -231,7 +231,7 @@ export function columnSummary(columns: readonly ExportColumn[]): string {
 }
 
 /** 「Email、手機都沒有的」；只勾一種時「沒有 Email 的」（中英之間空一格） */
-export function noIdentifierText(columns: readonly ExportColumn[]): string {
+export function noIdentifierText(columns: readonly Pick<ExportColumn, 'kind' | 'header'>[]): string {
   const names = columns.filter((c) => c.kind === 'IDENTIFIER').map((c) => c.header)
   if (names.length !== 1) {
     const all = names.join('、')

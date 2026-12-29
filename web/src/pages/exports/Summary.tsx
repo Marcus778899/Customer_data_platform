@@ -1,31 +1,14 @@
 // 名單人數：現在會給幾人，旁邊從受眾一路減下來（設計稿 ed-ready、ed-counts、ed-expired）
-import type { CSSProperties, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import type { ApiError } from '../../api/client'
 import type { ExportList } from '../../api/types'
-import { noIdentifierText, nowCount, num, percent, shortDay } from './model'
+import { nowCount, num, percent, shortDay } from './model'
 import { ReqId } from './ReqId'
+import { Bar, Row, Waterfall } from './Waterfall'
 
-function Bar({ w, r, end }: { w: number; r?: number; end?: boolean }) {
-  return (
-    <span className={`bar${end ? ' end' : ''}`} aria-hidden="true">
-      {w > 0 && <i style={{ '--w': `${w}%`, ...(r === undefined ? {} : { '--r': `${r}%` }) } as CSSProperties} />}
-    </span>
-  )
-}
-
-function Row({ kind, label, value, children }: { kind: string; label: ReactNode; value: ReactNode; children?: ReactNode }) {
-  return (
-    <div className={kind}>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-      {children}
-    </div>
-  )
-}
-
-function Waterfall({ e, suppressedSince }: { e: ExportList; suppressedSince: number | null }) {
+/** 名單好了之後：同意那一句與之後才被封鎖的 */
+function ListWaterfall({ e, suppressedSince }: { e: ExportList; suppressedSince: number | null }) {
   const c = e.counts!
-  const gone = e.status === 'EXPIRED'
   const of = (n: number) => parseFloat(percent(n, c.members))
   const rest = Math.round((100 - of(c.exported)) * 100) / 100
   const now = nowCount(e, suppressedSince)
@@ -49,29 +32,8 @@ function Waterfall({ e, suppressedSince }: { e: ExportList; suppressedSince: num
     )
   }
   return (
-    <dl className="ex-wf wide">
-      <Row kind="was" label="受眾裡的人" value={num(c.members)}>
-        <Bar w={100} />
-      </Row>
-      <Row kind="sup" label="被封鎖的，不放" value={`−${num(c.suppressed)}`}>
-        <Bar end w={of(c.suppressed)} />
-      </Row>
-      <Row kind="noid" label={noIdentifierText(e.columns)} value={`−${num(c.no_identifier)}`}>
-        <Bar end w={of(c.no_identifier)} r={of(c.suppressed)} />
-      </Row>
-      <div className="in">
-        <dt>
-          放進名單{consent}
-        </dt>
-        <dd>{num(c.exported)}</dd>
-        <span className="bar" aria-hidden="true">
-          {c.exported > 0 && <i style={{ '--w': percent(c.exported, c.members) } as CSSProperties} />}
-          {c.consent_unknown > 0 && (
-            <i className="unk" style={{ '--w': percent(c.consent_unknown, c.members), '--r': `${rest}%` } as CSSProperties} />
-          )}
-        </span>
-      </div>
-      {!gone && (
+    <Waterfall className="wide" counts={c} columns={e.columns} consent={consent}>
+      {e.status !== 'EXPIRED' && (
         <Row
           kind="since"
           label={suppressedSince === 0 ? '名單做好之後才被封鎖的' : '名單做好之後才被封鎖的，也拿掉'}
@@ -82,12 +44,12 @@ function Waterfall({ e, suppressedSince }: { e: ExportList; suppressedSince: num
           {!!suppressedSince && <Bar end w={of(suppressedSince)} r={rest} />}
         </Row>
       )}
-      {!gone && !!suppressedSince && now !== null && (
+      {e.status !== 'EXPIRED' && !!suppressedSince && now !== null && (
         <Row kind="now" label="現在會給" value={num(now)}>
           <Bar w={of(now)} />
         </Row>
       )}
-    </dl>
+    </Waterfall>
   )
 }
 
@@ -154,7 +116,7 @@ export function Summary({
         )}
       </div>
       <div>
-        <Waterfall e={e} suppressedSince={suppressedSince} />
+        <ListWaterfall e={e} suppressedSince={suppressedSince} />
       </div>
     </section>
   )

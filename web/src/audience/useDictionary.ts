@@ -1,13 +1,19 @@
 // 受眾畫面要用的清單：欄位、事件（含已停用，寫得出名稱）、受眾、平台時區
 import { useCallback, useMemo, useState } from 'react'
-import { getFieldValues, getSettings, listAudiences, listEventDefinitions, listFields } from '../api/client'
+import { getFieldValues, getSettings, listAudiences, listEventDefinitions, listFields, type Stay } from '../api/client'
 import type { AudienceSummary, EventDefinition, FieldDefinition } from '../api/types'
 import { useFetch } from '../useFetch'
 import type { Names } from './say'
 
-const loadFields = () => listFields({ status: ['ACTIVE', 'DISABLED'] })
-const loadEvents = () => listEventDefinitions({ status: ['ACTIVE', 'DISABLED'] })
-const loadSettings = () => getSettings()
+/** stay：401、403 留不留在原頁由呼叫端決定；有給時一併加時間上限 */
+function loaders(stay: Stay | undefined) {
+  const ask = stay && { ...stay, timeoutMs: 30_000 }
+  return {
+    fields: () => listFields({ status: ['ACTIVE', 'DISABLED'] }, ask),
+    events: () => listEventDefinitions({ status: ['ACTIVE', 'DISABLED'] }, ask),
+    settings: () => getSettings(ask),
+  }
+}
 async function loadAudiences() {
   const items: AudienceSummary[] = []
   let cursor: string | undefined
@@ -19,11 +25,12 @@ async function loadAudiences() {
   return items
 }
 
-export function useDictionary({ audiences = true }: { audiences?: boolean } = {}) {
-  const fields = useFetch(loadFields)
-  const events = useFetch(loadEvents)
+export function useDictionary({ audiences = true, stay }: { audiences?: boolean; stay?: Stay } = {}) {
+  const load = useMemo(() => loaders(stay), [stay])
+  const fields = useFetch(load.fields)
+  const events = useFetch(load.events)
   const list = useFetch(audiences ? loadAudiences : null)
-  const settings = useFetch(loadSettings)
+  const settings = useFetch(load.settings)
   const { reload: reloadFields } = fields
   const { reload: reloadEvents } = events
   const { reload: reloadList } = list
