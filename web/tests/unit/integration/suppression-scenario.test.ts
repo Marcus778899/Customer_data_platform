@@ -58,10 +58,10 @@ function detail(steps: Step[], cursor: string | null): EnrollmentDetail {
 function blockedInSummary(text: string): number {
   if (!text.includes('封鎖')) return 0
   const n =
-    /(\d+) 則因為客戶在封鎖名單上沒有發/.exec(text) ??
+    /(\d+) 則因為當時客戶在封鎖名單上沒有發/.exec(text) ??
     /(\d+) 則行銷訊息都?沒有發/.exec(text) ??
-    /已知 (\d+) 則沒有發。因為客戶在封鎖名單上/.exec(text) ??
-    /送出 \d+ 則，(\d+) 則沒有發。(?:客戶在封鎖名單上|沒有發的是因為客戶在封鎖名單上)/.exec(text)
+    /已知 (\d+) 則沒有發。因為當時客戶在封鎖名單上/.exec(text) ??
+    /送出 \d+ 則，(\d+) 則沒有發。(?:客戶在封鎖名單上|沒有發的是因為當時客戶在封鎖名單上)/.exec(text)
   if (!n) throw new Error(`認不得的封鎖說法：${text}`)
   return Number(n[1])
 }
@@ -76,9 +76,25 @@ describe('摘要卡與走過的步驟說法一致', () => {
 
     expect(blockedInSummary(summary), summary).toBe(timeline.filter((s) => s.label === '未發送').length)
 
-    // 查不到紀錄 = 排入了發送、手上沒有紀錄。走到節點就擋下的，沒有紀錄也由軌跡認得出（步驟寫「未發送」）
+    // 沒有紀錄 = 排入了發送、手上沒有紀錄。走到節點就擋下的，沒有紀錄也由軌跡認得出（步驟寫「未發送」）
+    // 這裡的進入時間與紀錄時間相同：有下一頁就是「還沒有載入到」，沒有下一頁才是「查不到」
     const unknown = steps.some(([port, stored]) => port === 'sent' && stored === 'none')
-    expect(timeline.some((s) => s.desc?.includes('查不到'))).toBe(unknown)
-    if (unknown) expect(summary).not.toMatch(/沒有，客戶在封鎖名單上|都沒有發/)
+    expect(timeline.some((s) => s.desc?.includes('查不到'))).toBe(unknown && !cursor)
+    expect(timeline.some((s) => s.desc?.includes('還沒有載入到'))).toBe(unknown && cursor !== null)
+    // 有排隊中的訊息時，摘要卡只講排隊，不接紀錄不齊的補句
+    const queued = d.delivery_history.some((x) => x.status === 'PENDING')
+    expect(summary.includes('沒有載入到')).toBe(unknown && cursor !== null && !queued)
+    if (unknown) expect(summary).not.toMatch(/沒有，當時客戶在封鎖名單上|都沒有發/)
+  })
+
+  it.each(CASES.filter((c) => c.cursor))('進入時間比手上最舊一筆晚：$name', ({ steps, cursor }) => {
+    const d = detail(steps, cursor)
+    // 只有一筆紀錄都沒有的組合，「手上一筆都沒有」仍算可能在更早的紀錄裡
+    d.trace.forEach((t) => (t.entered_at = '2026-10-18T02:00:01Z'))
+    const unknown = steps.some(([port, stored]) => port === 'sent' && stored === 'none')
+    const none = d.delivery_history.length === 0
+    const timeline = buildSteps(d, null, NOW)
+    expect(timeline.some((s) => s.desc?.includes('查不到'))).toBe(unknown && !none)
+    expect(timeline.some((s) => s.desc?.includes('還沒有載入到'))).toBe(unknown && none)
   })
 })
