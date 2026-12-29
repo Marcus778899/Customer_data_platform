@@ -2,6 +2,8 @@
 
     run jit <on|off>-<none|40pct|build>                整庫設定要先改好並重啟 PostgreSQL 與後端
     run jit-single                                      單人判斷：計畫怎麼選到 JIT、set_config 寫法
+    run jit-check                                       後端每條連線有沒有執行 set jit = off（見 check()）
+    run ab <標籤>                                       第 3、6 項的熱耗時（交錯量修正前後用，不動資料）
 """
 import random
 import re
@@ -270,3 +272,39 @@ def single(c, send_probes, event_journey):
               "plan_cached_with_jit_then_set_config_off": timings(sql, params, profiles, True, True),
               "restore": restore_checks()}
     save("jit-single", result)
+
+
+# ------------------------------------------------------------------ the fix (#492): every backend connection has jit off
+
+def check(c):
+    """PostgreSQL cannot show another session's settings, so compare the backend's sessions with the log: run with
+    log_min_duration_statement = 0 set BEFORE the backend starts, so each connection's init statement is logged."""
+    database_default = c.scalar("show jit")
+    admin = session("admin")
+    for _ in range(20):
+        admin.call("GET", "/api/v1/audiences")
+    backends = [r[0] for r in c.rows("select pid from pg_stat_activity where datname = current_database()"
+                                     " and application_name = 'PostgreSQL JDBC Driver'")]
+    path = c.scalar("select pg_current_logfile()")
+    size = int(c.scalar("select size from pg_stat_file(%s)" % lit(path)))
+    start = max(0, size - 200_000_000)
+    text = c.scalar("select pg_read_file(%s, %d, %d)" % (lit(path), start, size - start))
+    c.query("alter system reset log_min_duration_statement")
+    c.query("select pg_reload_conf()")
+    jit_lines = re.findall(r"\[(\d+)\] LOG: .*?(?:statement|execute [^:]*): ((?:set|reset) jit\b[^\n]*)", text, re.I)
+    off = {pid for pid, statement in jit_lines if statement.strip().lower() == "set jit = off"}
+    out = {"database_default": database_default, "backend_connections": len(backends),
+           "connections_that_ran_set_jit_off": len(set(backends) & off),
+           "other_jit_statements": sorted({s for _, s in jit_lines if s.strip().lower() != "set jit = off"})}
+    out["pass"] = bool(backends) and set(backends) <= off and not out["other_jit_statements"]
+    save("jit-check", out)
+
+
+def ab(c, label, rescan, journey_definition):
+    """Items 3 and 6 only, repeatable on the same data; the backend's jit setting is whatever it was started with."""
+    editor, admin = session("editor"), session("admin")
+    out = m3(c, admin)
+    out.update(m6(c, editor, admin, rescan, journey_definition))
+    for item in out.values():
+        item.pop("jit", None)
+    save("ab-" + label, out)

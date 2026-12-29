@@ -274,7 +274,8 @@ def m6(c):
     journey = editor.call("POST", "/api/v1/journeys/drafts", {"name": "perf m6"})["journey_id"]
     base = "/api/v1/journeys/" + journey
     saved = editor.call("PUT", base + "/draft", {"revision": 1, "definition": definition, "layout": None})
-    out = {"audience_members": admin.call("GET", "/api/v1/audiences/%s/estimate" % half)["count"]}
+    status, js, _ = admin.raw("GET", "/api/v1/audiences/%s/estimate" % half)  # may time out (503) at L
+    out = {"audience_members": js["count"] if status == 200 else None}
     status, js, spent = admin.raw("GET", base + "/draft/audience-counts")
     out["audience_counts"] = {"status": status, "s": round(spent, 3),
                               "count": js["items"][0]["count"] if status == 200 else None}
@@ -318,6 +319,17 @@ def m6(c):
     # the journey stays active: round 3 of m5 runs while it rescans
     out["journey_id"] = journey
     save("m6", out)
+
+
+def stop_probes(c):
+    """After an interrupted m5: stop its journeys so that it can be run again."""
+    admin = session("admin")
+    ids = [r[0] for r in c.rows("select distinct journey_id from journey_definition where status = 'ACTIVE'"
+                                " and (nodes::text like %s or nodes::text like %s)"
+                                % (lit('%"probe_a"%'), lit('%"probe_b"%')))]
+    for journey in ids:
+        stop(admin, journey)
+    save("stop-probes", {"stopped": len(ids)})
 
 
 # ------------------------------------------------------------------ m5: single-person check during event dispatch
@@ -696,9 +708,17 @@ def jit_single(c):
     v050_jit.single(c, send_probes, event_journey)
 
 
-STEPS = {"jit-single": jit_single, "wait-v14": wait_v14, "upgrade": upgrade, "setup": setup, "m3": m3, "m6": m6, "m13": m13,
+def ab(c, label):
+    v050_jit.ab(c, label, rescan, journey_definition)
+
+
+def jit_check(c):
+    v050_jit.check(c)
+
+
+STEPS = {"stop-probes": stop_probes, "jit-single": jit_single, "jit-check": jit_check, "wait-v14": wait_v14, "upgrade": upgrade, "setup": setup, "m3": m3, "m6": m6, "m13": m13,
          "m14": m14, "m17": m17, "m19": m19, "sizes": sizes}
-WITH_LEVEL = {"jit": jit, "suppress": suppress, "m5": m5, "m18": m18, "m26": m26}
+WITH_LEVEL = {"jit": jit, "ab": ab, "suppress": suppress, "m5": m5, "m18": m18, "m26": m26}
 
 
 def main(argv):
