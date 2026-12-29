@@ -2,6 +2,7 @@
 package com.cdp.acceptance.exportoutboundapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.net.URI;
@@ -138,6 +139,15 @@ abstract class ExportFlowBase extends OutboundBase {
         while (dir != null && !Files.exists(dir.resolve(relative))) dir = dir.getParent();
         assertThat(dir).as(relative).isNotNull();
         return dir.resolve(relative);
+    }
+
+    /** 要是因為沒有權限（42501）才失敗；別的錯（打錯表名、語法、連線斷了）不算。 */
+    protected static void assertNoPermission(Connection c, String sql) {
+        assertThatThrownBy(() -> execute(c, sql))
+                .as(sql)
+                .isInstanceOfSatisfying(SQLException.class, e -> assertThat(e.getSQLState())
+                        .as(e.getMessage())
+                        .isEqualTo("42501"));
     }
 
     // ---------- 讀名單 ----------

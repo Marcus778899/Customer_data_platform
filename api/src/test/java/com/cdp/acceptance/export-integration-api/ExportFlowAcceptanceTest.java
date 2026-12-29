@@ -238,8 +238,8 @@ class ExportFlowAcceptanceTest extends ExportFlowBase {
             assertThat(memberIds(c2, first)).isEmpty();
             assertThat(lists(c3)).isEmpty();
             assertThat(allReadable(c3)).isEmpty();
-            assertSqlFails(c1, "select 1 from public.audience_export_member");
-            assertSqlFails(c1, "select 1 from public.profile");
+            assertNoPermission(c1, "select 1 from public.audience_export_member");
+            assertNoPermission(c1, "select 1 from public.profile");
 
             unshare(first, one.name());
             assertThat(lists(c1)).isEmpty();
@@ -341,9 +341,16 @@ class ExportFlowAcceptanceTest extends ExportFlowBase {
         assertAllDenied(others, segment, "01JXXXXXXXXXXXXXXXXXXXXXXX", reader.name());
         assertThat(recordCounts()).containsExactly(0, 0, 0, 0);
 
-        JsonNode created = ok(createRaw(maker.cookie(), segment, 1, List.of("MEMBER_ID"), List.of()), 201);
-        String id = created.path("export_id").asString();
-        assertAllDenied(others, segment, id, reader.name());
+        String id;
+        // 讓背景迴圈停在製作中：不然它可能在比對前後列數時寫進名單，或搶先做完、測不到製作中
+        try (Held held = blockProduction()) {
+            id = ok(createRaw(maker.cookie(), segment, 1, List.of("MEMBER_ID"), List.of()), 201)
+                    .path("export_id")
+                    .asString();
+            await("production blocked", this::someoneWaitsForLock);
+            assertAllDenied(others, segment, id, reader.name());
+            assertThat(status(id)).isEqualTo("PREPARING");
+        }
         awaitReady(id);
         assertAllDenied(others, segment, id, reader.name());
 

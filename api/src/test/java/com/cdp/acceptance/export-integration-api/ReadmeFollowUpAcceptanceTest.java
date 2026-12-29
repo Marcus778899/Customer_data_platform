@@ -77,10 +77,10 @@ class ReadmeFollowUpAcceptanceTest extends ExportFlowBase {
 
             for (Reader account : List.of(reader, new Reader(sender, "pw-" + sender))) {
                 try (Connection c = connect(account, url)) {
-                    assertSqlFails(c, "select pg_advisory_lock(1)");
-                    assertSqlFails(c, "select pg_try_advisory_lock(1)");
-                    assertSqlFails(c, "select pg_advisory_xact_lock(1, 2)");
-                    assertSqlFails(c, "select pg_try_advisory_xact_lock_shared(1)");
+                    assertNoPermission(c, "select pg_advisory_lock(1)");
+                    assertNoPermission(c, "select pg_try_advisory_lock(1)");
+                    assertNoPermission(c, "select pg_advisory_xact_lock(1, 2)");
+                    assertNoPermission(c, "select pg_try_advisory_xact_lock_shared(1)");
                     execute(c, "select pg_advisory_unlock_all()");
                 }
             }
@@ -120,6 +120,32 @@ class ReadmeFollowUpAcceptanceTest extends ExportFlowBase {
             revoke(grantor, null);
             jdbc.execute("drop role " + core);
             jdbc.execute("drop role " + grantor);
+        }
+    }
+
+    /** 跟撤銷、換密碼腳本同一個判斷：執行者本身不算出件區帳號。 */
+    @Test
+    void listingAccounts_leavesOutTheAccountRunningTheQuery() throws Exception {
+        String runner = "run_" + uniq();
+        Reader reader = createReaderByScript();
+        String query = sqlBlock("pg_auth_members").strip().replaceAll(";$", "");
+        jdbc.execute("create role " + runner + " login password 'pw-" + runner + "'");
+        try {
+            jdbc.execute("grant cdp_outbound_reader to " + runner);
+            assertThat(jdbc.queryForList(query, String.class))
+                    .as("別人來查時它是一般成員、列得出來：授權不帶 ADMIN 的情境成立")
+                    .contains(runner, reader.name());
+
+            try (Connection c = connect(new Reader(runner, "pw-" + runner))) {
+                assertThat(rows(c, "select current_user as u, session_user as s").get(0).values())
+                        .containsExactly(runner, runner);
+                assertThat(rows(c, query).stream().map(r -> r.values().iterator().next()).toList())
+                        .contains(reader.name())
+                        .doesNotContain(runner);
+            }
+        } finally {
+            revoke(runner, null);
+            jdbc.execute("drop role " + runner);
         }
     }
 
