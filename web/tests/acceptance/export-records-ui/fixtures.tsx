@@ -297,6 +297,34 @@ export const hang = () => new Promise<Response>(() => {})
 export const offline = () => Promise.reject(new TypeError('Failed to fetch'))
 export const later = (ms: number, make: () => Response) => () => new Promise<Response>((r) => setTimeout(() => r(make()), ms))
 
+/**
+ * 扣住下一個請求，之後再放行。回應的內容在「送出當下」就定了（晚回來的舊資料）；
+ * release 可以換成別的結果（寫入要在放行時才算、或改成失敗）。只扣一次，後面的照常。
+ */
+export function held(w: World, method: string, path: string, at: () => Response | null = () => null) {
+  const waiting: ((other?: Response | Promise<Response>) => void)[] = []
+  let sent = 0
+  w.on(method, path, () => {
+    w.off(method, path)
+    sent += 1
+    const then = at()
+    return new Promise<Response>((resolve) => waiting.push((other) => resolve(other ?? then!)))
+  })
+  return {
+    sent: () => sent,
+    release: async (other?: () => Response | Promise<Response>) => {
+      expect(waiting.length, `沒有扣到 ${method} ${path}`).toBeGreaterThan(0)
+      await act(async () => {
+        waiting.shift()!(other?.())
+        await vi.advanceTimersByTimeAsync(100)
+      })
+    },
+  }
+}
+export const oneNow = (w: World) => () => json({ export: w.get(), suppressed_since: w.suppressedSince })
+export const eventsNow = (w: World) => () => json({ items: [...(w.events[EID] ?? [])].slice(0, 20), next_cursor: null })
+export const readersNow = (w: World) => () => json({ items: w.readers })
+
 export const norm = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim()
 export const main = () => norm(document.querySelector('main'))
 export const body = () => norm(document.body)

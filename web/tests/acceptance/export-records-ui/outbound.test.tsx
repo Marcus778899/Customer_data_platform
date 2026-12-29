@@ -35,6 +35,8 @@ async function openUnshare(name = 'agency_a') {
   await findDialog()
 }
 const inDlg = (label: string) => press(label, dlg())
+/** 重新放、移除：打開時重讀還沒回來前不能送 */
+const loaded = (label: string) => waitFor(() => expect(off(button(label, dlg()))).toBe(false))
 /** 「原因＋關閉並更新」：有這顆鈕就按，沒有就是已經自己關了 */
 async function closeAndUpdate(reason: RegExp) {
   await waitFor(() => expect(body()).toMatch(reason))
@@ -150,6 +152,7 @@ describe('帳號狀態', () => {
     await findDialog()
     expect(screen.getByRole('dialog', { name: '重新放給 gone_partner？' })).toBeTruthy()
     expect(dlgText()).toContain('先確認是同一個對象')
+    await loaded('重新放')
     await inDlg('重新放')
     await noDialog()
     expect(w.count('PUT', put('gone_partner'))).toBe(1)
@@ -160,6 +163,7 @@ describe('帳號狀態', () => {
     const w = await page(opts)
     await press(/移除 old partner#1/)
     await findDialog()
+    await loaded('移除')
     await inDlg('移除')
     await noDialog()
     expect(w.count('DELETE', `${ONE}/readers/${encodeURIComponent('old partner#1')}`)).toBe(1)
@@ -171,6 +175,7 @@ describe('帳號狀態', () => {
     await press(/移除 edm_vendor/)
     await findDialog()
     expect(dlgText()).toContain('帳號已撤銷，本來就讀不到')
+    await loaded('移除')
     await inDlg('移除')
     await noDialog()
     expect(w.count('DELETE', put('edm_vendor'))).toBe(1)
@@ -233,7 +238,7 @@ const ACTS: Act[] = [
   },
   {
     title: '重新放', opts: gone, method: 'PUT', name: 'agency_a',
-    prepare: async () => { await press(/重新放給 agency_a/); await findDialog() }, send: '重新放',
+    prepare: async () => { await press(/重新放給 agency_a/); await findDialog(); await loaded('重新放') }, send: '重新放',
     success: 'agency_a 現在讀得到這份名單了', trigger: /重新放給 agency_a/, unsureWord: '放成', not: NOT_SHARED, notNow: '這次沒有放成',
     done: async () => { await waitFor(() => expect(norm(rowOf('agency_a'))).toContain('可以讀')) },
   },
