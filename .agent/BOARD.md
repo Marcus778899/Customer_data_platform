@@ -174,8 +174,8 @@
 | audience-integration | frontend | done | 1 | PR #458 |
 | contract-tidy | architect | done | 1 | PR #461 |
 | export-stats-fix | backend | done | 0 | PR #463 |
-| export-records-ui | frontend | review | 0 | PR #469（7d38f85，已併入最新 develop）；worker 前端 3994 個測試全過；qa、architect 與 CI 進行中 |
-| outbound-reader-fix | backend | review | 0 | PR #468（17243f3，已併入最新 develop；只改 tools/outbound/）；make lint 通過，PGlite 跑過腳本與 README 的 SQL；讀取速度與訊息等級第一次由 CI 在 PostgreSQL 18 上驗，qa、architect 進行中 |
+| export-records-ui | frontend | in-progress | 1 | PR #469；第 1 輪 qa FAIL 6 項、architect 必修 5 項，合併成一份定案（.agent/reports/drafts/export-records-ui-round2.md）；qa 補驗收測試中，之後 frontend 一次修完 |
+| outbound-reader-fix | backend | done | 0 | PR #468 |
 | suppression-integration | frontend | done | 0 | PR #467 |
 
 ## 卡住／待甲方決定
@@ -334,6 +334,7 @@
 - 開 export-create-ui 時：驗收要列編輯者、檢視者直接開 /audience/{id}/export 的整頁說明；假後端沿用 web/tests/acceptance/export-records-ui/fixtures.tsx；組合表在 .agent/reports/drafts/export-ui-cases.md 第 1、4、5 節
 - v0.5.0 發版前 export-create-ui 一定要合併：export-records-ui 的「再匯出一次」「再做一次」在那之前會到找不到頁面。下一張 designer 單追認 export-records-ui（.agent/reports/export-records-ui.json 的 open_questions）：移除已不在的帳號、放的對話框遇到 401／403、重新放時發現已放過或帳號不能用的句子；欄位與剩餘時間摘要；「請求編號」與「請求代碼」統一；375 寬欄位很多時要捲動才看到帳號清單
 - 開 export-integration、export-create-ui 時：接點照 .agent/reports/suppression-integration.review.md「開單接點」與建議 1、2（假後端 5 處要改成跟真後端一樣、長流程測試自設 60 秒逾時、分頁必須是真的）。uat 要實跑（封鎖名單）：真瀏覽器接真後端走完一次、背景迴圈照自己的間隔跑、收件區帳號用 tools/landing 腳本建立、被封鎖的人經「進入受眾就觸發」進旅程
+- outbound-reader-fix（PR #468）接點：開 export-integration 時讀取帳號要用 reader-create.sql 建，需要共用容器就在 support/ 加公開的取得方法、不要再抄反射。開 audience-perf-test 時：帳號用腳本建，在正式的 PostgreSQL 18 上量 100 萬客戶時 100 人的名單、一段 5,000 列與 500 列（注意 JIT），以及 100 萬人名單分段走完要多久；「名單剛做好、統計沒更新」降為確認即可。下張 architect 單：export.md §6「建立」改成五項設定並寫明 enable_nestloop 是為了速度，讀法 3 補「段不要切小，建議 5,000 列以上」。部署注意「沒顯示密碼要調回 notice 再換一次」作廢。#455 合併後可關（請甲方）
 
 ## 注意事項（踩過的坑）
 
