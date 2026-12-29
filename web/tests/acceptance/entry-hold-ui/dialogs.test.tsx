@@ -297,7 +297,7 @@ describe('5xx、逾時、斷線：先重讀再決定能不能重送', () => {
     await openRelease()
     await submitRelease('12480', '保留我。')
     const again = await within(dlg()).findByRole('button', { name: '再放行一次' }, { timeout: 8000 })
-    expect(dlgText()).toContain('沒有放行成功，這批客戶還在等')
+    expect(dlgText()).toContain('還沒看到放行的結果，這批客戶現在還在等')
     expect(noteBox().value).toBe('保留我。')
     expect(countBox().value).toBe('12480')
     expect(reads(api).length).toBeGreaterThan(0)
@@ -316,7 +316,7 @@ describe('5xx、逾時、斷線：先重讀再決定能不能重送', () => {
     await findDialog(/這批客戶已經放行了/)
     expect(buttons()).toEqual(['關閉並更新清單'])
     expect(posts(api)).toHaveLength(1)
-    expect(main()).not.toContain('沒有放行成功')
+    expect(main()).not.toContain('還沒看到放行的結果')
   })
 
   it('連重讀都失敗：「不確定有沒有放行」只給「查結果」；查到還在等才給再放行', async () => {

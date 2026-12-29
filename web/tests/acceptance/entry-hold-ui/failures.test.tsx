@@ -194,8 +194,8 @@ async function expectRestoreAfterFailed(a: Action) {
   expect(allText()).not.toContain('沒有恢復成功')
   expect(allText()).not.toContain('這批客戶還在等')
   expect(allText()).not.toMatch(/(^|[^\d,])0 人/)
-  const alert = within(dlg()).getByRole('alert')
-  expect(text(alert)).toMatch(new RegExp(`${a.verb}[^。]*沒|沒[^。]*${a.verb}`))
+  const status = within(dlg()).getByRole('status')
+  expect(text(status)).toContain(`還沒看到剛才${a.verb}的結果，入口現在還停著`)
 }
 
 describe.each(ACTIONS)('F1、F2 $verb 失敗、重讀變 0 人', (a) => {

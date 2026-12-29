@@ -20,18 +20,18 @@ const TYPES = [['EMAIL', 'Email'], ['PHONE', '手機'], ['MEMBER_ID', '會員編
 
 /**
  * 受眾裡固定的 10 個人。勾 Email＋手機時的手算答案：
- * 受眾 10、被封鎖 1（p6）、沒有聯絡方式 2（p5 只有會員編號、p7 什麼都沒有）、放進名單 7、其中不知道有沒有同意 5。
+ * 受眾 10、被封鎖 1（p6）、沒有聯絡方式 2（p5 只有會員編號、p7 什麼都沒有）、放進名單 7、其中不知道有沒有同意 7。
  */
-interface Person { id: string; has: Partial<Record<(typeof TYPES)[number][0], number>>; consentKnown?: boolean; suppressed?: boolean }
+interface Person { id: string; has: Partial<Record<(typeof TYPES)[number][0], number>>; suppressed?: boolean }
 const people = (): Person[] => [
-  { id: 'p1', has: { EMAIL: 1, PHONE: 1 }, consentKnown: true },
+  { id: 'p1', has: { EMAIL: 1, PHONE: 1 } },
   { id: 'p2', has: { EMAIL: 1 } },
   { id: 'p3', has: { PHONE: 1 } },
   { id: 'p4', has: { EMAIL: 2 } },
   { id: 'p5', has: { MEMBER_ID: 1 } },
   { id: 'p6', has: { EMAIL: 1, PHONE: 1 }, suppressed: true },
   { id: 'p7', has: {} },
-  { id: 'p8', has: { EMAIL: 1, PHONE: 1 }, consentKnown: true },
+  { id: 'p8', has: { EMAIL: 1, PHONE: 1 } },
   { id: 'p9', has: { EMAIL: 1 } },
   { id: 'p10', has: { PHONE: 1 } },
 ]
@@ -75,6 +75,9 @@ const invalid = (at: string, message: string) =>
   json({ type: 'about:blank', title: 'x', status: 400, code: 'VALIDATION_FAILED', detail: message, request_id: 'REQ-VALIDATION_FAILED', errors: [{ field: at, message }] }, 400)
 const dup = (list: string[]) => new Set(list).size !== list.length
 
+/** 現在，但不早於這份名單建立的時間 */
+const since = (e: Exp) => Math.max(Date.now(), Date.parse(e.created_at) + 1)
+
 export function openWorld(opts: { path?: string; role?: Role; exports?: Exp[] } = {}): IWorld {
   let w!: IWorld
   /** export_id → 快照裡的人 */
@@ -98,7 +101,7 @@ export function openWorld(opts: { path?: string; role?: Role; exports?: Exp[] } 
         suppressed: w.people.length - open_.length,
         no_identifier: identifiers.length ? open_.length - listed.length : open_.length,
         exported: listed.length,
-        consent_unknown: listed.filter((p) => !p.consentKnown).length,
+        consent_unknown: listed.length,
         identifiers: TYPES.map(([type]) => ({
           type, people: open_.filter((p) => p.has[type]).length, multiple: open_.filter((p) => (p.has[type] ?? 0) > 1).length,
         })),
@@ -212,7 +215,7 @@ export function openWorld(opts: { path?: string; role?: Role; exports?: Exp[] } 
           const kinds = e.columns.filter((c) => c.kind === 'IDENTIFIER').map((c) => c.key)
           const { ids, counts } = compute(kinds)
           rows[exportId] = ids
-          const at = Date.now()
+          const at = since(e)
           const iso = (plusDays: number) => new Date(at + plusDays * 86_400_000).toISOString()
           w.patch({ status: 'READY', counts, snapshot_at: iso(0), csv_expires_at: iso(7), expires_at: iso(180), csv_available: true }, exportId)
         },
@@ -221,11 +224,25 @@ export function openWorld(opts: { path?: string; role?: Role; exports?: Exp[] } 
         posts: () => w.calls('POST', EXPORTS).map((c) => c.body as Body),
         exportCalls: () => w.api.calls.filter((c) => c.path.startsWith(EXPORTS)),
       }) as unknown as IWorld
-      w.events = {}
+      // 放到出件區、收回、下載的時間照現在算，不早於名單建立（沿用的假後端給的是固定時間）
+      w.events = new Proxy({} as IWorld['events'], {
+        set(target, exportId: string, list: IWorld['events'][string]) {
+          const [head] = list
+          if (head) {
+            head.at = new Date(since(w.get(exportId))).toISOString()
+            if (head.action === 'SHARED') {
+              const readers = w.get(exportId).readers.map((r) => (r.name === head.reader ? { ...r, shared_at: head.at } : r))
+              w.patch({ readers }, exportId)
+            }
+          }
+          target[exportId] = list
+          return true
+        },
+      })
       // 瀏覽器拿走檔案的那一刻，後端記一筆下載
       w.onDownload = () => {
         const id = w.downloads[w.downloads.length - 1].href.split('/')[4]
-        w.events[id] = [ev('DOWNLOADED', { at: new Date(Date.now()).toISOString() }), ...(w.events[id] ?? [])]
+        w.events[id] = [ev('DOWNLOADED'), ...(w.events[id] ?? [])]
       }
     },
   })

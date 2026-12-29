@@ -54,7 +54,7 @@ describe('登入：初始與成功', () => {
     start('/')
     await screen.findByLabelText('Email')
     expect(window.location.pathname).toBe('/login')
-    expect(text()).not.toContain('登入已逾時')
+    expect(text()).not.toContain('登入已經過期')
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
@@ -282,13 +282,13 @@ describe('登入：逾時導回（401 UNAUTHENTICATED）', () => {
     'GET /api/v1/profiles': expire,
   }
 
-  it('已登入後資料請求 401：導向 /login，role=status 顯示「登入已逾時，請重新登入。登入後會回到原本的頁面。」，登入後回原頁', async () => {
+  it('已登入後資料請求 401：導向 /login，role=status 顯示「登入已經過期，請重新登入。登入後會回到原本的頁面。」，登入後回原頁', async () => {
     const api = mockApi({ me: user(), routes: expiring })
     start('/enrollments?status=WAITING')
     await screen.findByLabelText('Email')
     expect(window.location.pathname).toBe('/login')
-    const status = screen.getAllByRole('status').find((s) => s.textContent?.includes('登入已逾時'))
-    expect(status?.textContent).toContain('登入已逾時，請重新登入。')
+    const status = screen.getAllByRole('status').find((s) => s.textContent?.includes('登入已經過期'))
+    expect(status?.textContent).toContain('登入已經過期，請重新登入。')
     expect(status?.textContent).toContain('登入後會回到原本的頁面。')
     expect(screen.queryByRole('alert')).toBeNull()
     api.me = null
@@ -306,7 +306,7 @@ describe('登入：逾時導回（401 UNAUTHENTICATED）', () => {
     mockApi({ me: null })
     start('/login')
     await screen.findByLabelText('Email')
-    expect(text()).not.toContain('登入已逾時')
+    expect(text()).not.toContain('登入已經過期')
   })
 
   it('逾時後輸入錯誤密碼：只顯示 401 單一句，逾時提示消失', async () => {
@@ -318,6 +318,6 @@ describe('登入：逾時導回（401 UNAUTHENTICATED）', () => {
     await u.type(screen.getByLabelText('密碼'), 'wrong-password-1')
     await u.click(loginBtn())
     await waitFor(() => expect(text()).toContain('Email 或密碼不正確。'))
-    expect(text()).not.toContain('登入已逾時')
+    expect(text()).not.toContain('登入已經過期')
   })
 })

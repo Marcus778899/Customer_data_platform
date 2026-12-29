@@ -97,7 +97,7 @@ describe('外框：導覽與帳號區', () => {
     await screen.findByLabelText('Email')
     expect(api.count('POST', '/api/v1/auth/logout')).toHaveLength(1)
     expect(window.location.pathname).toBe('/login')
-    expect(text()).not.toContain('登入已逾時')
+    expect(text()).not.toContain('登入已經過期')
   })
 })
 

@@ -174,7 +174,7 @@ describe('管理員', () => {
     expect(records(w)).toEqual([
       { id: NEW1, by: ADMIN_NAME, status: 'READY', version: 3, columns: ['Email', '手機'], exported: 7, readers: [] },
     ])
-    expect(w.get(NEW1).counts).toMatchObject({ members: 10, suppressed: 1, no_identifier: 2, exported: 7, consent_unknown: 5 })
+    expect(w.get(NEW1).counts).toMatchObject({ members: 10, suppressed: 1, no_identifier: 2, exported: 7, consent_unknown: 7 })
   }, LONG)
 
   it('勾選途中受眾被改：擋下 → 看過再送 → 名單記的是新版本', async () => {
@@ -225,7 +225,7 @@ describe('管理員', () => {
   }, LONG)
 
   it('有做成但回應沒回來：關閉 → 查結果 → 到同一份；自己的名單只有 1 份', async () => {
-    // 先前匯出過內容一樣的一份：不可以認成這次的
+    // 先前匯出過一份；查結果要到這次做的那一份
     const OLD = '01JG1EXPOLD000000000000001'
     const old = exp({ export_id: OLD, created_at: '2026-12-27T01:00:00Z', columns: [
       { kind: 'IDENTIFIER', key: 'EMAIL', header: 'Email', field_id: null, data_type: null, sensitivity: null },

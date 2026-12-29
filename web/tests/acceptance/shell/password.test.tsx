@@ -148,7 +148,7 @@ describe('修改密碼：401', () => {
     expect(window.location.pathname).not.toBe('/login')
     expect(screen.getByRole('heading', { level: 1, name: '修改密碼' })).toBeTruthy()
     expect(nw().value).toBe(NEW)
-    expect(text()).not.toContain('登入已逾時')
+    expect(text()).not.toContain('登入已經過期')
   })
 
   it('UNAUTHENTICATED（session 失效）：導向登入頁並顯示逾時提示', async () => {
@@ -157,7 +157,7 @@ describe('修改密碼：401', () => {
     await u.click(submit())
     await screen.findByLabelText('Email')
     expect(window.location.pathname).toBe('/login')
-    expect(screen.getAllByRole('status').some((s) => s.textContent?.includes('登入已逾時，請重新登入。'))).toBe(true)
+    expect(screen.getAllByRole('status').some((s) => s.textContent?.includes('登入已經過期，請重新登入。'))).toBe(true)
   })
 })
 
