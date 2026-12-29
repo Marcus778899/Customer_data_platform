@@ -20,6 +20,12 @@ table.stack:not(.fm-list, .sup-list, .ex-rd) td { vertical-align: baseline; }
 /* F-21 欄名與範例各佔一半左右 */
 @media (min-width: 641px) { .sup-cols label { grid-template-columns: auto minmax(96px, 9fr) minmax(0, 11fr); } }
 
+/* F-23 圖示軌的徽章位置只給 1025px 以上 */
+@media (max-width: 1024px) {
+  .shell.rail .nav a { position: static; }
+  .shell.rail .nav-cnt { position: static; min-width: 24px; padding: 0 var(--space-2); }
+}
+
 /* 新增 */
 /* F-6 缺的那一格不拆成兩行 */
 .au-say .gap { white-space: nowrap; }
