@@ -168,6 +168,8 @@ export function JourneyPage({ id, loc }: { id: string; loc: Loc }) {
   const [result, setResult] = useState<Resolved | null>(null)
   // 換到別的旅程就關掉（送出中也一樣），回來不再出現
   if (asking && asking.hold.journey_id !== id) setAsking(null)
+  // 完成提示只留到離開這個旅程頁
+  if (result && result.hold.journey_id !== id) setResult(null)
   const reloadHolds = () => {
     reload()
     holds.reload()
@@ -187,7 +189,9 @@ export function JourneyPage({ id, loc }: { id: string; loc: Loc }) {
     setOpen(null)
     setDeleting(false)
     reload()
-  }, [reload])
+    // 停止、核准可能取消等待放行：導覽的待處理數跟著更新
+    refreshCount()
+  }, [reload, refreshCount])
 
   async function startEdit() {
     if (!detail || busy) return
@@ -346,7 +350,7 @@ export function JourneyPage({ id, loc }: { id: string; loc: Loc }) {
         </div>
       )}
       <LifecycleNotice detail={detail} />
-      {result && result.hold.journey_id === id && (
+      {result && (
         <HoldFlash key={result.hold.hold_id} done={result} here onClose={() => setResult(null)} />
       )}
       {hasHold && <HoldBars isAdmin={isAdmin} holds={holds} onAct={(hold, mode) => setAsking({ hold, mode })} />}

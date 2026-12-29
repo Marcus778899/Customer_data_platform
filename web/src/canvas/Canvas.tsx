@@ -30,6 +30,8 @@ import {
   CARD_W,
   cardHeights,
   categoryOf,
+  isTransactional,
+  TRANSACTIONAL_LABEL,
   displayName,
   fillLayout,
   hasEntry,
@@ -64,6 +66,8 @@ interface CardData extends Record<string, unknown> {
   name: string
   categoryLabel: string
   category: string
+  /** 交易通知：類別字換成藍底標籤 */
+  txn: boolean
   summary: string
   /** 5 組以上的 A/B 分流：組名與百分比一組一列寫在卡片上（其他節點是 null） */
   rows: { port: string; label: string; weight: number }[] | null
@@ -96,7 +100,7 @@ const CardView = memo(function CardView({ data }: NodeProps<CardNode>) {
         onClick={() => data.onSelect(data.id)}
       >
         <span className="n-head">
-          <span className="n-cat">{data.categoryLabel}</span>
+          <span className={`n-cat${data.txn ? ' txn' : ''}`}>{data.categoryLabel}</span>
           {data.hasError && <span className="n-err">有錯誤</span>}
         </span>
         <span className="n-name" title={data.name}>{data.name}</span>
@@ -596,6 +600,7 @@ function CanvasBody({
         const many = n.type === 'SplitTestNode' && isMany(specs.length)
         const variants = variantsOf(n)
         const height = heights[n.id] ?? CARD_H
+        const txn = isTransactional(n)
         const ports: PortView[] = specs.map((s, i) => ({
           port: s.port,
           y: outletY(i, specs.length),
@@ -622,7 +627,8 @@ function CanvasBody({
             id: n.id,
             name,
             category: meta.category,
-            categoryLabel: many ? `${meta.label}・${specs.length} 組` : meta.label,
+            categoryLabel: many ? `${meta.label}・${specs.length} 組` : txn ? TRANSACTIONAL_LABEL : meta.label,
+            txn,
             rows: many ? specs.map((s, i) => ({ port: s.port, label: s.label, weight: variants[i].weight })) : null,
             summary: n.type === 'StartNode' && !hasEntry(def) ? '還沒設定誰會進入' : summaryOf(n, names),
             selected: n.id === selectedId,

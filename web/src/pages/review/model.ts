@@ -1,8 +1,8 @@
 // 審核畫面的純邏輯：按鈕可見性（rv-matrix）、錯誤提示、等待時間、節點比對、紀錄列
 import { ROLE_LABEL } from '../../auth'
 import { ApiError } from '../../api/client'
-import type { CurrentUser, DraftDefinition, JourneyDetail, JourneyNode, Review } from '../../api/types'
-import { displayName, summaryOf } from '../../canvas/model'
+import type { CurrentUser, DraftDefinition, JourneyDetail, JourneyNode, Review, TransactionalNode } from '../../api/types'
+import { displayName, messageTypeOf, summaryOf } from '../../canvas/model'
 
 export type ActionKey = 'edit' | 'resubmit' | 'discard' | 'stop' | 'withdraw' | 'approve' | 'reject' | 'delete'
 
@@ -156,6 +156,14 @@ function stable(v: unknown): string {
   return JSON.stringify(v) ?? 'null'
 }
 
+/** 比對用的設定：省略、null、明寫行銷是同一件事（journeys.md §4.4），不算修改 */
+function configOf(n: JourneyNode): unknown {
+  if (n.type !== 'SendMessageNode' || !n.config || messageTypeOf(n) !== 'MARKETING') return n.config
+  const rest: Record<string, unknown> = { ...n.config }
+  delete rest.message_type
+  return rest
+}
+
 export type Summarize = (n: JourneyNode, side: 'before' | 'after') => string
 
 export function diffNodes(
@@ -171,7 +179,7 @@ export function diffNodes(
   for (const n of draft.nodes) {
     const old = before.get(n.id)
     if (!old) out.push({ id: n.id, change: 'added', name: displayName(n), before: null, after: summarize(n, 'after') })
-    else if ((old.name ?? null) !== (n.name ?? null) || stable(old.config) !== stable(n.config) || repinned(n))
+    else if ((old.name ?? null) !== (n.name ?? null) || stable(configOf(old)) !== stable(configOf(n)) || repinned(n))
       out.push({
         id: n.id,
         change: 'modified',
@@ -194,13 +202,28 @@ export interface HistoryRow {
   action: string
   at: string
   detail: string | null
+  /** 當次送審的交易通知；沒有或沒拿到清單就沒有這個欄位 */
+  transactional?: string
 }
+
+/** 審核紀錄多一行：沒改的只寫名稱 */
+function transactionalLine(list: TransactionalNode[] | undefined): string | null {
+  if (!list?.length) return null
+  const mark = { NEW: '（新標的）', CHANGED: '（換過內容）', UNCHANGED: '' }
+  return `交易通知：${list.map((n) => `${n.node_name || UNNAMED_SEND}${mark[n.change]}`).join('、')}`
+}
+export const UNNAMED_SEND = '沒有名稱的發送節點'
 
 const KEY_NAME = '管理金鑰'
 const STOP_REASON = '旅程已停止'
 
 /** 每筆 Review 一列；操作者 PENDING 取送審者、其餘取決定者（null = 管理金鑰） */
 export function reviewRow(r: Review): HistoryRow {
+  const line = transactionalLine(r.transactional_nodes)
+  return line ? { ...statusRow(r), transactional: line } : statusRow(r)
+}
+
+function statusRow(r: Review): HistoryRow {
   const base = r.base_version !== null ? `（基於 v${r.base_version}）` : ''
   const reason = (label: string) => (r.reason ? `${label}：${r.reason}` : null)
   const at = r.decided_at ?? r.submitted_at

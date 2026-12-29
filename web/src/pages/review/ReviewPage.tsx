@@ -17,6 +17,7 @@ import { audienceRepinned, audienceSummarize } from './audienceSummary'
 import { HeaderActions } from './HeaderActions'
 import { CHANGE_LABEL, diffNodes, headerReason, reviewPageActions, type ActionKey } from './model'
 import { PublishCounts } from './PublishCounts'
+import { TransactionalList } from './Transactional'
 import { useAudienceInfo } from './useAudienceInfo'
 import { WhoEnters } from './WhoEnters'
 
@@ -134,11 +135,20 @@ export function ReviewPage({ id }: { id: string }) {
   }
 
   const entries = audienceEntries(draft.definition.nodes)
+  const transactional = (
+    <TransactionalList
+      nodes={review.transactional_nodes}
+      mode="review"
+      publishedVersion={detail.latest_version}
+      baseVersion={base}
+      onRetry={reload}
+    />
+  )
   const noteCard = (
     <div className="card">
       <p style={{ margin: 0 }}>
         {review.note ? <>說明：「{review.note}」</> : '沒有送審說明。'}
-        {base !== null ? `核准前上線的仍是 v${base}。` : ''}
+        {detail.latest_version !== null ? `核准前上線的仍是 v${detail.latest_version}。` : ''}
       </p>
     </div>
   )
@@ -226,6 +236,7 @@ export function ReviewPage({ id }: { id: string }) {
         <>
           {noteCard}
           {roleNotice}
+          <div style={{ margin: 'var(--space-4) 0' }}>{transactional}</div>
           {diff}
         </>
       ) : (
@@ -236,6 +247,7 @@ export function ReviewPage({ id }: { id: string }) {
               {entries.length > 0 && (
                 <WhoEnters journeyId={id} nodes={draft.definition.nodes} names={names} info={info} dict={dict} />
               )}
+              {transactional}
               {diff}
             </div>
             <div className="au-side rv-side">

@@ -48,6 +48,7 @@ import { audienceEntries } from './review/audienceRefs'
 import { SubmitDialog, WithdrawDialog } from './review/Dialogs'
 import { DraftCounts } from './review/DraftCounts'
 import { PublishCounts } from './review/PublishCounts'
+import { SubmitTransactional } from './review/Transactional'
 import { withdrawBlock } from './review/model'
 
 function NoAccess({ id }: { id: string }) {
@@ -140,6 +141,10 @@ function Editor({ id }: { id: string }) {
   const flowId = useId()
   const { def, layout } = ed
   const [dialog, setDialog] = useState<'submit' | 'withdraw' | null>(null)
+  /** 送審對話框的人數與交易通知清單共用同一次存檔 */
+  const saving = useRef<Promise<boolean> | null>(null)
+  const { flush } = ed
+  const flushOnce = useCallback(() => (saving.current ??= flush().finally(() => (saving.current = null))), [flush])
   const { user } = useAuth()
   const pending = ed.review?.status === 'PENDING'
   const locked = pending || ed.banner?.kind === 'inReview'
@@ -694,13 +699,14 @@ function Editor({ id }: { id: string }) {
           draftVersion={(published ?? 0) + 1}
           onConfirm={(note) => ed.submit(note)}
           onClose={() => setDialog(null)}
+          transactional={<SubmitTransactional journeyId={id} before={flushOnce} publishedVersion={published} />}
           counts={
             <PublishCounts
               journeyId={id}
               entries={entries}
               nameOf={nameOfAudience}
               action="發佈"
-              before={ed.flush}
+              before={flushOnce}
               known={ed.detail ?? undefined}
               onLeave={() => setDialog(null)}
             />

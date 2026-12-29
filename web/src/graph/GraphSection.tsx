@@ -17,6 +17,7 @@ const LEGEND = [
   ['visited', 'v', '已經過'],
   ['current', 'c', '目前位置'],
   ['cancelled', 'x', '已取消'],
+  ['unsent', 'n', '未發送'],
   ['stopped', 's', '已中止'],
   ['failed', 'f', '發生問題'],
   ['unvisited', 'u', '未經過（虛線）'],
@@ -44,7 +45,7 @@ export function GraphSection({
   // 疊上軌跡時，文字版另附各狀態的節點數（讀屏不用看圖也知道進度）
   const count = (s: string) => model.nodes.filter((n) => n.data.state === s).length
   const stateNote = overlay
-    ? [['visited', '已完成'], ['current', '目前在這裡'], ['cancelled', '已取消'], ['stopped', '已中止'], ['failed', '發生問題'], ['unvisited', '接下來']]
+    ? [['visited', '已完成'], ['current', '目前在這裡'], ['cancelled', '已取消'], ['unsent', '未發送'], ['stopped', '已中止'], ['failed', '發生問題'], ['unvisited', '接下來']]
         .filter(([k]) => count(k) > 0)
         .map(([k, t]) => `${t} ${count(k)} 個`)
         .join('、')

@@ -33,7 +33,7 @@ export function PublishCounts({
 }) {
   const isAdmin = useAuth().user.role === 'ADMIN'
   const load = useMemo(() => (fresh ? null : () => getJourney(journeyId)), [journeyId, fresh])
-  const { data, loading } = useFetch(load)
+  const { data, error, loading } = useFetch(load)
   const journey = fresh ?? data ?? (loading ? undefined : known)
   return (
     <DraftCounts
@@ -44,6 +44,8 @@ export function PublishCounts({
       before={before}
       publish={{
         hasHold: journey?.has_entry_hold ?? false,
+        // 重讀失敗、手上的舊資料又說沒有暫停：可能開頁後才開始，照樣查一次
+        holdUnknown: !!error && !journey?.has_entry_hold,
         latest: journey?.latest_version ?? null,
         isAdmin,
         onLeave,

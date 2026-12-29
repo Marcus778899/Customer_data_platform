@@ -8,6 +8,8 @@ import type { EntryRef } from './audienceRefs'
 
 export interface PublishInfo {
   hasHold: boolean
+  /** 讀不到旅程，不知道現在有沒有暫停 */
+  holdUnknown?: boolean
   latest: number | null
   isAdmin: boolean
   onLeave?: () => void

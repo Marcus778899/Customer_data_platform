@@ -170,9 +170,10 @@
 | export-ui | designer | done | 2 | PR #447 |
 | suppression-list-ui | frontend | done | 2 | PR #451 |
 | export-outbound-api | backend | done | 0 | PR #453 |
-| canvas-message-type-ui | frontend | review | 2 | PR #459；第 1 輪問題全修好、CI 全過；第 2 輪 qa 剩 1 項（同一筆紀錄出現在兩頁時重複計數，後端目前產生不出），architect 仲裁與第 2 次審查進行中 |
+| canvas-message-type-ui | frontend | done | 1 | PR #459 |
 | audience-integration | frontend | done | 1 | PR #458 |
 | contract-tidy | architect | review | 1 | PR #461；第 2 輪 qa PASS、architect APPROVE（d94d200）、CI 全過；沒有推翻甲方決策；等甲方核可後合併 |
+| export-stats-fix | backend | review | 0 | PR #463（5f7dc1e）；名單轉 READY 後更新快照表統計，不需容器的後端測試 482 個全過；CI、qa、architect 進行中 |
 
 ## 卡住／待甲方決定
 
@@ -323,6 +324,9 @@
 - 開 outbound-readme-fix 時：README 要改的 5 處與改法照 contract-tidy 第 1 輪 architect 審查（.agent/tasks/contract-tidy.md 檔尾追加），加上 #455 的 3 點。開 export-integration 時加情境：分段讀到一半收回再重新放，中間那段 0 列、shared_at 不同，要在真的 PostgreSQL 上跑。開 audience-perf-test 時：出件區照契約 §6 三種讀法各量一次。甲方驗收說明加一句：出件區帳號看不到平台其他資料的內容，但看得到各表名稱與大約列數（例：大約有幾位客戶）
 - 開 outbound-readme-fix 時：README 對「哪些情況要比 shared_at、max(row_no) 是空值怎麼辦」只引用契約 export.md §6，不要再寫一份。開 audience-perf-test 時加量（contract-tidy 回報）：名單剛做好、資料庫統計還沒更新時出件區的讀取耗時；PGlite 上 12,000 人的名單配 12,000 筆封鎖，沒有統計約 3 秒、更新統計後約 0.01 秒，名單很大時可能碰到讀取帳號 5 分鐘的時間限制；太慢就評估名單做好後主動更新統計
 - contract-tidy 第 2 次審查：開 outbound-readme-fix 時 SQL 照抄契約 export.md §7 的順序，判斷規則只寫「見契約 §6」。開 audience-perf-test 時出件區讀取要量「用了一陣子」的情況（封鎖名單先有上傳的 email、之後才指定退訂欄位，新增的都不到 10%），自動統計保持開著，分 export-stats-fix 修正前後各量一次。下張改契約的 architect 單順手：export.md §6 補「count(*) 得到 0 也算一列都沒有」、journeys.md §4.4 註明事件派發列適用於派發中的任何查詢失敗
+- 下一張改軌跡頁的前端單：照 .agent/reports/canvas-message-type-ui.ruling.md 第 3 節改 useDeliveryPages.ts（用 idempotency_key 去重、載入中不重複送、重新整理時舊的載入作廢、錯誤跟著清掉）並補 5 條單元測試；若第 2 次 architect 審查有必修就這張一起做。下一張 designer 單：同檔第 4 節三項文案（已知 N 則沒有送出、還沒載入的步驟說法、載入失敗後的按鈕名稱）。下張 architect 單順手：journey-engine.md §4 補「發送紀錄寫入後不再改變；同一筆不會出現在兩頁」
+- 下一張改軌跡頁或審核頁的前端單：照 .agent/reports/canvas-message-type-ui.review.md（APPROVE 6a9ce82）建議 1（紀錄區空狀態跟摘要卡對不上）、2（6 處改壞測試照過，補單元測試）、3（同 ruling 第 3 節）。開 suppression-integration 時：第 1 則被擋、第 2 則還在排隊的實際文案、只有一則在排隊、假後端要用 trace_seq 對應，照同檔「開單接點」。下一張 designer 單：「查不到發送結果。」後面的「另有 1 則」改成「有 1 則」
+- export-list-ui 拆成兩張依序開：export-records-ui（匯出紀錄、單筆、下載、出件區）→ export-create-ui（受眾頁標頭、勾選、確認）。先前寫「開 export-list-ui 時」的接點已整理進 .agent/reports/drafts/export-ui-cases.md，之後以那份為準；export-create-ui 用第 1、4、5 節
 
 ## 注意事項（踩過的坑）
 

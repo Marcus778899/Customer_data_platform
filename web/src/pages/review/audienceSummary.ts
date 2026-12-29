@@ -1,6 +1,7 @@
 // 審核頁差異表裡用到受眾的節點：寫受眾名稱與固定的版本（畫面不出現 ID）
 import type { Audience, JourneyNode, JourneyVersion } from '../../api/types'
-import { condOf, onlySegment, profileFilterOf, summaryOf } from '../../canvas/model'
+import { condOf, messageTypeOf, onlySegment, profileFilterOf, summaryOf } from '../../canvas/model'
+import { messageTypeText } from '../../plain'
 import type { Names } from '../../canvas/dictionary'
 import { segmentsOf } from './audienceRefs'
 import type { Summarize } from './model'
@@ -35,6 +36,9 @@ export function audienceSummarize(journeyId: string, base: JourneyVersion | null
       : { name: current?.name ?? old?.name ?? '指定的受眾', version: pinnedVersion(current, journeyId) }
   }
   return (n: JourneyNode, side) => {
+    // 只改訊息類型也要看得出來（節點卡摘要不寫類型，這裡另外加）
+    const type = n.type === 'SendMessageNode' ? messageTypeOf(n) : null
+    if (type) return `${messageTypeText(type)}，${summaryOf(n, names)}`
     const ids = segmentsOf(n)
     if (ids.length === 0) return summaryOf(n, names)
     const text = (id: string, lead: string, tail = '') => `${lead}「${mention(id, side).name}」${tail}${versionText(mention(id, side).version)}`
