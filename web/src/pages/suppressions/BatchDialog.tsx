@@ -14,7 +14,8 @@ import { DialogButton } from './DialogButton'
 import { asApiError, isUnsure } from './model'
 import { Note } from './Note'
 import { ReasonField } from './ReasonField'
-import { unsureLifts } from './unsure'
+import { RejectedNote } from './RejectedNote'
+import { unsureLead, unsureLifts } from './unsure'
 import { useRefocus, useSending } from './useSending'
 
 export interface Batch {
@@ -26,7 +27,8 @@ export interface Batch {
 }
 
 type View =
-  | { kind: 'form'; rejected?: ApiError }
+  /** checked = 按「查結果」回來，這一批還有沒解除的 */
+  | { kind: 'form'; checked?: boolean; rejected?: ApiError; earlier?: boolean }
   | { kind: 'unknown'; error: ApiError }
   /** 已經沒有可解除的 */
   | { kind: 'empty' }
@@ -105,7 +107,7 @@ export function BatchDialog({
         else if (error.status === 404) setView({ kind: 'gone' })
         else if (error.code === 'FORBIDDEN') setView({ kind: 'forbidden' })
         else if (isUnsure(error)) setView({ kind: 'unknown', error })
-        else setView({ kind: 'form', rejected: error })
+        else setView({ kind: 'form', rejected: error, earlier: already })
       }
     })
 
@@ -117,7 +119,7 @@ export function BatchDialog({
         if (left === null) return
         if (left !== count) setTyped('')
         setCount(left)
-        setView({ kind: 'form' })
+        setView({ kind: 'form', checked: true })
       } catch (e) {
         const error = asApiError(e)
         if (error.status !== 401) setView({ kind: 'unknown', error })
@@ -177,7 +179,7 @@ export function BatchDialog({
     content = (
       <>
         <Note error={view.error}>
-          <b>連線中斷，不確定有沒有解除。</b>先查這一批還剩幾筆，你填的原因會留著。
+          <b>{unsureLead(view.error.status)}不確定有沒有解除。</b>先查這一批還剩幾筆，你填的原因會留著。
         </Note>
         {reasonField}
         <div className="dlg-actions">
@@ -189,7 +191,12 @@ export function BatchDialog({
   } else {
     content = (
       <>
-        {view.rejected && <Note error={view.rejected}>沒有送出，請重新整理再試一次。</Note>}
+        {view.checked && (
+          <Note tone="info">
+            <b>查過了，還沒看到剛才那次的結果。</b>這一批現在還有<span className="nw">{`${num(count)} ${unit}`}</span>，可以再按一次。
+          </Note>
+        )}
+        {view.rejected && <RejectedNote error={view.rejected} earlier={!!view.earlier} verb="解除" />}
         <div className="hold-sum">
           <div className="hold-cnt">
             <strong>

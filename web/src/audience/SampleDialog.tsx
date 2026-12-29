@@ -22,7 +22,7 @@ export function SampleDialog({
 }) {
   const items = sample.items
   return (
-    <Dialog title="20 位樣本" onClose={onClose}>
+    <Dialog title={`${items.length} 位樣本`} onClose={onClose}>
       <p className="muted au-wide">
         {items.length < 20 ? `只有 ${items.length} 位，全部列在這裡。` : total !== undefined ? `從 ${count(total)} 人裡隨機挑的。` : '隨機挑的。'}
         個資已遮罩，不能解除。

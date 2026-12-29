@@ -8,7 +8,11 @@ export function MoreMenu({ onDelete, exportsTo }: { onDelete: () => void; export
   return (
     <div
       className="au-menu"
-      onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !open) return
+        ;(e.currentTarget.firstElementChild as HTMLElement | null)?.focus()
+        setOpen(false)
+      }}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}
     >
       <button type="button" className="btn secondary icon" aria-label="更多" aria-expanded={open} onClick={() => setOpen((v) => !v)}>

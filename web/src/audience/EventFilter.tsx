@@ -8,14 +8,14 @@ import { Seg } from './Seg'
 export function EventFilter({ group, event, onClear }: { group: GroupDraft; event: string; onClear?: () => void }) {
   const { patch, remove } = useEditor()
   return (
-    <fieldset className="cd-sub">
+    <fieldset className="cd-sub" data-card={group.key}>
       <legend className="sr">只算符合這些的事件</legend>
       {group.children.length > 1 && <Seg value={group.op} onChange={(op) => patch(group.key, { op })} />}
       {group.children.map((child) =>
         child.kind === 'group' ? (
           <EventFilter key={child.key} group={child} event={event} />
         ) : (
-          <div key={child.key} className="cd-filter">
+          <div key={child.key} className="cd-filter" data-card={child.key}>
             <AttributeRow draft={child as AttributeDraft} event={event} />
             {group.children.length > 1 && (
               <button type="button" className="btn link sm" onClick={() => remove(child.key, '篩選')}>

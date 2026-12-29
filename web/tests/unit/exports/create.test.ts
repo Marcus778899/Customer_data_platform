@@ -5,7 +5,7 @@ import type { ExportList, FieldDefinition, NewExportBody } from '../../../src/ap
 import {
   afterCheck, afterClose, afterLogin, afterSend, canResend, compareVersion, consentText, contentKey, dropUnusable, droppedText,
   findMine, flowText, judgeRail, preFailure, runOf, sameExport,
-  consentLine, groupFields, inOrder, isAuto, listAnd, NOT_SENT, noticeText, REMIND,
+  consentLine, groupFields, inOrder, isAuto, listAnd, NOT_SENT, REMIND,
   type Content, type Flow, type RailInput, type Run, type TextContext, type Why,
 } from '../../../src/pages/exports/create'
 
@@ -242,12 +242,11 @@ describe('定案 2.2、2.3：那一句', () => {
     expect(say(flow, ctx({ audience: { version: 4, who: '', phase: 'read' } }))).toContain('剛用管理金鑰改過')
   })
 
-  it('400：點名、讀不到、沒有可點名的', () => {
+  it('400：有未確認的，右欄只說送了沒有；沒有的叫人重新整理', () => {
     const flow: Flow = { step: 'blocked', why: { kind: 'invalid', error: err(400) }, run }
-    expect(say(flow, ctx({ fields: { phase: 'read', dropped: { restricted: ['生日'], gone: [] } } }))).toContain(
-      '「生日」剛被改成高度敏感，不能匯出，已經幫你取消。其他勾選都還在。看過再送一次。',
-    )
-    expect(say(flow, ctx({ fields: { phase: 'failed', dropped: null } }))).toContain('現在讀不到是哪一個。')
+    const right = '這次沒有開始製作。先前送出的那一次還沒看到，再送一次會先查一遍。'
+    expect(say(flow, ctx({ fields: { phase: 'read', dropped: { restricted: ['生日'], gone: [] } } }))).toBe(right)
+    expect(say(flow, ctx({ fields: { phase: 'failed', dropped: null } }))).toBe(right)
     expect(say({ step: 'unstarted', why: flow.why }, ctx())).toBe('還沒有開始製作。請重新整理再試一次。')
   })
 
@@ -339,9 +338,6 @@ describe('那一句的其他細節', () => {
     const error = err(422)
     expect([isAuto({ kind: 'conflict' }), isAuto({ kind: 'invalid', error }), isAuto({ kind: 'rejected', error })]).toEqual([true, true, true])
     expect([isAuto({ kind: 'login' }), isAuto({ kind: 'deleted' }), isAuto({ kind: 'server', error })]).toEqual([false, false, false])
-  })
-  it('頁面上方那一句（沒有未確認時的寫法）', () => {
-    expect(noticeText({ kind: 'conflict' }, ctx()).lead).toBe('還沒有開始製作。')
   })
   it('換新值被擋、沒送成', () => {
     expect(NOT_SENT.lead).toBe('這次沒有開始製作。')

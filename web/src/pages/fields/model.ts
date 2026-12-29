@@ -1,5 +1,6 @@
 // 欄位管理的用語、驗證與彙總（不含畫面）。規格 docs/ui/audience.md、契約 docs/contracts/fields.md
 import { ApiError } from '../../api/client'
+import { isForbidden } from '../exports/model'
 import type { DataType, EventDefinition, FieldDefinition, Sensitivity, UsedByCount } from '../../api/types'
 import type { LucideName } from '../../components/LucideIcon'
 
@@ -104,7 +105,9 @@ const INVALID = '有內容不符合規則，沒有儲存。請檢查標紅的欄
 
 export function failureMessage(e: unknown): string {
   if (!(e instanceof ApiError)) return SAVE_FAILED
-  if (e.status === 403) return '你的帳號沒有權限執行這項操作。'
+  if (isForbidden(e)) return '你的帳號沒有權限執行這項操作。'
+  // 不是角色問題的 403（例：頁面的安全碼過期）
+  if (e.status === 403) return `沒有儲存，你填的內容還在，可以再按一次。${e.requestId ? `（請求編號 ${e.requestId}）` : ''}`
   if (e.status === 404) return goneMessage(e.code === 'EVENT_DEFINITION_NOT_FOUND' ? '事件' : '欄位')
   if (e.status === 400) return e.requestId ? `${INVALID}（請求編號 ${e.requestId}）` : INVALID
   return SAVE_FAILED

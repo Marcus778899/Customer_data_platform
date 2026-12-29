@@ -4,7 +4,7 @@ import { LucideIcon } from '../../components/LucideIcon'
 import { Badge, ErrorBox } from '../../components/ui'
 import { DELIVERY_STATUS, TERMINAL } from '../../format'
 import { blockedAt, cancelWhy, deliveryStatusText, messageTypeText, skipReasonText, stepTitle } from '../../plain'
-import { channelLabel, plainAt, walkedSend } from './model'
+import { channelLabel, plainAt, unseenSteps, walkedSend } from './model'
 
 export function Deliveries({
   d,
@@ -21,16 +21,19 @@ export function Deliveries({
 }) {
   const rows = d.delivery_history
   const next = d.delivery_history_next_cursor
+  const { earlier, noResult } = unseenSteps(d)
+  // 旅程已經結束而查不到的，走下面「請聯絡技術人員」那一句
+  const notLoaded = next || d.trace.some((x) => blockedAt(x)) || (!TERMINAL.has(d.status) && earlier.length + noResult.length > 0)
 
   return (
     <>
       <h2 className="sec">訊息發送紀錄</h2>
-      {rows.length === 0 && (next || d.trace.some((t) => blockedAt(t))) ? (
+      {rows.length === 0 && notLoaded ? (
         <div className="card msg muted">
           <p>
             <strong>這裡沒有載入到發送紀錄。</strong>
           </p>
-          <p>{next ? '按「載入更早紀錄」查看。' : '有沒有發送，看上方「走過的步驟」。'}</p>
+          <p>{next ? '載入更早紀錄之後才看得到。' : '有沒有發送，看上方「走過的步驟」。'}</p>
         </div>
       ) : rows.length === 0 && TERMINAL.has(d.status) && walkedSend(d) ? (
         <div className="card msg muted">

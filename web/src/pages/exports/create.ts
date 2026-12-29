@@ -238,25 +238,33 @@ export interface Said {
 
 export const changedBy = (who: string) => (who ? `剛被${who}改過` : '剛用管理金鑰改過')
 
-function autoText(why: Why, ctx: TextContext, unconfirmed: boolean): Said {
-  const lead = unconfirmed ? '這次沒有開始製作。' : '還沒有開始製作。'
-  const earlier = unconfirmed ? '先前送出的那一次還沒看到，再送一次會先查一遍。' : ''
-  const again = unconfirmed ? '看過再送一次。' : '看過再按一次。'
-  const said = (rest: string, error?: ApiError): Said => ({ tone: 'warn', lead, rest: rest + earlier, error })
+/** 有未確認的、又被版本、欄位、其他 4xx 擋下來：右欄只說送了沒有；發生什麼事寫在頁面上方（topNotice） */
+function blockedText(why: Why, ctx: TextContext): Said {
+  // 上方在講欄位的時候不附請求編號
+  const quiet = !ctx.fields.dropped && ctx.fields.phase === 'read'
+  return {
+    tone: 'warn',
+    lead: '這次沒有開始製作。',
+    rest: '先前送出的那一次還沒看到，再送一次會先查一遍。',
+    error: quiet && (why.kind === 'invalid' || why.kind === 'rejected') ? why.error : undefined,
+  }
+}
+
+function unstartedText(why: Why, ctx: TextContext): Said {
+  const said = (rest: string, error?: ApiError): Said => ({ tone: 'warn', lead: NOT_STARTED, rest, error })
   if (why.kind === 'conflict') {
     const { version, who, phase } = ctx.audience
     if (phase === 'reading') return said(`「${ctx.name}」剛被改過，正在讀新的條件。`)
     if (phase === 'failed') return said(`「${ctx.name}」剛被改過，但現在讀不到新的條件。`)
-    return said(`「${ctx.name}」${changedBy(who)}，現在是第 ${version} 版。條件已經換成新的，人數跟著重算，勾選還在，${again}`)
+    return said(`「${ctx.name}」${changedBy(who)}，現在是第 ${version} 版。條件已經換成新的，人數跟著重算，勾選還在，看過再按一次。`)
   }
   if (why.kind === 'invalid') {
     const { phase, dropped } = ctx.fields
-    if (dropped) return said(droppedText(dropped) + again)
+    if (dropped) return said(droppedText(dropped) + '看過再按一次。')
     if (phase === 'reading') return said('')
-    if (phase === 'failed') return said('勾選的欄位裡有不能匯出的，但現在讀不到是哪一個。')
+    if (phase === 'failed') return said(UNREADABLE)
   }
-  const error = why.kind === 'invalid' || why.kind === 'rejected' ? why.error : undefined
-  return said(unconfirmed ? '' : '請重新整理再試一次。', error)
+  return said(RELOAD, why.kind === 'invalid' || why.kind === 'rejected' ? why.error : undefined)
 }
 
 export function flowText(flow: Flow, ctx: TextContext): Said | null {
@@ -306,15 +314,78 @@ export function flowText(flow: Flow, ctx: TextContext): Said | null {
         ? error(`這個受眾已經被刪除，${not}。`, '先前送出的那一次可能已經做成，請到匯出紀錄看。')
         : error(`這個受眾已經被刪除，${not}。`, '以前匯出過的名單和紀錄不受影響。')
     default:
-      return autoText(why, ctx, again)
+      return again ? blockedText(why, ctx) : unstartedText(why, ctx)
   }
 }
 
 /** 第一次送出時換新值被擋、人還登入著或問不到：伺服器已經拒絕，沒有送成 */
 export const NOT_SENT: Said = { tone: 'error', lead: '這次沒有開始製作。', rest: '可以再按一次。' }
 
-/** 沒開始的自動關掉（版本、欄位、其他 4xx）放在頁面上方的那一句 */
-export const noticeText = (why: Why, ctx: TextContext) => autoText(why, ctx, false)
+// ---------- 頁面上方：換版、409、欄位被取消（ratify-v0.5.0.md 1.3） ----------
+const NOT_STARTED = '還沒有開始製作。'
+const RELOAD = '請重新整理再試一次。'
+const UNREADABLE = '勾選的欄位裡有不能匯出的，但現在讀不到是哪一個。'
+
+/** 一段裡的字；陣列裡的那一截不拆行 */
+export type Piece = string | [string]
+export interface Paragraph {
+  /** 粗體的「還沒有開始製作。」 */
+  lead?: string
+  parts: Piece[]
+  error?: ApiError
+}
+export interface TopInput {
+  /** 上方收掉之後被哪一種擋 */
+  block: { kind: 'conflict' } | { kind: 'invalid' | 'rejected'; error: ApiError } | null
+  /** 上方收掉之後條件換版過（新條件讀到了、畫面換上了） */
+  changed: boolean
+  /** 右欄有先前那一次 */
+  unconfirmed: boolean
+  name: string
+  audience: TextContext['audience']
+  fields: TextContext['fields']
+}
+
+/** 只看現在的狀態，不看哪件事先發生；回 0～2 段：欄位、換版 */
+export function topNotice({ block, changed, unconfirmed, name, audience, fields }: TopInput): Paragraph[] {
+  const { dropped } = fields
+  const invalid = block?.kind === 'invalid'
+  let first: Paragraph | null = dropped
+    ? { parts: [droppedText(dropped)] }
+    : invalid && fields.phase === 'failed'
+      ? { parts: [UNREADABLE] }
+      : null
+  /** 欄位那邊沒有事，才寫「勾選還在」 */
+  const quiet = !dropped && !(invalid && fields.phase !== 'read')
+
+  let second: Paragraph | null = null
+  if (changed || block?.kind === 'conflict') {
+    const { version, who, phase } = audience
+    const head: Piece[] = [`「${name}」${changedBy(who)}，現在是`, [`第 ${version} 版`], '。條件已經換成新的，']
+    const still = quiet ? '勾選都還在。' : ''
+    second = {
+      parts:
+        phase === 'reading'
+          ? [`「${name}」剛被改過，正在讀新的條件。`]
+          : phase === 'failed'
+            ? [`「${name}」剛被改過，但現在讀不到新的條件。`]
+            : unconfirmed
+              ? [...head, ['請先看過。'], still]
+              : block?.kind === 'conflict'
+                ? [...head, `人數跟著重算，${quiet ? '勾選還在，' : ''}`, ['看過再按一次。']]
+                : [...head, ['請先看過再匯出。'], still],
+    }
+  }
+
+  if (!unconfirmed && block) {
+    if (block.kind === 'conflict') second = { ...second!, lead: NOT_STARTED }
+    else if (invalid && fields.phase === 'reading') first = { lead: NOT_STARTED, parts: first?.parts ?? [] }
+    else if (first) first = { ...first, lead: NOT_STARTED }
+    else if (second) second = { ...second, lead: NOT_STARTED }
+    else first = { lead: NOT_STARTED, parts: [RELOAD], error: block.error }
+  }
+  return [first, second].filter((p): p is Paragraph => p !== null)
+}
 
 // ---------- 確認對話框（打開時固定） ----------
 export interface Content {

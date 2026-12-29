@@ -62,7 +62,7 @@ describe('第 3 項：先成功、改勾選後斷線', () => {
 })
 
 describe('第 6 項：上方換成版本說明後', () => {
-  it('被擋的那一句搬到右欄，不是不見', async () => {
+  it('被擋的那一句一直在右欄，上方換版也不會不見', async () => {
     const w = await unsure()
     await clickDialog('查結果')
     await settle()
@@ -70,7 +70,7 @@ describe('第 6 項：上方換成版本說明後', () => {
     await clickDialog('再送一次')
     await settle()
     const right = () => norm(mainEl().querySelector('.ex-unconfirmed'))
-    expect(right()).not.toContain('這次沒有開始製作')
+    expect(right()).toContain('這次沒有開始製作')
     w.bump()
     await clickEl(box('手機'))
     await debounce()

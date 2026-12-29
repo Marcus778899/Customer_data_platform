@@ -6,10 +6,12 @@ import { Dialog, TextField } from '../review/Dialog'
 import { DialogButton } from './DialogButton'
 import { asApiError, isUnsure } from './model'
 import { Note } from './Note'
+import { RejectedNote } from './RejectedNote'
+import { unsureLead } from './unsure'
 import { useRefocus, useSending } from './useSending'
 
 type View =
-  | { kind: 'form'; unsure?: ApiError; rejected?: ApiError }
+  | { kind: 'form'; unsure?: ApiError; rejected?: ApiError; earlier?: boolean }
   | { kind: 'gone'; unsure: boolean }
   | { kind: 'forbidden'; unsure: boolean }
 
@@ -48,7 +50,7 @@ export function MarkDialog({
         else if (isUnsure(error)) {
           unsureSent.current = true
           setView({ kind: 'form', unsure: error })
-        } else setView({ kind: 'form', rejected: error })
+        } else setView({ kind: 'form', rejected: error, earlier: unsureSent.current })
       }
     })
 
@@ -81,10 +83,10 @@ export function MarkDialog({
       <>
         {view.unsure && (
           <Note error={view.unsure}>
-            <b>不確定有沒有加入。</b>伺服器沒有回應，你寫的說明還在。再按一次也不會重複加入。
+            <b>{unsureLead(view.unsure.status)}不確定有沒有加入。</b>你寫的說明還在。再按一次也不會重複加入。
           </Note>
         )}
-        {view.rejected && <Note error={view.rejected}>沒有送出，請重新整理再試一次。</Note>}
+        {view.rejected && <RejectedNote error={view.rejected} earlier={!!view.earlier} verb="加入" />}
         {!view.unsure && (
           <ul className="dlg-list">
             <li>從現在起，所有管道的行銷訊息都不發給他，包括還在旅程裡的。</li>
