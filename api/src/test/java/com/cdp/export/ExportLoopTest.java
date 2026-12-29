@@ -4,8 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -21,6 +25,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.InOrder;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -32,9 +37,12 @@ class ExportLoopTest {
     private static final Instant NOW = Instant.parse("2026-06-15T00:00:00Z");
 
     private final ExportStore store = mock(ExportStore.class);
+    private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final ExportLoop loop = new ExportLoop(
             store, mock(AudienceQueries.class), new ExportProperties(null, null, null),
-            mock(EngineProperties.class), Clock.fixed(NOW, ZoneOffset.UTC), mock(PlatformTransactionManager.class));
+            mock(EngineProperties.class), Clock.fixed(NOW, ZoneOffset.UTC), transactions);
+
+    private static final ExportViews.Counts SMALL = new ExportViews.Counts(1, 0, 0, 1, 0, List.of());
 
     private static ExportStore.Record preparing(int attempts) {
         return new ExportStore.Record(
@@ -70,6 +78,7 @@ class ExportLoopTest {
                 .thenReturn(new ExportViews.Counts(1_000_001, 0, 0, 1_000_001, 0, List.of()));
         loop.runOnce();
         verify(store).markFailed("E1", ExportFailure.TOO_MANY_ROWS, 0);
+        verify(store, never()).analyzeMembers();
         verify(store, never()).markReady(any(), any(), any(), any(), any());
     }
 
@@ -79,6 +88,47 @@ class ExportLoopTest {
         when(store.snapshot(any(), any(), any(), any(), anyInt())).thenReturn(counts);
         loop.runOnce();
         verify(store).markReady("E1", counts, NOW, NOW.plusSeconds(7 * 86400), NOW.plusSeconds(180 * 86400));
+    }
+
+    @Test
+    void statisticsAreUpdatedAfterReadyIsCommitted_withATimeLimit() {
+        when(store.snapshot(any(), any(), any(), any(), anyInt())).thenReturn(SMALL);
+        loop.runOnce();
+        InOrder order = inOrder(store, transactions);
+        order.verify(store).markReady(eq("E1"), any(), any(), any(), any());
+        order.verify(transactions).commit(any());
+        order.verify(store).limitStatementTime(ExportLoop.STATISTICS_TIMEOUT);
+        order.verify(store).analyzeMembers();
+    }
+
+    @Test
+    void statisticsFailureKeepsReady_andTheNextListIsStillProduced() {
+        when(store.preparing(anyInt())).thenReturn(List.of(
+                new ExportStore.Candidate("E1", NOW), new ExportStore.Candidate("E2", NOW)));
+        when(store.tryLockProduction("E2")).thenReturn(true);
+        when(store.lockPreparing("E2")).thenReturn(Optional.of(preparing(0)));
+        when(store.snapshot(any(), any(), any(), any(), anyInt())).thenReturn(SMALL);
+        doThrow(new DataAccessResourceFailureException("x", new SQLException("secret", "57014")))
+                .when(store).analyzeMembers();
+        loop.runOnce();
+        verify(store).markReady(eq("E2"), any(), any(), any(), any());
+        verify(store, times(2)).analyzeMembers();
+        verify(store, never()).markFailed(any(), any(), anyInt());
+    }
+
+    @Test
+    void failedProductionDoesNotUpdateStatistics() {
+        when(store.snapshot(any(), any(), any(), any(), anyInt())).thenThrow(new IllegalStateException());
+        loop.runOnce();
+        verify(store, never()).analyzeMembers();
+    }
+
+    @Test
+    void finishedByAnotherInstanceDoesNotUpdateStatistics() {
+        when(store.lockPreparing("E1")).thenReturn(Optional.of(preparing(0)), Optional.empty());
+        loop.runOnce();
+        verify(store, never()).snapshot(any(), any(), any(), any(), anyInt());
+        verify(store, never()).analyzeMembers();
     }
 
     /** 57014 要先當逾時；暫時性的只有用完次數才判失敗。 */
