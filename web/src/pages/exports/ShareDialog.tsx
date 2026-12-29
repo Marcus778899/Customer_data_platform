@@ -1,11 +1,12 @@
 // 放給一個帳號（設計稿 ob-share、ob-errors）
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import type { Stay } from '../../api/client'
 import type { ExportList, ExportView } from '../../api/types'
 import { Dialog } from '../review/Dialog'
 import { DialogButton } from '../suppressions/DialogButton'
 import { useRefocus } from '../suppressions/useSending'
 import { FailureNote } from './FailureNote'
-import { accountState, day, judgeDialog, noAccountText, nowCount, num, selectable } from './model'
+import { accountState, day, judgeDialog, mustConfirm, noAccountText, nowCount, num, selectable, type LoginCheck } from './model'
 import { useDialogRead } from './readers'
 import { LoginButtons, ReadProblem } from './ReadProblem'
 import { useReaderSend } from './useReaderSend'
@@ -22,9 +23,11 @@ export interface DialogHandlers {
   onFresh: (view: ExportView, at: number) => void
   onDone: (e: ExportList, name: string) => void
   onUnsure: (name: string) => void
-  onLogin: () => Promise<boolean>
-  /** changed = 送出過要重讀；update = 按了「關閉並更新」，重讀回來前不知道誰讀得到 */
-  onClose: (changed: boolean, update?: { name: string | null }) => void
+  onLogin: () => Promise<LoginCheck>
+  /** 每一種離開方式都走這裡；confirm = 清單不能信，要重讀確認 */
+  onLeave: (confirm: { name: string | null } | null) => void
+  stay: Stay
+  sentRef: RefObject<boolean>
 }
 
 export function ShareDialog({
@@ -34,12 +37,14 @@ export function ShareDialog({
   onDone,
   onUnsure,
   onLogin,
-  onClose,
+  onLeave,
+  stay,
+  sentRef,
 }: { view: ExportView } & DialogHandlers) {
   const id = page.export.export_id
   const [chosen, setChosen] = useState<string | null>(null)
-  const { failed, send, busy, sending, sent } = useReaderSend(id, 'PUT', { done: onDone, unsure: onUnsure })
-  const { read, load } = useDialogRead({ id, withReaders: true, sent, ticket, onFresh })
+  const { failed, send, busy, sending } = useReaderSend(id, 'PUT', sentRef, { done: onDone, unsure: onUnsure })
+  const { read, load } = useDialogRead({ id, withReaders: true, stay, ticket, onFresh })
   const state = judgeDialog('share', read)
   const list = useRef<HTMLUListElement>(null)
   const focused = useRef(false)
@@ -53,9 +58,9 @@ export function ShareDialog({
   // 帳號讀到後焦點移到第一個可選的；被撤銷的那一列捲進看得到的地方
   useEffect(() => {
     if (shown !== 'ready') return
-    if (!focused.current) {
+    const box = anchor.current?.closest('[role="dialog"]')
+    if (!focused.current || !box?.contains(document.activeElement)) {
       focused.current = true
-      const box = anchor.current?.closest('[role="dialog"]')
       box?.querySelector<HTMLElement>('input:not([disabled]), [data-autofocus]')?.focus()
     }
     if (failed?.kind === 'revoked') {
@@ -63,11 +68,9 @@ export function ShareDialog({
     }
   }, [shown, failed, anchor])
 
-  const close = () => {
-    if (!sending.current) onClose(sent())
-  }
-  const update = () => {
-    if (!sending.current) onClose(true, { name: failed?.name ?? null })
+  const name = failed?.name ?? null
+  const leave = () => {
+    if (!sending.current) onLeave(mustConfirm(sentRef.current, state.kind) ? { name } : null)
   }
   const submit = (name: string) =>
     void send(name, (f) => {
@@ -76,7 +79,7 @@ export function ShareDialog({
       void load()
     })
 
-  const cancel = <DialogButton label="取消" secondary off={busy} onClick={close} />
+  const cancel = <DialogButton label="取消" secondary off={busy} onClick={leave} />
   const sum = () => {
     const fresh = read?.view.ok ?? page
     const source = fresh.export
@@ -110,13 +113,13 @@ export function ShareDialog({
       <>
         <FailureNote failed={sendFailed} verb="放成" />
         {sendFailed.kind === 'login' ? (
-          <LoginButtons onLogin={onLogin} onClose={close} />
+          <LoginButtons onLogin={onLogin} onLeave={leave} />
         ) : (
           <div className="dlg-actions">
             {sendFailed.kind === 'expired' || sendFailed.kind === 'unusable' ? (
-              <DialogButton label="關閉並更新" autofocus onClick={update} />
+              <DialogButton label="關閉並更新" autofocus onClick={leave} />
             ) : (
-              <DialogButton label="關閉" autofocus onClick={close} />
+              <DialogButton label="關閉" autofocus onClick={leave} />
             )}
           </div>
         )}
@@ -158,10 +161,8 @@ export function ShareDialog({
           state={state}
           verb="放成"
           name={failed?.name ?? ''}
-          cancel={close}
           onReload={() => void load()}
-          onClose={close}
-          onUpdate={update}
+          onLeave={leave}
           onLogin={onLogin}
         />
       </>
@@ -205,7 +206,7 @@ export function ShareDialog({
           <>
             <p>{none}</p>
             <div className="dlg-actions">
-              <DialogButton label="關閉" autofocus onClick={close} />
+              <DialogButton label="關閉" autofocus onClick={leave} />
             </div>
           </>
         ) : (
@@ -236,7 +237,7 @@ export function ShareDialog({
   }
 
   return (
-    <Dialog title={title} onClose={close}>
+    <Dialog title={title} onClose={leave}>
       <div className="hold-dlg" ref={anchor}>
         {content}
       </div>

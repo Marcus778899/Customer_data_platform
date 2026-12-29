@@ -4,7 +4,7 @@ import { Dialog } from '../review/Dialog'
 import { DialogButton } from '../suppressions/DialogButton'
 import { useRefocus } from '../suppressions/useSending'
 import { FailureNote, type Verb } from './FailureNote'
-import { day, judgeDialog, maySend, when } from './model'
+import { day, judgeDialog, maySend, mustConfirm, when } from './model'
 import { useDialogRead } from './readers'
 import { LoginButtons, ReadProblem } from './ReadProblem'
 import type { DialogHandlers } from './ShareDialog'
@@ -19,34 +19,33 @@ export function ReaderDialog({
   onDone,
   onUnsure,
   onLogin,
-  onClose,
+  onLeave,
+  stay,
+  sentRef,
 }: { e: ExportList; kind: 'reshare' | 'unshare' | 'remove'; share: ExportShare } & DialogHandlers) {
   const id = e.export_id
   const { name } = share
   const putting = kind === 'reshare'
   const verb: Verb = putting ? '放成' : kind === 'unshare' ? '收回' : '移除'
-  const { failed, send, busy, sending, sent } = useReaderSend(id, putting ? 'PUT' : 'DELETE', { done: onDone, unsure: onUnsure })
-  const { read, load } = useDialogRead({ id, withReaders: putting, sent, ticket, onFresh })
+  const { failed, send, busy, sending } = useReaderSend(id, putting ? 'PUT' : 'DELETE', sentRef, { done: onDone, unsure: onUnsure })
+  const { read, load } = useDialogRead({ id, withReaders: putting, stay, ticket, onFresh })
   const state = judgeDialog(kind, read, share)
 
   const rereading = failed?.kind === 'noReader' || failed?.kind === 'revoked'
   // 送出中不換畫面；收回沒讀完、讀不到也照常顯示表單
   const form = !failed && (busy || maySend(kind, state.kind) || state.kind === 'loading')
-  const anchor = useRefocus(failed ? failed.kind : form ? 'form' : state.kind)
-  const close = () => {
-    if (!sending.current) onClose(sent())
-  }
-  const update = () => {
-    if (!sending.current) onClose(true, { name })
+  const anchor = useRefocus(rereading ? `${failed!.kind} ${state.kind}` : failed ? failed.kind : form ? 'form' : state.kind)
+  const leave = () => {
+    if (!sending.current) onLeave(mustConfirm(sentRef.current, state.kind) ? { name } : null)
   }
   const submit = () =>
     void send(name, (f) => {
       if (f.kind === 'noReader' || f.kind === 'revoked') void load()
     })
-  const cancel = <DialogButton label="取消" secondary autofocus off={busy} onClick={close} />
-  const only = (label: string, onClick: () => void) => (
+  const cancel = <DialogButton label="取消" secondary autofocus off={busy} onClick={leave} />
+  const only = (label: string) => (
     <div className="dlg-actions">
-      <DialogButton label={label} autofocus onClick={onClick} />
+      <DialogButton label={label} autofocus onClick={leave} />
     </div>
   )
   const problem = (
@@ -54,10 +53,8 @@ export function ReaderDialog({
       state={state}
       verb={verb}
       name={name}
-      cancel={close}
       onReload={() => void load()}
-      onClose={close}
-      onUpdate={update}
+      onLeave={leave}
       onLogin={onLogin}
     />
   )
@@ -76,11 +73,11 @@ export function ReaderDialog({
       </>
     )
   } else if (rereading) {
-    const unread = state.kind === 'error' || state.kind === 'login' || state.kind === 'forbidden'
+    const settled = state.kind === 'loading' || state.kind === 'ready' || state.kind === 'changed'
     content = (
       <>
         <FailureNote failed={failed} verb={verb} refreshed={state.kind === 'ready' || state.kind === 'changed'} />
-        {unread ? problem : only('關閉', close)}
+        {settled ? only('關閉') : problem}
       </>
     )
   } else if (failed) {
@@ -88,11 +85,11 @@ export function ReaderDialog({
       <>
         <FailureNote failed={failed} verb={verb} />
         {failed.kind === 'login' ? (
-          <LoginButtons onLogin={onLogin} onClose={close} />
+          <LoginButtons onLogin={onLogin} onLeave={leave} />
         ) : failed.kind === 'expired' || failed.kind === 'unusable' ? (
-          only('關閉並更新', update)
+          only('關閉並更新')
         ) : (
-          only('關閉', close)
+          only('關閉')
         )}
       </>
     )
@@ -143,7 +140,7 @@ export function ReaderDialog({
   }
 
   return (
-    <Dialog title={title} onClose={close}>
+    <Dialog title={title} onClose={leave}>
       <div className="hold-dlg" ref={anchor}>
         {content}
       </div>

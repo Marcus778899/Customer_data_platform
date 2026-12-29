@@ -2,7 +2,8 @@
 import type { ReactNode } from 'react'
 import type { ApiError } from '../../api/client'
 import { DialogButton } from '../suppressions/DialogButton'
-import { serverText } from './model'
+import { useLoginCheck } from './LoginButton'
+import { serverText, type LoginCheck } from './model'
 import { ReqId } from './ReqId'
 import type { Notice } from './useDownload'
 
@@ -11,7 +12,9 @@ export interface NoticeActions {
   again: () => void
   retry: () => void
   refresh: () => void
-  login: () => void
+  login: () => Promise<LoginCheck>
+  /** 還登入著 */
+  loggedIn: () => void
 }
 
 /** 進行中的動作與它的失敗 */
@@ -19,7 +22,8 @@ export interface NoticeState {
   again: boolean
   refreshing: boolean
   refreshFailed: ApiError | null
-  loginFailed: boolean
+  /** 任何一顆更新按鈕在進行 */
+  locked: boolean
 }
 
 type Before = Extract<Notice, { phase: 'before' }>['result']
@@ -27,9 +31,8 @@ type After = Extract<Notice, { phase: 'after' }>['result']
 
 const BROWSER = '檔案可能已經在下載，請先看瀏覽器的下載清單。'
 
-const LOGIN_UNCHECKED = '現在連不上伺服器，確認不了登入狀態。請稍後再按一次。'
-
 function Stopped({ result, state, on }: { result: Before; state: NoticeState; on: NoticeActions }) {
+  const login = useLoginCheck(on.login, on.loggedIn)
   if (result.kind === 'expired' || result.kind === 'csvExpired') {
     return (
       <div className="msg warn" role="alert">
@@ -48,7 +51,7 @@ function Stopped({ result, state, on }: { result: Before; state: NoticeState; on
     )
   }
   const [title, text, action] = {
-    login: ['這次沒有下載，登入已經過期', '重新登入後會回到這一頁，再按一次下載。', ['重新登入', on.login]],
+    login: ['這次沒有下載，登入已經過期', '重新登入後會回到這一頁，再按一次下載。', null],
     forbidden: ['這次沒有下載，你的角色已經不能下載名單', '需要檔案請找管理員。', null],
     unusable: ['這次沒有下載，這份名單現在不能用', '畫面可能是舊的。', ['更新畫面', on.refresh]],
     retry: ['這次沒有下載', result.kind === 'retry' ? serverText(result.error) : '', ['再試一次', on.retry]],
@@ -62,7 +65,8 @@ function Stopped({ result, state, on }: { result: Before; state: NoticeState; on
         {text}
         {result.kind === 'retry' && <ReqId error={result.error} />}
       </p>
-      {result.kind === 'login' && state.loginFailed && <p>{LOGIN_UNCHECKED}</p>}
+      {login.text && <p>{login.text}</p>}
+      {result.kind === 'login' && <p>{login.button(false, true)}</p>}
       {result.kind === 'unusable' && state.refreshFailed && (
         <p>
           沒有更新到，畫面上是先前讀到的。
@@ -74,7 +78,7 @@ function Stopped({ result, state, on }: { result: Before; state: NoticeState; on
           <button
             type="button"
             className={`btn secondary${result.kind === 'unusable' && state.refreshing ? ' btn-busy' : ''}`}
-            aria-disabled={(result.kind === 'unusable' && state.refreshing) || undefined}
+            aria-disabled={(result.kind === 'unusable' && state.locked) || undefined}
             aria-busy={(result.kind === 'unusable' && state.refreshing) || undefined}
             onClick={action[1]}
           >
@@ -87,6 +91,7 @@ function Stopped({ result, state, on }: { result: Before; state: NoticeState; on
 }
 
 function Handed({ result, state, on }: { result: After; state: NoticeState; on: NoticeActions }) {
+  const login = useLoginCheck(on.login, on.loggedIn)
   const close = <DialogButton label="關閉" secondary onClick={on.close} />
   let body: ReactNode
   let button = close
@@ -120,10 +125,10 @@ function Handed({ result, state, on }: { result: After; state: NoticeState; on: 
         <>
           <b>還沒看到下載開始，登入已經過期。</b>
           {BROWSER}重新登入後，「誰做過什麼」會列出這次有沒有下載。
-          {state.loginFailed && ` ${LOGIN_UNCHECKED}`}
+          {login.text && ` ${login.text}`}
         </>
       )
-      button = <DialogButton label="重新登入" secondary onClick={on.login} />
+      button = login.button(false, true)
       break
     case 'forbidden':
       body = (

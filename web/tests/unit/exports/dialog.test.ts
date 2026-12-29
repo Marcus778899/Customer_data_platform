@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../src/api/client'
 import type { ExportList, ExportShare, OutboundReader } from '../../../src/api/types'
 import {
-  judgeDialog, knowledge, maySend, noticeHolds, type DialogRead, type ReaderKind,
+  judgeDialog, knowledge, maySend, mustConfirm, noticeHolds, uncheckedText, type DialogRead, type DialogState, type ReaderKind,
 } from '../../../src/pages/exports/model'
 
 const KINDS: ReaderKind[] = ['share', 'reshare', 'remove', 'unshare']
@@ -60,10 +60,43 @@ describe('讀到什麼、能不能送', () => {
 
 describe('出件區三種狀態', () => {
   it.each([
-    [undefined, 'known'],
-    [{ name: 'a', failed: false }, 'checking'],
-    [{ name: null, failed: true }, 'unsure'],
-  ] as const)('%o', (doubt, kind) => expect(knowledge(doubt)).toBe(kind))
+    ['沒有不明的寫入', undefined, 'known'],
+    ['剛不明、還沒重讀', { name: 'a', checking: false }, 'unsure'],
+    ['正在重讀', { name: 'a', checking: true }, 'checking'],
+    ['重讀失敗', { name: null, checking: false, error: new ApiError(0, null, null) }, 'unsure'],
+  ] as const)('%s', (_, doubt, kind) => expect(knowledge(doubt)).toBe(kind))
+})
+
+describe('關掉對話框後要不要重讀確認', () => {
+  const states: [DialogState['kind'], boolean][] = [
+    ['loading', false],
+    ['ready', false],
+    ['error', false],
+    ['forbidden', false],
+    ['login', true],
+    ['expired', true],
+    ['unusable', true],
+    ['changed', true],
+  ]
+  it.each(states)('%s：沒送過 = %s；送過一律要', (state, confirm) => {
+    expect(mustConfirm(false, state)).toBe(confirm)
+    expect(mustConfirm(true, state)).toBe(true)
+  })
+})
+
+describe('讀不到的是哪一個', () => {
+  it.each([
+    ['單筆', read(fail(500)), 'view'],
+    ['帳號清單', read(e(), fail(500)), 'readers'],
+    ['兩個都失敗寫單筆', read(fail(500), fail(0)), 'view'],
+  ] as const)('%s', (_, r, what) => expect(judgeDialog('share', r)).toMatchObject({ kind: 'error', what }))
+})
+
+describe('確認不了登入狀態的說法', () => {
+  it.each([
+    [0, '現在連不上伺服器，確認不了登入狀態。請稍後再按一次。'],
+    [500, '伺服器暫時無法回應，確認不了登入狀態。請稍後再按一次。'],
+  ])('%i', (status, text) => expect(uncheckedText(new ApiError(status, null, null))).toBe(text))
 })
 
 describe('成功提示還算不算', () => {

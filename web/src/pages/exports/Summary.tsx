@@ -96,12 +96,14 @@ export function Summary({
   suppressedSince,
   onRecount,
   recounting,
+  locked,
   recountFailed,
 }: {
   e: ExportList
   suppressedSince: number | null
   onRecount: () => void
   recounting: boolean
+  locked: boolean
   recountFailed: ApiError | null
 }) {
   const c = e.counts
@@ -137,7 +139,7 @@ export function Summary({
           <button
             type="button"
             className={`btn link sm${recounting ? ' btn-busy' : ''}`}
-            aria-disabled={recounting || undefined}
+            aria-disabled={locked || undefined}
             aria-busy={recounting || undefined}
             onClick={onRecount}
           >

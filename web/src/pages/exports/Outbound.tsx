@@ -1,7 +1,9 @@
 // 放到出件區：逐列回答「現在讀得到嗎」
+import type { RefObject } from 'react'
 import type { ExportList, ExportShare, OutboundReader } from '../../api/types'
 import { LucideIcon } from '../../components/LucideIcon'
-import { canShareAgain, day, knowledge, when, type Doubt } from './model'
+import { useLoginCheck } from './LoginButton'
+import { canShareAgain, day, isForbidden, isLogin, knowledge, when, type Doubt, type LoginCheck } from './model'
 
 export type ReaderAct =
   | { kind: 'share' }
@@ -87,22 +89,30 @@ export function Outbound({
   e,
   readers,
   doubt,
+  heading,
   onRetry,
+  onLogin,
   onAct,
 }: {
   e: ExportList
   /** 不知道誰讀得到時，不列帳號狀態 */
   doubt: Doubt | undefined
+  /** 焦點沒地方去時放這裡；每一種狀態都是同一個元素 */
+  heading: RefObject<HTMLHeadingElement | null>
   onRetry: () => void
+  onLogin: () => Promise<LoginCheck>
   /** GET /outbound-readers；還沒讀到或讀不到為 undefined */
   readers: readonly OutboundReader[] | undefined
   onAct: (act: ReaderAct) => void
 }) {
+  const session = useLoginCheck(onLogin, onRetry)
   if (e.status === 'EXPIRED' || !e.expires_at) {
     return (
       <section className="ex-sec">
         <div className="au-h">
-          <h2>放到出件區</h2>
+          <h2 tabIndex={-1} ref={heading}>
+            放到出件區
+          </h2>
         </div>
         <p className="muted">已經沒有帳號讀得到。當時放給誰，看下面的紀錄。</p>
       </section>
@@ -110,13 +120,19 @@ export function Outbound({
   }
   const expires = e.expires_at
   if (doubt) {
-    const who = doubt.name ? ` ${doubt.name} ` : '誰'
+    const about = doubt.name ? ` ${doubt.name} 讀不讀得到` : '誰讀得到'
     const unsure = knowledge(doubt) === 'unsure'
+    const { error } = doubt
+    const login = error !== undefined && isLogin(error)
+    const forbidden = error !== undefined && isForbidden(error)
+    const why = !error ? '' : login ? '登入已經過期，' : forbidden ? '你的角色已經不能看匯出紀錄，' : '現在讀不到最新狀態，'
     return (
       <section className="ex-sec">
         <div className="au-h">
-          <h2>放到出件區</h2>
-          {unsure && (
+          <h2 tabIndex={-1} ref={heading}>
+            放到出件區
+          </h2>
+          {unsure && !login && !forbidden && (
             <button type="button" className="btn secondary" onClick={() => onAct({ kind: 'share' })}>
               <LucideIcon name="plus" />
               放給一個帳號…
@@ -124,19 +140,18 @@ export function Outbound({
           )}
         </div>
         <div className="card msg" role="status">
-          {unsure ? (
-            <>
-              <p>
-                現在讀不到最新狀態，還不確定{who}讀不讀得到這份名單。
-              </p>
-              <p>
-                <button type="button" className="btn secondary" onClick={onRetry}>
-                  重試
-                </button>
-              </p>
-            </>
-          ) : (
-            <p>正在確認{who}讀不讀得到這份名單…</p>
+          <p>
+            {unsure ? `${why}還不確定${about}這份名單。` : `正在確認${about}這份名單…`}
+            {forbidden && '要確認請找管理員。'}
+          </p>
+          {login && session.text && <p>{session.text}</p>}
+          {unsure && login && <p>{session.button(false, true)}</p>}
+          {unsure && !login && !forbidden && (
+            <p>
+              <button type="button" className="btn secondary" onClick={onRetry}>
+                重試
+              </button>
+            </p>
           )}
         </div>
       </section>
@@ -146,7 +161,9 @@ export function Outbound({
   return (
     <section className="ex-sec">
       <div className="au-h">
-        <h2>放到出件區</h2>
+        <h2 tabIndex={-1} ref={heading}>
+          放到出件區
+        </h2>
         {!noAccounts && (
           <button type="button" className="btn secondary" onClick={() => onAct({ kind: 'share' })}>
             <LucideIcon name="plus" />

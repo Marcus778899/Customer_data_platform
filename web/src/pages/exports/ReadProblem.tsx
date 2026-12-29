@@ -1,9 +1,9 @@
 // 對話框裡讀到「不能照原樣送」時的說明與按鈕
-import { useState } from 'react'
 import { Note } from '../suppressions/Note'
 import { DialogButton } from '../suppressions/DialogButton'
 import type { Verb } from './FailureNote'
-import type { DialogState } from './model'
+import { useLoginCheck } from './LoginButton'
+import type { DialogState, LoginCheck } from './model'
 
 const ACT: Record<Verb, [can: string, ask: string]> = {
   放成: ['放到出件區', '放'],
@@ -11,19 +11,14 @@ const ACT: Record<Verb, [can: string, ask: string]> = {
   移除: ['移除', '移除'],
 }
 
-/** 「重新登入」：成功會關掉對話框；回 false = 連不上，確認不了 */
-export function LoginButtons({ onLogin, onClose }: { onLogin: () => Promise<boolean>; onClose: () => void }) {
-  const [unchecked, setUnchecked] = useState(false)
+export function LoginButtons({ onLogin, onLeave }: { onLogin: () => Promise<LoginCheck>; onLeave: () => void }) {
+  const login = useLoginCheck(onLogin, onLeave)
   return (
     <>
-      {unchecked && <Note>現在連不上伺服器，確認不了登入狀態。請稍後再按一次。</Note>}
+      {login.text && <Note>{login.text}</Note>}
       <div className="dlg-actions">
-        <DialogButton label="關閉" secondary onClick={onClose} />
-        <DialogButton
-          label="重新登入"
-          autofocus
-          onClick={() => void onLogin().then((ok) => setUnchecked(!ok))}
-        />
+        <DialogButton label="關閉" secondary onClick={onLeave} />
+        {login.button(true, false)}
       </div>
     </>
   )
@@ -33,25 +28,21 @@ export function ReadProblem({
   state,
   verb,
   name,
-  cancel,
   onReload,
-  onClose,
-  onUpdate,
+  onLeave,
   onLogin,
 }: {
   state: DialogState
   verb: Verb
   name: string
-  /** 讀不到時「取消」的那一顆 */
-  cancel: () => void
   onReload: () => void
-  onClose: () => void
-  onUpdate: () => void
-  onLogin: () => Promise<boolean>
+  /** 取消、關閉、關閉並更新都是同一件事 */
+  onLeave: () => void
+  onLogin: () => Promise<LoginCheck>
 }) {
   const update = (
     <div className="dlg-actions">
-      <DialogButton label="關閉並更新" autofocus onClick={onUpdate} />
+      <DialogButton label="關閉並更新" autofocus onClick={onLeave} />
     </div>
   )
   if (state.kind === 'login') {
@@ -60,7 +51,7 @@ export function ReadProblem({
         <Note>
           <b>登入已經過期。</b>重新登入後會回到這一頁。
         </Note>
-        <LoginButtons onLogin={onLogin} onClose={onClose} />
+        <LoginButtons onLogin={onLogin} onLeave={onLeave} />
       </>
     )
   }
@@ -72,7 +63,7 @@ export function ReadProblem({
           <b>你的角色已經不能{can}。</b>要{ask}請找管理員。
         </Note>
         <div className="dlg-actions">
-          <DialogButton label="關閉" autofocus onClick={onClose} />
+          <DialogButton label="關閉" autofocus onClick={onLeave} />
         </div>
       </>
     )
@@ -117,11 +108,11 @@ export function ReadProblem({
     <>
       <Note error={state.error}>
         <b>
-          {state.error.status === 0 ? '連不上伺服器，' : '暫時'}讀不到{verb === '放成' ? '帳號清單' : '這份名單的最新狀態'}。
+          {state.error.status === 0 ? '連不上伺服器，' : '暫時'}讀不到{state.what === 'readers' ? '帳號清單' : '這份名單的最新狀態'}。
         </b>
       </Note>
       <div className="dlg-actions">
-        <DialogButton label="取消" secondary onClick={cancel} />
+        <DialogButton label="取消" secondary onClick={onLeave} />
         <DialogButton label="重新讀取" onClick={onReload} />
       </div>
     </>

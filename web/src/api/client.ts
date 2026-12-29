@@ -110,14 +110,18 @@ export function setForbiddenHandler(fn: (() => void) | null) {
   onForbidden = fn
 }
 
+/** false = 留在原頁由畫面自己說明；函式 = 收到回應那一刻才問 */
+type Gate = boolean | (() => boolean)
+const passes = (g: Gate | undefined) => (typeof g === 'function' ? g() : g !== false)
+
 interface Options {
   body?: unknown
   /** false = 401 不導回登入（登入、/me 自行處理） */
-  redirectOn401?: boolean
+  redirectOn401?: Gate
   /** false = 不帶 X-XSRF-TOKEN（登入、登出） */
   csrf?: boolean
   /** false = 403 FORBIDDEN 不切整頁無權限（區塊內自行顯示） */
-  pageOn403?: boolean
+  pageOn403?: Gate
   /** 超過就放棄，當成連不上 */
   timeoutMs?: number
 }
@@ -175,8 +179,8 @@ async function request<T>(method: string, path: string, opts: Options = {}): Pro
     err = res.ok ? null : await toError(res)
   }
   if (err) {
-    if (err.status === 401 && opts.redirectOn401 !== false && err.code !== 'INVALID_CREDENTIALS') notifyUnauthorized()
-    if (err.status === 403 && err.code === 'FORBIDDEN' && method === 'GET' && opts.pageOn403 !== false) onForbidden?.()
+    if (err.status === 401 && err.code !== 'INVALID_CREDENTIALS' && passes(opts.redirectOn401)) notifyUnauthorized()
+    if (err.status === 403 && err.code === 'FORBIDDEN' && method === 'GET' && passes(opts.pageOn403)) onForbidden?.()
     throw err
   }
   if (res.status === 204) return undefined as T
@@ -193,6 +197,8 @@ function qs(params: Record<string, string | number | undefined>) {
 }
 
 export const getMe = () => request<CurrentUser>('GET', '/api/v1/auth/me', { redirectOn401: false })
+/** 「重新登入」：先問還登不登入；401 照既有處理到登入頁 */
+export const checkSession = () => request<CurrentUser>('GET', '/api/v1/auth/me', { timeoutMs: 30_000 })
 export const login = (email: string, password: string) =>
   request<void>('POST', '/api/v1/auth/login', { body: { email, password }, redirectOn401: false, csrf: false })
 export const logout = () => request<void>('POST', '/api/v1/auth/logout', { redirectOn401: false, csrf: false })
@@ -382,10 +388,10 @@ export const listExports = (p: { segment_id?: string; status?: ExportStatus; cur
   request<Page<ExportList>>('GET', `${exportPath}${qs(p)}`, { timeoutMs: EXPORT_READ_TIMEOUT_MS })
 export const getExport = (id: string, stay: Stay = {}) =>
   request<ExportView>('GET', oneExport(id), { ...stay, timeoutMs: EXPORT_READ_TIMEOUT_MS })
-export const listExportEvents = (id: string, opts: { cursor?: string; quiet?: boolean; timeoutMs?: number } = {}) =>
+export const listExportEvents = (id: string, opts: { cursor?: string; quiet?: boolean; timeoutMs?: number } & Stay = {}) =>
   request<Page<ExportEvent>>('GET', `${oneExport(id)}/events${qs({ cursor: opts.cursor })}`, {
     pageOn403: false,
-    redirectOn401: !opts.quiet,
+    redirectOn401: opts.quiet ? false : opts.redirectOn401,
     timeoutMs: opts.timeoutMs ?? EXPORT_TIMEOUT_MS,
   })
 /** 給 `<a download>` 用；不可用 fetch 讀（會多記一次下載） */

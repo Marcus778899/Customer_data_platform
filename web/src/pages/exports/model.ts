@@ -132,12 +132,15 @@ export function createClock() {
 /** 有過不明的寫入（或按了「關閉並更新」）之後，下一次讀取成功之前 */
 export interface Doubt {
   name: string | null
-  failed: boolean
+  /** 正在重讀 */
+  checking: boolean
+  /** 重讀失敗的原因；還沒重讀過就沒有 */
+  error?: ApiError
 }
 
 export type Knowledge = 'known' | 'checking' | 'unsure'
 
-export const knowledge = (doubt: Doubt | undefined): Knowledge => (!doubt ? 'known' : doubt.failed ? 'unsure' : 'checking')
+export const knowledge = (doubt: Doubt | undefined): Knowledge => (!doubt ? 'known' : doubt.checking ? 'checking' : 'unsure')
 
 /** 成功提示說的事，重讀到的清單還是不是這樣 */
 export function noticeHolds(kind: ReaderKind, name: string, shares: readonly ExportShare[]) {
@@ -157,7 +160,7 @@ export interface DialogRead {
 
 export type DialogState =
   | { kind: 'loading' | 'login' | 'forbidden' | 'expired' | 'unusable' | 'ready' }
-  | { kind: 'error'; error: ApiError }
+  | { kind: 'error'; error: ApiError; what: 'view' | 'readers' }
   | { kind: 'changed'; why: 'shared' | 'revoked' | 'gone' | 'active' }
 
 export function judgeDialog(kind: ReaderKind, read: DialogRead | null, opened?: ExportShare): DialogState {
@@ -169,7 +172,7 @@ export function judgeDialog(kind: ReaderKind, read: DialogRead | null, opened?: 
   const e = read.view.ok?.export
   if (e?.status === 'EXPIRED') return { kind: 'expired' }
   if (e && e.status !== 'READY') return { kind: 'unusable' }
-  if (errors.length > 0 || !e) return { kind: 'error', error: errors[0] }
+  if (errors.length > 0 || !e) return { kind: 'error', error: errors[0], what: read.view.error ? 'view' : 'readers' }
   if (kind === 'reshare') {
     const reader = read.readers?.ok?.find((r) => r.name === opened?.name)
     if (!reader) return { kind: 'changed', why: 'gone' }
@@ -181,6 +184,10 @@ export function judgeDialog(kind: ReaderKind, read: DialogRead | null, opened?: 
   }
   return { kind: 'ready' }
 }
+
+/** 關掉對話框之後，清單還能不能信：送過東西，或讀到的跟畫面不一樣，就要重讀確認 */
+export const mustConfirm = (sent: boolean, state: DialogState['kind']) =>
+  sent || state === 'login' || state === 'expired' || state === 'unusable' || state === 'changed'
 
 /** 收回是讓人停止讀取：還沒讀完、讀不到都照常可以送 */
 export function maySend(kind: ReaderKind, state: DialogState['kind']) {
@@ -243,6 +250,10 @@ export const isPii = (c: ExportColumn) => c.kind === 'IDENTIFIER' || c.sensitivi
 /** 現在會給幾人；算不出來回 null，不可當成 0 */
 export const nowCount = (e: ExportList, suppressedSince: number | null) =>
   e.counts && suppressedSince !== null ? e.counts.exported - suppressedSince : null
+
+/** 「重新登入」的結果：in = 還登入著；out = 已經去登入頁；其他 = 確認不了 */
+export type LoginCheck = 'in' | 'out' | ApiError
+export const uncheckedText = (e: ApiError) => `${e.status === 0 ? '現在連不上伺服器' : '伺服器暫時無法回應'}，確認不了登入狀態。請稍後再按一次。`
 
 /** 連線與伺服器錯誤的一句話 */
 export const serverText = (e: ApiError | null) => (e && e.status !== 0 ? '伺服器暫時無法回應，請稍後再試。' : '連不上伺服器，請稍後再試。')

@@ -14,14 +14,14 @@ export const settle = <T>(p: Promise<T>): Promise<Read<T>> =>
 export function useDialogRead({
   id,
   withReaders,
-  sent,
+  stay,
   ticket,
   onFresh,
 }: {
   id: string
   withReaders: boolean
-  /** 這個對話框送過東西了：401 留在原頁 */
-  sent: () => boolean
+  /** 401 留不留在原頁，收到回應時由頁面決定 */
+  stay: Stay
   ticket: () => number
   onFresh: (view: ExportView, at: number) => void
 }) {
@@ -32,10 +32,10 @@ export function useDialogRead({
     const at = ticket()
     latest.current = at
     setRead(null)
-    const stay: Stay = { pageOn403: false, redirectOn401: !sent() }
+    const here: Stay = { ...stay, pageOn403: false }
     const [view, list] = await Promise.all([
-      settle(getExport(id, stay)),
-      withReaders ? settle(listOutboundReaders(stay).then((r) => r.items)) : undefined,
+      settle(getExport(id, here)),
+      withReaders ? settle(listOutboundReaders(here).then((r) => r.items)) : undefined,
     ])
     if (view.ok) onFresh(view.ok, at)
     if (latest.current === at) setRead({ view, readers: list })

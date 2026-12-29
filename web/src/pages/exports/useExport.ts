@@ -1,6 +1,6 @@
 // 單筆的資料與「現在知道多少」：所有讀取與寫入的結果都從這裡套用到畫面
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getExport, type ApiError } from '../../api/client'
+import { getExport, type ApiError, type Stay } from '../../api/client'
 import type { ExportList, ExportView } from '../../api/types'
 import { asApiError } from '../suppressions/model'
 import { createClock, type Doubt } from './model'
@@ -34,10 +34,20 @@ export function useExport(id: string) {
   const [hidden, setHidden] = useState(document.visibilityState === 'hidden')
   const [clock] = useState(createClock)
   const refreshing = useRef(false)
+  /** 有還沒確認的寫入（與 state.doubt 同步，但收到回應的當下就讀得到） */
+  const doubtedRef = useRef(false)
+  /** 開著的對話框送過東西 */
+  const sentRef = useRef(false)
+  /** 這一頁的每一個 GET 共用：收到 401、403 時才問要不要留在原頁 */
+  const [stay] = useState<Required<Stay>>(() => {
+    const leaves = () => !doubtedRef.current && !sentRef.current
+    return { redirectOn401: leaves, pageOn403: leaves }
+  })
 
   const apply = useCallback(
     (view: ExportView, at: number) => {
-      if (!clock.accept(at)) return false
+      if (!clock.accept(at)) return
+      doubtedRef.current = false
       setState((s) => received(s, view))
       setSettled((n) => n + 1)
     },
@@ -48,6 +58,7 @@ export function useExport(id: string) {
   const applyWrite = useCallback(
     (next: ExportList) => {
       clock.accept(clock.ticket())
+      doubtedRef.current = false
       setState((s) => received(s, { export: next, suppressed_since: s.view?.suppressed_since ?? null }))
     },
     [clock],
@@ -57,7 +68,8 @@ export function useExport(id: string) {
   const markDoubt = useCallback(
     (name: string | null) => {
       clock.accept(clock.ticket())
-      setState((s) => ({ ...s, doubt: { name, failed: false } }))
+      doubtedRef.current = true
+      setState((s) => ({ ...s, doubt: { name: name ?? s.doubt?.name ?? null, checking: false } }))
     },
     [clock],
   )
@@ -65,12 +77,12 @@ export function useExport(id: string) {
   /** 回 true = 讀成功（就算結果比畫面舊、沒套用也一樣） */
   const reload = useCallback(async () => {
     const at = clock.ticket()
-    setState((s) => (s.view ? { ...s, doubt: s.doubt && { ...s.doubt, failed: false } } : {}))
+    setState((s) => (s.view ? { ...s, doubt: s.doubt && { name: s.doubt.name, checking: true } } : {}))
     try {
-      apply(await getExport(id), at)
+      apply(await getExport(id, stay), at)
       return true
     } catch (e) {
-      if (!clock.accept(at)) return
+      if (!clock.accept(at)) return false
       const error = asApiError(e)
       // 找不到就不留舊資料
       setState((s) =>
@@ -79,14 +91,14 @@ export function useExport(id: string) {
           : {
               ...s,
               error,
-              doubt: s.doubt && { ...s.doubt, failed: true },
+              doubt: s.doubt && { ...s.doubt, checking: false, error },
               stale: s.refreshing && { from: s.refreshing, error },
             },
       )
       setSettled((n) => n + 1)
       return false
     }
-  }, [id, clock, apply])
+  }, [id, clock, apply, stay])
 
   /** 手動重讀：進行中只送一次 */
   const refresh = useCallback(
@@ -127,5 +139,5 @@ export function useExport(id: string) {
   }, [preparing, hidden, settled, reload])
 
   const clearFinished = useCallback(() => setState((s) => ({ ...s, finished: undefined })), [])
-  return { ...state, ticket: clock.ticket, apply, applyWrite, markDoubt, reload, refresh, clearFinished }
+  return { ...state, stay, sentRef, ticket: clock.ticket, apply, applyWrite, markDoubt, reload, refresh, clearFinished }
 }

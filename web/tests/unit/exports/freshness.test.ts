@@ -65,7 +65,7 @@ describe('晚回來的舊讀取', () => {
     act(() => result.current.markDoubt('a'))
     act(() => void result.current.reload())
     act(() => result.current.apply(view(['a', 'b']), old))
-    expect(result.current.doubt).toEqual({ name: 'a', failed: false })
+    expect(result.current.doubt).toEqual({ name: 'a', checking: true })
     await act(async () => waiting.shift()!.ok(view(['b'])))
     expect(result.current.doubt).toBeUndefined()
     expect(names(result.current.view)).toEqual(['b'])
@@ -85,7 +85,40 @@ describe('晚回來的舊讀取', () => {
     act(() => result.current.markDoubt('a'))
     act(() => void result.current.reload())
     await act(async () => waiting.shift()!.fail(new client.ApiError(0, null, null)))
-    expect(result.current.doubt).toEqual({ name: 'a', failed: true })
+    expect(result.current.doubt).toMatchObject({ name: 'a', checking: false, error: { status: 0 } })
+  })
+})
+
+describe('401、403 要不要留在原頁：收到回應時才判斷', () => {
+  const leaves = (hook: Awaited<ReturnType<typeof loaded>>) => {
+    const gate = hook.result.current.stay.redirectOn401
+    return typeof gate === 'function' ? gate() : gate
+  }
+
+  it('同一個 stay：送出之後才變成不明，也留下；確認完回到既有處理', async () => {
+    const hook = await loaded()
+    const { result } = hook
+    const stay = result.current.stay
+    expect(leaves(hook)).toBe(true)
+    act(() => result.current.markDoubt('a'))
+    expect(leaves(hook)).toBe(false)
+    act(() => void result.current.reload())
+    await act(async () => waiting.shift()!.ok(view(['a'])))
+    expect(leaves(hook)).toBe(true)
+    expect(result.current.stay).toBe(stay)
+  })
+
+  it('開著的對話框送過東西：留下', async () => {
+    const hook = await loaded()
+    hook.result.current.sentRef.current = true
+    expect(leaves(hook)).toBe(false)
+  })
+
+  it('沒給名稱時沿用原本不確定的帳號', async () => {
+    const { result } = await loaded()
+    act(() => result.current.markDoubt('a'))
+    act(() => result.current.markDoubt(null))
+    expect(result.current.doubt?.name).toBe('a')
   })
 })
 

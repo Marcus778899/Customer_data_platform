@@ -1,6 +1,6 @@
 // 一份名單（設計稿 ed-*、dl-*、ob-*）
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getExport, listExportEvents, listOutboundReaders } from '../../api/client'
+import { checkSession, listExportEvents, listOutboundReaders } from '../../api/client'
 import type { ExportEvent, ExportList, ExportView } from '../../api/types'
 import { useAuth } from '../../auth'
 import { AppLink } from '../../components/AppLink'
@@ -16,7 +16,7 @@ import { DownloadNotice } from './DownloadNotice'
 import { EventLog } from './EventLog'
 import { Lifeline } from './Lifeline'
 import { LoadError } from './LoadError'
-import { badge, noticeHolds, num, shortDay, when, type ReaderKind } from './model'
+import { badge, noticeHolds, num, shortDay, when, type LoginCheck, type ReaderKind } from './model'
 import { Outbound, type ReaderAct } from './Outbound'
 import { ReaderDialog } from './ReaderDialog'
 import { ShareDialog } from './ShareDialog'
@@ -35,27 +35,33 @@ export function ExportPage({ id }: { id: string }) {
 
 const crumbs = (name: string) => <Crumbs items={[{ label: '匯出紀錄', to: '/exports' }, { label: name }]} />
 
+function NotFound() {
+  const h1 = useRef<HTMLHeadingElement>(null)
+  useEffect(() => h1.current?.focus(), [])
+  return (
+    <>
+      {crumbs('找不到')}
+      <div className="card msg">
+        <h1 className="h1-card" tabIndex={-1} ref={h1}>
+          找不到這份名單
+        </h1>
+        <p>網址可能打錯了。匯出紀錄不會刪除，從清單可以找到。</p>
+        <p>
+          <AppLink className="btn secondary" to="/exports">
+            看匯出紀錄
+          </AppLink>
+        </p>
+      </div>
+    </>
+  )
+}
+
 function One({ id }: { id: string }) {
   const data = useExport(id)
   const { view, error, reload } = data
 
   if (view) return <Loaded id={id} view={view} data={data} />
-  if (error?.status === 404) {
-    return (
-      <>
-        {crumbs('找不到')}
-        <div className="card msg">
-          <h1 className="h1-card">找不到這份名單</h1>
-          <p>網址可能打錯了。匯出紀錄不會刪除，從清單可以找到。</p>
-          <p>
-            <AppLink className="btn secondary" to="/exports">
-              看匯出紀錄
-            </AppLink>
-          </p>
-        </div>
-      </>
-    )
-  }
+  if (error?.status === 404) return <NotFound />
   if (error) {
     return (
       <>
@@ -92,20 +98,30 @@ const FLASH: Record<ReaderKind, (name: string) => [string, string?]> = {
 }
 
 function Loaded({ id, view, data }: { id: string; view: ExportView; data: ReturnType<typeof useExport> }) {
-  const { error, finished, doubt, refreshing, stale, ticket, apply, applyWrite, markDoubt, reload, refresh, clearFinished } = data
+  const { error, finished, doubt, refreshing, stale, stay, sentRef } = data
+  const { ticket, apply, applyWrite, markDoubt, reload, refresh, clearFinished } = data
   const { user } = useAuth()
   const e = view.export
   const listed = e.status === 'READY' || e.status === 'EXPIRED'
-  const loadEvents = useCallback((cursor?: string) => listExportEvents(id, { cursor }), [id])
+  const loadEvents = useCallback((cursor?: string) => listExportEvents(id, cursor ? { cursor } : stay), [id, stay])
   const log = usePagedList<ExportEvent>(listed ? loadEvents : null)
-  const loadReaders = useCallback(() => listOutboundReaders(), [])
+  const loadReaders = useCallback(() => listOutboundReaders(stay), [stay])
   const readers = useFetch(e.status === 'READY' ? loadReaders : null)
   const [act, setAct] = useState<ReaderAct | null>(null)
   const [flash, setFlash] = useState<Flash | null>(null)
   const flashes = useRef(0)
-  const [loginFailed, setLoginFailed] = useState(false)
+  /** 下載提示的「重新登入」成功幾次：提示整塊消失，要重新安置焦點 */
+  const [relogged, setRelogged] = useState(0)
   const h1 = useRef<HTMLHeadingElement>(null)
   useEffect(() => h1.current?.focus(), [])
+
+  // 焦點只在這裡安置：對話框關掉、「不確定」的內容換了、重新登入收掉提示後，
+  // 原本有焦點的按鈕可能已經不在，放到一直都在的標題
+  const outbound = useRef<HTMLHeadingElement>(null)
+  const dialog = act !== null
+  useEffect(() => {
+    if (!dialog && document.activeElement === document.body) (outbound.current ?? h1.current)?.focus({ preventScroll: true })
+  }, [dialog, doubt, relogged])
 
   // 重讀到的清單跟提示說的不一樣了，收掉（不是藏起來，之後也不再出現）
   if (flash && !noticeHolds(flash.kind, flash.name, e.readers)) setFlash(null)
@@ -113,23 +129,17 @@ function Loaded({ id, view, data }: { id: string; view: ExportView; data: Return
   const download = useDownload(id, user.user_id, { ticket, fresh: apply, started: log.reload })
 
   const startDownload = () => {
-    setLoginFailed(false)
     clearFinished()
     void download.download()
   }
-  /** 重新登入：session 真的過期時，既有的 401 處理會帶到登入頁；其實還登入著就更新畫面 */
-  const login = async () => {
-    const at = ticket()
+  /** 重新登入：session 真的過期就照既有處理到登入頁 */
+  const relogin = async (): Promise<LoginCheck> => {
     try {
-      const fresh = await getExport(id)
-      apply(fresh, at)
-      log.reload()
-      readers.reload()
-      download.dismiss()
-      setAct(null)
-      return true
+      await checkSession()
+      return 'in'
     } catch (err) {
-      return asApiError(err).status === 401
+      const failed = asApiError(err)
+      return failed.status === 401 ? 'out' : failed
     }
   }
 
@@ -146,13 +156,18 @@ function Loaded({ id, view, data }: { id: string; view: ExportView; data: Return
     log.reload()
     readers.reload()
   }
-  const after = (changed: boolean, update?: { name: string | null }) => {
+  /** 對話框唯一的出口（取消、關閉、關閉並更新、Esc） */
+  const leave = (confirm: { name: string | null } | null) => {
+    if (confirm) {
+      markDoubt(confirm.name)
+      reread()
+    }
+    sentRef.current = false
     setAct(null)
-    if (update) markDoubt(update.name)
-    if (changed) reread()
   }
   const done = (next: ExportList, name: string) => {
     const kind = act!.kind
+    sentRef.current = false
     setAct(null)
     applyWrite(next)
     log.reload()
@@ -161,6 +176,7 @@ function Loaded({ id, view, data }: { id: string; view: ExportView; data: Return
   }
   const open = (next: ReaderAct) => {
     setFlash(null)
+    sentRef.current = false
     setAct(next)
   }
   const handlers = {
@@ -168,15 +184,17 @@ function Loaded({ id, view, data }: { id: string; view: ExportView; data: Return
     onFresh: apply,
     onDone: done,
     onUnsure: markDoubt,
-    onLogin: login,
-    onClose: after,
+    onLogin: relogin,
+    onLeave: leave,
+    stay,
+    sentRef,
   }
 
   const b = badge(e)
   const csvOff = e.status === 'READY' && !e.csv_available
   const locked = csvOff || download.busy !== null
   const preparing = download.busy === 'download'
-  const readerList = readers.data?.items ?? readers.last?.items
+  const readerList = readers.data?.items ?? (readers.loading ? readers.last?.items : undefined)
   const [flashTitle, flashRest] = flash ? FLASH[flash.kind](flash.name) : []
 
   return (
@@ -198,17 +216,19 @@ function Loaded({ id, view, data }: { id: string; view: ExportView; data: Return
           state={{
             again: download.busy === 'again',
             refreshing: refreshing === 'notice',
+            locked: refreshing !== undefined,
             refreshFailed: stale?.from === 'notice' ? stale.error : null,
-            loginFailed,
           }}
           on={{
             close: download.dismiss,
             again: () => void download.again(),
             retry: startDownload,
             refresh: refreshPage,
-            login: () => {
-              setLoginFailed(false)
-              void login().then((ok) => setLoginFailed(!ok))
+            login: relogin,
+            loggedIn: () => {
+              download.dismiss()
+              setRelogged((n) => n + 1)
+              reread()
             },
           }}
         />
@@ -286,6 +306,7 @@ function Loaded({ id, view, data }: { id: string; view: ExportView; data: Return
             suppressedSince={view.suppressed_since}
             onRecount={() => void refresh('recount')}
             recounting={refreshing === 'recount'}
+            locked={refreshing !== undefined}
             recountFailed={stale?.from === 'recount' ? stale.error : null}
           />
           <Lifeline key={e.status} e={e} />
@@ -300,9 +321,10 @@ function Loaded({ id, view, data }: { id: string; view: ExportView; data: Return
               <Outbound
                 e={e}
                 readers={readerList}
-                // 對話框還開著時背後不換畫面；關掉才顯示「正在確認」
-                doubt={act ? undefined : doubt}
+                doubt={doubt}
+                heading={outbound}
                 onRetry={reread}
+                onLogin={relogin}
                 onAct={open}
               />
               <EventLog e={e} log={log} />
