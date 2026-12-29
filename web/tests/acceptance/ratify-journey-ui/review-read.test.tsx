@@ -246,7 +246,8 @@ describe('A5-2 黃底提示', () => {
     if (DETAIL[aud]) routes[detailKey(SEG.active)] = DETAIL[aud]
     if (list !== 'ok') routes[list === '事件' ? EVENTS : FIELDS] = down
     openReview({ ...eventSetup(routes), base: eventDraft(rows ? 'P2D' : 'P1D') })
-    // 事件清單讀不到：誰會進入的事件名稱一定在畫面上。欄位名稱只出現在等事件節點有變更時的差異表
+    // 事件清單讀不到：誰會進入的事件名稱一定在畫面上。欄位名稱只在差異表寫出節點的條件時出現：
+    // 這份資料只有等事件節點用到事件屬性，它有變更（rows）才看得到。其他節點種類見 diff-table.test.tsx
     const nameLine = list === '事件' || (list === '欄位' && rows)
     const lines = [...(nameLine ? [NAMES_LINE] : []), ...(aud === 'down' ? [AUD_LINE] : [])]
     await screen.findByRole('heading', { name: '誰會進入' })
@@ -345,8 +346,11 @@ describe('A5-2 黃底提示', () => {
 describe('A5-3 還沒啟用的事件、欄位', () => {
   const EV = '（還沒啟用的事件）'
   const FD = '（還沒啟用的欄位）'
+  const noFilter = (d: Def): Def => ({ ...d, nodes: d.nodes.map((n) => (n.id === 'wait_1' ? { ...n, config: { ...n.config, event_filter: null } } : n)) })
   const CASES: [string, Def, Def, string[], string[]][] = [
-    ['一個事件', eventDraft('P1D', 'checkout_done'), eventDraft('P2D', 'checkout_done', 'order_total'), [EV], ['checkout_done']],
+    ['一個事件（沒有篩選）', noFilter(eventDraft('P1D', 'checkout_done')), noFilter(eventDraft('P2D', 'checkout_done')), [EV], ['checkout_done']],
+    // 事件沒啟用時，它的屬性也查不到：兩個代碼
+    ['一個事件，它的屬性也查不到', eventDraft('P1D', 'checkout_done'), eventDraft('P2D', 'checkout_done', 'order_total'), [EV, FD], ['checkout_done', 'order_total']],
     ['兩個不同的事件', eventDraft('P1D', 'checkout_done'), eventDraft('P1D', 'paid_done'), [EV], ['checkout_done', 'paid_done']],
     ['一個欄位', eventDraft('P1D', 'order_completed', 'ghost_a'), eventDraft('P2D', 'order_completed', 'ghost_a'), [FD], ['ghost_a']],
     ['兩個欄位', eventDraft('P1D', 'order_completed', 'ghost_a'), eventDraft('P1D', 'order_completed', 'ghost_b'), [FD], ['ghost_a', 'ghost_b']],
