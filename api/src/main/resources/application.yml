@@ -6,6 +6,9 @@ spring:
     url: jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}?logServerErrorDetail=false
     username: ${POSTGRES_USER}
     password: ${POSTGRES_PASSWORD}
+    hikari:
+      # 每條連線關 JIT（固定行為）：條件多的受眾單人判斷只要幾毫秒，PostgreSQL 卻先花約 2 秒編譯
+      connection-init-sql: set jit = off
   rabbitmq:
     host: ${RABBITMQ_HOST}
     port: ${RABBITMQ_PORT}
