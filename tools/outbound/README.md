@@ -1,7 +1,7 @@
 # 出件區帳號維運（代管方）
 
-讀取方用自己的資料庫帳號，讀核心資料庫的 `outbound.list` 與 `outbound.list_member`（介面與範例：
-`docs/contracts/export.md` §6）。哪個帳號看得到哪份名單由管理員在平台上指定；這裡只管帳號本身。
+讀取方用自己的資料庫帳號，讀核心資料庫的 `outbound.list` 與 `outbound.list_member`（介面見
+`docs/contracts/export.md` §6，範例見 §7）。哪個帳號看得到哪份名單由管理員在平台上指定；這裡只管帳號本身。
 
 | 腳本 | 動作 |
 |---|---|
@@ -41,6 +41,33 @@ psql -X -v ON_ERROR_STOP=1 -v reader=<帳號> -d <資料庫> -f tools/outbound/<
   要停用一律走撤銷腳本
 - 帳號刪掉（`DROP ROLE`）後同名重建、改名、資料庫搬到新主機後，名單要由管理員重新放
 
+## 已建立的帳號：補上讀取速度設定
+
+建立腳本會對新帳號設 `enable_nestloop = off`。在腳本加上這句**之前**建立的帳號，用核心帳號逐一補跑，
+下次連線起生效：
+
+```sql
+ALTER ROLE <帳號> SET enable_nestloop = off;
+```
+
+列出現有的出件區帳號：
+
+```sql
+SELECT member::regrole FROM pg_auth_members
+WHERE roleid = 'cdp_outbound_reader'::regrole AND NOT admin_option;
+```
+
+沒設的帳號在大名單、大量退訂時，cursor 與 `row_no` 分段可能要幾十秒以上（只影響快慢，不會多給或少給）。
+
+## 名單剛做好卻讀得很慢
+
+平台做好名單後會自己更新 `audience_export_member` 的統計；失敗時核心 log 有
+`export statistics update failed`，不會重試。用平台的資料庫帳號（建表的那個）手動補：
+
+```sql
+ANALYZE audience_export_member;
+```
+
 ## 只准加密連到核心資料庫
 
 讀取方一律用 `sslmode=verify-full`（伺服器要開 `ssl`，憑證的主機名要相符）。下列各行放在 `pg_hba.conf`
@@ -59,31 +86,53 @@ local     all        +cdp_outbound_reader             reject
 ## 讀取工具的設定
 
 - 兩個 view 只接受 `READ COMMITTED` 交易（PostgreSQL 預設）。`REPEATABLE READ`、`SERIALIZABLE` 一律報錯
-  `0A000`；工具有交易層級設定的（例：DuckDB 的 PostgreSQL 擴充）要改成 `READ COMMITTED`
+  `0A000`；工具有交易層級設定的（例：DuckDB 的 PostgreSQL 擴充）要改成 `READ COMMITTED`。確認層級設對了要用
+  `SELECT count(*) FROM outbound.list;`（不可能回列的查詢不會報錯，見契約 §6）
 - `postgres_fdw` 固定用 `REPEATABLE READ` 以上、改不掉，**不能直接接**：用一般連線查詢後再匯入
-- 到期、收回只影響之後開始的查詢；已開的 cursor 照開始時的資料讀完
-- 大名單最快的讀法是**一個查詢讀完整份**；要分次取回就用伺服器端 cursor（同一個交易內）：
+- 到期、收回只影響之後開始的查詢；已開的 cursor 照開始時的資料讀完（例外見契約 §6）。所以 cursor 宣告後要
+  馬上取第一批
+- 帳號預設 `statement_timeout` 與 `idle_in_transaction_session_timeout` 各 5 分鐘
 
-  ```sql
-  BEGIN;
-  DECLARE c CURSOR FOR
-      SELECT row_no, identifiers, attributes FROM outbound.list_member WHERE list_id = '<list_id>';
-  FETCH 5000 FROM c;   -- 重複到沒有列
-  COMMIT;
-  ```
+## 讀取名單
 
-  帳號預設 `statement_timeout` 與 `idle_in_transaction_session_timeout` 各 5 分鐘
-- 不能用 cursor、要分成多個查詢時，用 `row_no` 的**區間**；`row_no > x ORDER BY row_no LIMIT n` 會隨名單大小
-  平方變慢。`row_no` 可能跳號（被封鎖的人不輸出），先取上限再走完：
+用哪種讀法、怎樣算讀完整，以 `docs/contracts/export.md` §6「怎麼讀才完整」為準，一列都沒讀到時也一樣；
+這裡只放可以照抄的寫法，把 `<list_id>` 換成名單代碼。
 
-  ```sql
-  SELECT max(row_no) FROM outbound.list_member WHERE list_id = '<list_id>';
-  SELECT row_no, identifiers, attributes FROM outbound.list_member
-  WHERE list_id = '<list_id>' AND row_no > 0 AND row_no <= 5000;   -- 下一批 5000～10000，直到超過上限
-  SELECT 1 FROM outbound.list WHERE list_id = '<list_id>';          -- 全部讀完後再查一次
-  ```
+開始讀之前先記下 `shared_at`：
 
-  最後一句有回傳，才算讀完整：中途到期或收回時，後面幾批是 0 列而且不報錯
+```sql
+SELECT shared_at FROM outbound.list WHERE list_id = '<list_id>';
+```
+
+讀法 1，一個查詢讀完整份：
+
+```sql
+SELECT row_no, identifiers, attributes FROM outbound.list_member WHERE list_id = '<list_id>';
+```
+
+讀法 2，伺服器端 cursor（同一個交易內）：
+
+```sql
+BEGIN;
+DECLARE c CURSOR FOR
+    SELECT row_no, identifiers, attributes FROM outbound.list_member WHERE list_id = '<list_id>';
+FETCH 5000 FROM c;   -- 重複到沒有列
+COMMIT;
+```
+
+讀法 3，`row_no` 區間（`row_no` 可能跳號，先取上限再走完）：
+
+```sql
+SELECT max(row_no) FROM outbound.list_member WHERE list_id = '<list_id>';
+SELECT row_no, identifiers, attributes FROM outbound.list_member
+WHERE list_id = '<list_id>' AND row_no > 0 AND row_no <= 5000;   -- 下一段 5000～10000，直到超過上限
+```
+
+讀完後再查一次，跟開始前記下的比（哪些情況要比、結果怎麼判斷見契約 §6）：
+
+```sql
+SELECT shared_at FROM outbound.list WHERE list_id = '<list_id>';
+```
 
 ## 監看
 
@@ -102,7 +151,10 @@ local     all        +cdp_outbound_reader             reject
 ## 收回 PostgreSQL 預設給所有帳號的功能（選用）
 
 任何能登入資料庫的帳號（含出件區與送件帳號）預設都能取 advisory lock、建 large object，可能擋住平台的寫入
-與名單製作。由超級使用者在核心資料庫執行下列區塊；核心帳號自己要用 advisory lock，所以要授權回去：
+與名單製作。由超級使用者在核心資料庫執行下列區塊；核心帳號自己要用 advisory lock，所以要授權回去。
+
+**一定要用超級使用者跑**：其他帳號跑不會報錯，只出 `WARNING: no privileges could be revoked`，看到它代表
+沒生效。
 
 ```sql
 DO $$
@@ -118,4 +170,12 @@ BEGIN
     END LOOP;
 END
 $$;
+```
+
+副作用：這個區塊也會收回 `pg_advisory_unlock_all`。部分驅動（例：asyncpg）歸還連線時會呼叫它，讀取工具
+可能因此報 `permission denied`（依權限規則推得，沒有用該驅動實測）。遇到時由超級使用者把這一個授權回群組
+（它只能放掉自己連線的鎖）：
+
+```sql
+GRANT EXECUTE ON FUNCTION pg_catalog.pg_advisory_unlock_all() TO cdp_outbound_reader;
 ```
