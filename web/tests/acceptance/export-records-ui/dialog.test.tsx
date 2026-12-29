@@ -2,7 +2,7 @@
 /** 第 2 輪定案 §3「對話框打開之後」：放給一個帳號、重新放、移除、收回 × 每一種情況。 */
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  ONE, PAGE, READERS, SEG, advance, body, button, dlg, dlgText, exp, findDialog, hang, hasButton, held, json, noDialog, norm, off,
+  ONE, PAGE, READERS, SEG, advance, body, button, dlg, dlgText, exp, expired, findDialog, hang, hasButton, held, json, noDialog, norm, off,
   offline, open, oneNow, press, problem, reader, readersNow, ready, resetAll, rowOf, screen, share, user, waitFor, within, type World,
 } from './fixtures'
 
@@ -347,5 +347,140 @@ describe('送出後帳號找不到或剛撤銷', () => {
     w.on('GET', ONE, () => json({ export: w.get(), suppressed_since: 3 }))
     await inDlg('重新讀取')
     await waitFor(() => expect(w.count('GET', ONE)).toBeGreaterThan(reads))
+  })
+})
+
+const e403 = () => problem(403, 'FORBIDDEN')
+
+describe('收回送出之後，打開時送出的舊讀取才回 401／403（G1）：留在原頁', () => {
+  const late: [string, () => Response][] = [['401', e401], ['403', e403]]
+  it.each(late)('甲：DELETE 結果不明之後回 %s', async (code, make) => {
+    const w = await page()
+    const old = held(w, 'GET', ONE, oneNow(w))
+    await openDialog('unshare')
+    w.on('DELETE', url('agency_a'), offline)
+    await inDlg('收回')
+    await waitFor(() => expect(dlgText()).toContain('不確定有沒有收回'))
+    await old.release(make)
+    await advance(1000)
+    expect(window.location.pathname).toBe(PAGE)
+    expect(screen.getByRole('heading', { level: 1, name: SEG })).toBeTruthy()
+    expect(screen.queryByRole('dialog'), `${code} 之後對話框還要在`).not.toBeNull()
+    expect(dlgText()).toContain('不確定有沒有收回')
+  })
+
+  it.each(late)('乙：DELETE 還沒回就回 %s', async (_, make) => {
+    const w = await page()
+    const old = held(w, 'GET', ONE, oneNow(w))
+    await openDialog('unshare')
+    const write = held(w, 'DELETE', url('agency_a'))
+    await inDlg('收回')
+    await old.release(make)
+    await advance(1000)
+    expect(window.location.pathname).toBe(PAGE)
+    expect(screen.getByRole('heading', { level: 1, name: SEG })).toBeTruthy()
+    expect(screen.queryByRole('dialog')).not.toBeNull()
+    await write.release(offline)
+    await waitFor(() => expect(dlgText()).toContain('不確定有沒有收回'))
+  })
+})
+
+describe('重新放被擋後，重讀讀到名單到期或 404（G3）', () => {
+  const cases: [string, () => Response, RegExp][] = [
+    ['到期', () => json({ export: expired({ readers: [] }), suppressed_since: null }), /到期/],
+    ['404', () => problem(404, 'EXPORT_NOT_FOUND'), /現在不能用|找不到這份/],
+  ]
+  it.each(cases)('%s：寫明原因，給「關閉並更新」', async (_, make, reason) => {
+    const w = await page()
+    await openDialog('reshare')
+    w.on('PUT', url('gone_a'), () => {
+      w.on('GET', ONE, make)
+      return problem(404, 'OUTBOUND_READER_NOT_FOUND')
+    })
+    await enabled('重新放')
+    await inDlg('重新放')
+    await waitFor(() => expect(hasButton('關閉並更新', dlg())).toBe(true))
+    expect(dlgText()).toMatch(reason)
+    expect(hasButton('重新放', dlg()) && !off(button('重新放', dlg()))).toBe(false)
+  })
+})
+
+describe('讀不到的是哪一個，照實寫', () => {
+  it.each(['share', 'reshare'] as Kind[])('%s：只有單筆失敗，不寫讀不到帳號清單', async (kind) => {
+    const w = await page()
+    w.on('GET', ONE, () => problem(500, 'INTERNAL_ERROR'))
+    await openDialog(kind)
+    await waitFor(() => expect(hasButton('重新讀取', dlg())).toBe(true))
+    expect(dlgText()).toContain('讀不到這份名單')
+    expect(dlgText()).not.toContain('讀不到帳號清單')
+  })
+
+  it.each(['share', 'reshare'] as Kind[])('%s：只有帳號清單失敗，寫讀不到帳號清單', async (kind) => {
+    const w = await page()
+    w.on('GET', READERS, () => problem(500, 'INTERNAL_ERROR'))
+    await openDialog(kind)
+    await waitFor(() => expect(hasButton('重新讀取', dlg())).toBe(true))
+    expect(dlgText()).toContain('讀不到帳號清單')
+  })
+})
+
+describe('對話框內容換掉，焦點不掉出去', () => {
+  const inside = () => waitFor(() => {
+    expect(document.activeElement).not.toBe(document.body)
+    expect(dlg().contains(document.activeElement), `焦點在 ${document.activeElement?.tagName}`).toBe(true)
+  })
+
+  const rereads: [string, () => Response | Promise<Response>, RegExp][] = [
+    ['斷線', offline, /重新讀取/],
+    ['403', e403, /關閉/],
+    ['401', e401, /重新登入/],
+  ]
+  it.each((['share', 'reshare'] as Kind[]).flatMap((k) => rereads.map((r) => [OPS[k].title, r[0], k, r[1], r[2]] as const)))(
+    '%s：帳號找不到後重讀%s（讀取中先顯示，再換按鈕）', async (_, __, kind, make, next) => {
+      const w = await page()
+      await openDialog(kind)
+      await choose(kind)
+      await enabled(OPS[kind].send)
+      let one!: ReturnType<typeof held>
+      let list!: ReturnType<typeof held>
+      w.on('PUT', url(OPS[kind].account), () => {
+        one = held(w, 'GET', ONE, oneNow(w))
+        list = held(w, 'GET', READERS, readersNow(w))
+        return problem(404, 'OUTBOUND_READER_NOT_FOUND')
+      })
+      await inDlg(OPS[kind].send)
+      await advance(500)
+      await inside()
+      await one.release(make)
+      await list.release(make)
+      await waitFor(() => expect(hasButton(next, dlg())).toBe(true))
+      await inside()
+    })
+
+  it.each(['share', 'reshare'] as Kind[])('%s：重新讀取又失敗再成功', async (kind) => {
+    const w = await page()
+    w.on('GET', ONE, offline)
+    await openDialog(kind)
+    await inDlg('重新讀取')
+    await waitFor(() => expect(hasButton('重新讀取', dlg())).toBe(true))
+    await inside()
+    w.off()
+    await inDlg('重新讀取')
+    await waitFor(() => expect(hasButton('重新讀取', dlg())).toBe(false))
+    await inside()
+  })
+
+  it('找不到帳號後沒有帳號可選：焦點在「關閉」', async () => {
+    const w = await page()
+    await openDialog('share')
+    await choose('share')
+    await enabled('放給這個帳號')
+    w.on('PUT', url('callcenter_b'), () => {
+      w.readers = [reader('agency_a')]
+      return problem(404, 'OUTBOUND_READER_NOT_FOUND')
+    })
+    await inDlg('放給這個帳號')
+    await waitFor(() => expect(hasButton('關閉', dlg())).toBe(true))
+    await waitFor(() => expect(document.activeElement).toBe(button('關閉', dlg())))
   })
 })

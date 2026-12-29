@@ -321,6 +321,26 @@ export function held(w: World, method: string, path: string, at: () => Response 
     },
   }
 }
+/** 扣住「每一個」符合的請求（開發模式下同一個讀取會送兩次），放行時全部給同一個結果 */
+export function heldAll(w: World, method: string, path: string) {
+  const waiting: ((r: Response | Promise<Response>) => void)[] = []
+  let sent = 0
+  w.on(method, path, () => {
+    sent += 1
+    return new Promise<Response>((resolve) => waiting.push(resolve))
+  })
+  return {
+    sent: () => sent,
+    release: async (make: () => Response | Promise<Response>) => {
+      expect(waiting.length, `沒有扣到 ${method} ${path}`).toBeGreaterThan(0)
+      w.off(method, path)
+      await act(async () => {
+        for (const resolve of waiting.splice(0)) resolve(make())
+        await vi.advanceTimersByTimeAsync(100)
+      })
+    },
+  }
+}
 export const oneNow = (w: World) => () => json({ export: w.get(), suppressed_since: w.suppressedSince })
 export const eventsNow = (w: World) => () => json({ items: [...(w.events[EID] ?? [])].slice(0, 20), next_cursor: null })
 export const readersNow = (w: World) => () => json({ items: w.readers })

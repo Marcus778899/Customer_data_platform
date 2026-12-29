@@ -2,8 +2,8 @@
 /** 第 2 輪定案 §1「誰的結果算數」、§2「出件區那一塊有三種狀態」。 */
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  EVENTS, ONE, READERS, SEG, advance, body, button, dlg, ev, eventsNow, exp, findDialog, hasButton, held, json, main, noDialog,
-  norm, off, offline, oneNow, open, press, problem, reader, ready, resetAll, rowOf, screen, share, status, user, waitFor, within,
+  EVENTS, ONE, PAGE, READERS, SEG, advance, body, button, dlg, ev, eventsNow, exp, findDialog, hasButton, held, heldAll, json, main, noDialog,
+  norm, off, offline, oneNow, open, press, problem, reader, ready, resetAll, act, rowOf, screen, share, status, user, waitFor, within,
   type Opts, type World,
 } from './fixtures'
 
@@ -442,5 +442,181 @@ describe('§5：放、收回之後的人數與下載發現過期', () => {
     await advance(25_000)
     await waitFor(() => expect(main()).toContain('CSV 已過期'))
     expect(off(button('下載 CSV'))).toBe(true)
+  })
+})
+
+const e401 = () => problem(401, 'UNAUTHENTICATED')
+const e403 = () => problem(403, 'FORBIDDEN')
+const DENIED: [string, () => Response][] = [['401', e401], ['403', e403]]
+const title = () => screen.getByRole('heading', { name: '放到出件區' })
+/** 沒有被帶走：網址、這一頁的標題都還在 */
+async function stayed() {
+  await advance(1000)
+  expect(window.location.pathname).toBe(PAGE)
+  expect(screen.getByRole('heading', { level: 1, name: SEG })).toBeTruthy()
+}
+async function revokeUnsure(w: World, name = 'agency_a') {
+  await openUnshare(name)
+  w.on('DELETE', url(name), offline)
+  await inDlg('收回')
+  await waitFor(() => expect(dlg().textContent).toContain('不確定有沒有收回'))
+}
+
+describe('收回已不明，更早送出的讀取這時才回 401／403：留在原頁', () => {
+  it.each(DENIED)('開頁時送出的紀錄與帳號清單（%s）', async (_, make) => {
+    let events!: ReturnType<typeof heldAll>
+    const w = await page({
+      exports: [exp({ readers: two() })],
+      before: (world) => { events = heldAll(world, 'GET', EVENTS) },
+    })
+    await revokeUnsure(w)
+    await events.release(make)
+    await stayed()
+    expect(dlg().textContent).toContain('不確定有沒有收回')
+  })
+
+  const later_: [string, string][] = [['紀錄', EVENTS], ['帳號清單', READERS]]
+  it.each(DENIED.flatMap(([c, make]) => later_.map(([n, path]) => [n, c, path, make] as const)))(
+    '上次成功後送出的%s重讀（%s）', async (_, __, path, make) => {
+      const w = await page({ exports: [exp({ readers: two() })] })
+      const after = heldAll(w, 'GET', path)
+      await revoke('callcenter_b')
+      await waitFor(() => expect(after.sent()).toBeGreaterThan(0))
+      await revokeUnsure(w)
+      await after.release(make)
+      await stayed()
+      expect(dlg().textContent).toContain('不確定有沒有收回')
+    })
+
+  it.each(DENIED)('「再算一次」送出的讀取（%s）', async (_, make) => {
+    const w = await page({ exports: [exp({ readers: two() })], suppressedSince: null })
+    const recount = held(w, 'GET', ONE, oneNow(w))
+    await press('再算一次')
+    await waitFor(() => expect(recount.sent()).toBe(1))
+    await revokeUnsure(w)
+    await recount.release(make)
+    await stayed()
+    expect(dlg().textContent).toContain('不確定有沒有收回')
+  })
+})
+
+describe('結果剛剛不明、對話框還開著：背後就寫不確定', () => {
+  it.each(OPS)('$title', async (o) => {
+    const w = await page(o.opts())
+    await o.start()
+    w.on(o.method, url('agency_a'), offline)
+    await enabled(o.send)
+    await inDlg(o.send)
+    await waitFor(() => expect(dlg().textContent).toContain('不確定有沒有'))
+    expect(outbound()).toMatch(UNSURE)
+    expect(outbound()).not.toMatch(CLAIMS)
+    expect(outbound()).toContain('agency_a')
+  })
+
+  it('不明、重讀失敗後打開「放給一個帳號」，讀回來之前背後仍寫不確定', async () => {
+    const w = await page({ exports: [exp({ readers: two() })] })
+    await revokeUnsure(w)
+    w.on('GET', ONE, offline)
+    await inDlg('取消')
+    await noDialog()
+    await waitFor(() => expect(hasButton('重試')).toBe(true))
+    w.off()
+    const slow = held(w, 'GET', ONE, oneNow(w))
+    await press(/放給一個帳號/)
+    await findDialog()
+    await waitFor(() => expect(slow.sent()).toBe(1))
+    expect(outbound()).toMatch(UNSURE)
+    expect(outbound()).not.toMatch(CLAIMS)
+  })
+})
+
+describe('出件區的「重試」', () => {
+  async function unsureOnPage() {
+    const w = await page({ exports: [exp({ readers: two() })] })
+    await revokeUnsure(w)
+    w.on('GET', ONE, offline)
+    await inDlg('取消')
+    await noDialog()
+    await waitFor(() => expect(hasButton('重試')).toBe(true))
+    w.off()
+    return w
+  }
+  const results: [string, (() => Response | Promise<Response>) | null, RegExp][] = [
+    ['成功', null, /可以讀/],
+    ['斷線', offline, /不確定/],
+    ['401', e401, /登入已經過期/],
+    ['403', e403, /角色/],
+  ]
+  it.each(results)('用鍵盤按，%s：留在原頁，焦點在出件區標題', async (name, make, says) => {
+    const w = await unsureOnPage()
+    if (make) w.on('GET', ONE, make)
+    button('重試').focus()
+    await user().keyboard('{Enter}')
+    await waitFor(() => expect(outbound()).toMatch(says))
+    await stayed()
+    expect(document.activeElement).toBe(title())
+    if (name !== '成功') expect(outbound()).not.toMatch(CLAIMS)
+    if (name === '401') expect(hasButton('重新登入')).toBe(true)
+    if (name === '401' || name === '403') expect(hasButton('重試')).toBe(false)
+  })
+})
+
+it('找不到帳號後關閉，帳號清單又讀不到：那一列不再給「重新放」', async () => {
+  const w = await page(missing())
+  await press(/重新放給 agency_a/)
+  await findDialog()
+  await enabled('重新放')
+  w.on('PUT', url('agency_a'), () => {
+    w.readers = w.readers.filter((r) => r.name !== 'agency_a')
+    w.on('GET', READERS, offline)
+    return problem(404, 'OUTBOUND_READER_NOT_FOUND')
+  })
+  await inDlg('重新放')
+  await waitFor(() => expect(hasButton(/^(取消|關閉)$/, dlg())).toBe(true))
+  await press(/^(取消|關閉)$/, dlg())
+  await noDialog()
+  await advance(1000)
+  expect(hasButton(/重新放給 agency_a/)).toBe(false)
+  expect(outbound()).not.toContain('現在有同名的新帳號')
+})
+
+describe('送出中或重讀途中換頁、換頁再回來', () => {
+  const goto = async (path: string) => {
+    await act(async () => {
+      window.history.pushState(null, '', path)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+  }
+  const fresh = async () => {
+    await goto(PAGE)
+    await ready()
+    await waitFor(() => expect(rowOf('agency_a')).toBeDefined())
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(outbound()).not.toMatch(/不確定|正在確認/)
+  }
+
+  it.each([...DENIED, ['斷線', offline] as [string, () => Response | Promise<Response>]])('送出中換頁，之後回 %s', async (name, make) => {
+    const w = await page({ exports: [exp({ readers: two() })] })
+    await openUnshare()
+    const write = held(w, 'DELETE', url('agency_a'))
+    await inDlg('收回')
+    await goto('/exports')
+    await write.release(make)
+    await advance(1000)
+    if (name === '斷線') expect(window.location.pathname).toBe('/exports')
+    if (window.location.pathname === '/exports') await fresh()
+  })
+
+  it('重讀途中換頁', async () => {
+    const w = await page({ exports: [exp({ readers: two() })] })
+    await revokeUnsure(w)
+    const slow = held(w, 'GET', ONE, oneNow(w))
+    await inDlg('取消')
+    await noDialog()
+    await goto('/exports')
+    await slow.release(offline)
+    await advance(1000)
+    expect(window.location.pathname).toBe('/exports')
+    await fresh()
   })
 })
