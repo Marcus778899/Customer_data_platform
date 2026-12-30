@@ -1072,6 +1072,7 @@ table.au-list tbody tr:hover { background: var(--color-bg); }
 /* 各狀態的第一行都照大字人數的字行，數字回來時列高不變（F-31） */
 .au-cell { display: block; min-height: 1.3em; font-size: var(--text-lg); line-height: 1.3; }
 .au-cell .au-when { line-height: var(--line-height); }
+@media (max-width: 640px) { .au-cell { min-height: calc(var(--text-lg) * 1.3 + var(--text-xs) * var(--line-height)); } }
 .au-menu { position: relative; }
 .au-pop { position: absolute; right: 0; top: calc(100% + var(--space-1)); z-index: 6; padding: var(--space-2); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: var(--shadow-popover); white-space: nowrap; }
 .au-editor { margin-bottom: var(--space-4); }
