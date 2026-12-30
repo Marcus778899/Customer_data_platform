@@ -9,7 +9,7 @@ describe('app.css 規則（#144、#148、#178）', () => {
     expect(css).toMatch(/^:focus-visible\s*\{[^}]*box-shadow:\s*var\(--focus-ring\)/m)
   })
   it('麵包屑分隔符替代文字為空，讀屏不會唸出', () => {
-    const rule = /\.crumbs li \+ li::before\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+    const rule = /\.crumbs li:not\(:last-child\)::after\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
     expect(rule).toContain('content: "/" / ""')
   })
   it('搜尋按鈕與輸入框緊鄰接合（無間距、圓角相接）', () => {

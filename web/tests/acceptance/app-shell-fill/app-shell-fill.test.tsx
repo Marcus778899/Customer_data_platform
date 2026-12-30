@@ -132,8 +132,8 @@ describe('麵包屑規則（CSS）', () => {
     expect(val('.crumbs a', 'min-height', 640)).toMatch(touch)
   })
 
-  it('分隔符用 li + li::before，替代文字為空（content: "/" / ""）', () => {
-    expect(css).toMatch(/\.crumbs li \+ li::before\s*\{[^}]*content:\s*"\/"\s*\/\s*""/)
+  it('分隔符跟在前一項後面（li:not(:last-child)::after），替代文字為空（content: "/" / ""）', () => {
+    expect(css).toMatch(/\.crumbs li:not\(:last-child\)::after\s*\{[^}]*content:\s*"\/"\s*\/\s*""/)
   })
 })
 

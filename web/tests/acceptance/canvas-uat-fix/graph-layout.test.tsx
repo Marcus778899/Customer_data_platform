@@ -107,8 +107,8 @@ describe.each(PAGES)('%s：畫布存過 layout 的旅程', (_page, open) => {
   })
 })
 
-describe('圖形結構不因 layout 改變（只平移，不變形）', () => {
-  it('旅程頁：負座標 layout 的欄數、列數與存的位置一致', async () => {
+describe('圖形結構不因 layout 改變（左右只平移，上下照卡高拉開）', () => {
+  it('旅程頁：負座標 layout 的欄數與存的位置一致，列距照比例拉開', async () => {
     openJ(canvasLayout(-300, -240))
     await ready()
     const a = readBoxes()
@@ -118,6 +118,6 @@ describe('圖形結構不因 layout 改變（只平移，不變形）', () => {
     const mx = Math.min(...want.map(([x]) => x))
     const my = Math.min(...want.map(([, y]) => y))
     expect(new Set(a.map((b) => Math.round(b.x - dx))), '各欄相對位置').toEqual(new Set(want.map(([x]) => x - mx)))
-    expect(new Set(a.map((b) => Math.round(b.y - dy))), '各列相對位置').toEqual(new Set(want.map(([, y]) => y - my)))
+    expect(new Set(a.map((b) => Math.round(b.y - dy))), '各列相對位置').toEqual(new Set(want.map(([, y]) => Math.round(((y - my) * 176) / 152))))
   })
 })

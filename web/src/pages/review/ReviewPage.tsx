@@ -195,8 +195,12 @@ export function ReviewPage({ id }: { id: string }) {
     <div className="card">
       <p style={{ margin: 0 }}>
         {review.note ? <>說明：「{review.note}」</> : '沒有送審說明。'}
-        {detail.latest_version !== null ? `核准前上線的仍是 v${detail.latest_version}。` : ''}
       </p>
+      {detail.latest_version !== null && (
+        <p className="muted" style={{ margin: 'var(--space-1) 0 0' }}>
+          核准前上線的仍是 v{detail.latest_version}。
+        </p>
+      )}
     </div>
   )
   const roleNotice = user.role !== 'ADMIN' && (

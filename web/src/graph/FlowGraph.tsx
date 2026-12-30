@@ -17,6 +17,7 @@ import { LucideIcon } from '../components/LucideIcon'
 import { Icon } from '../pages/trace/Icons'
 import { CARD_W, pickZoom } from './card'
 import { type FlowNodeData, type GraphModel } from './model'
+import { dedupeLabels, loopDash, loopLabel, routeEdge, routeKind, type LoopLabel, type Route } from './route'
 import { VariantRows } from './VariantRows'
 
 const STATE_TEXT = { visited: '已經過', current: '目前位置', cancelled: '已取消', unsent: '未發送', stopped: '已中止', failed: '發生問題', unvisited: '未經過', plain: '' } as const
@@ -104,44 +105,27 @@ interface FlowEdgeData extends Record<string, unknown> {
   taken: boolean
   skipped: boolean
   back: boolean
-  cardH: number
   /**
    * 連線起訖（流程座標），由卡片位置算出。不用 React Flow 給的 sourceX／Y：它量接點時不知道外層的 CSS 縮放，
    * 縮放不是 100% 時線頭會偏掉（高卡片下面幾列差到幾十 px）
    */
   from: { x: number; y: number }
   to: { x: number; y: number }
-  /** 回頭線要繞過的最低卡片下緣（流程座標）；路上沒有高卡片是 null */
-  under: number | null
+  /** 目標不在右邊時的折線；往右是 null */
+  route: Route | null
+  /** 「再等一輪」；不寫是 null */
+  label: LoopLabel | null
   /** 從多組卡片的某一列出發 */
   row: boolean
-}
-
-/**
- * 回頭線貝茲控制點的 y。曲線最低點＝(起點 y＋終點 y)/8＋控制點 y×3/4：
- * 起訖或中間有高卡片時，壓低到最低點在它們的下緣之下
- */
-export function backEdgeY(sourceY: number, targetY: number, cardH: number, under: number | null): number {
-  const base = Math.max(sourceY, targetY) + cardH / 2 + 20
-  if (under === null) return base
-  return Math.max(base, ((under + 8 - (sourceY + targetY) / 8) * 4) / 3)
 }
 
 function FlowEdgeView(props: EdgeProps<Edge<FlowEdgeData>>) {
   const { id, sourcePosition, targetPosition, data } = props
   const [sourceX, sourceY, targetX, targetY] = [data!.from.x, data!.from.y, data!.to.x, data!.to.y]
-  let path: string
-  let label: { x: number; y: number } | null = null
-  if (data!.back) {
-    // 回邊：從節點下方繞回，點狀線
-    const y = backEdgeY(sourceY, targetY, data!.cardH, data!.under)
-    // 有高卡片時標籤貼著曲線最低點
-    label = { x: (sourceX + targetX) / 2, y: (sourceY + targetY) / (data!.under !== null ? 8 : 4) + (y * 3) / 4 + 14 }
-    path = `M${sourceX} ${sourceY} C ${sourceX + 40} ${y}, ${targetX - 40} ${y}, ${targetX} ${targetY}`
-  } else {
-    // 欄距只有 32px：列出口的線用預設外伸 20px 會打圈疊在一起
-    ;[path] = getSmoothStepPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, borderRadius: 8, offset: data!.row ? 8 : 20 })
-  }
+  const { route, label } = data!
+  // 欄距只有 32px：列出口的線用預設外伸 20px 會打圈疊在一起
+  const path =
+    route?.d ?? getSmoothStepPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, borderRadius: 8, offset: data!.row ? 8 : 20 })[0]
   const cls = ['e', data?.taken && 'taken', data?.skipped && !data.taken && 'skipped', data?.back && 'back']
     .filter(Boolean)
     .join(' ')
@@ -163,9 +147,9 @@ function FlowEdgeView(props: EdgeProps<Edge<FlowEdgeData>>) {
           <path d="M0 0L10 5L0 10z" />
         </marker>
       </defs>
-      <BaseEdge id={id} path={path} className={cls} markerEnd={`url(#${markerId})`} />
+      <BaseEdge id={id} path={path} className={cls} style={data!.back ? loopDash(route) : undefined} markerEnd={`url(#${markerId})`} />
       {label && (
-        <text className="e-label" x={label.x} y={label.y} textAnchor="middle">
+        <text className="e-label" x={label.x} y={label.y} textAnchor={label.anchor}>
           再等一輪
         </text>
       )}
@@ -283,35 +267,29 @@ export function FlowGraph({
   )
   const edges = useMemo<Edge<FlowEdgeData>[]>(() => {
     const byId = new Map(model.nodes.map((n) => [n.id, n]))
-    return model.edges.map((e) => {
+    const cards = model.nodes.map((n) => ({ x: n.x, y: n.y, h: n.h }))
+    const drawn = model.edges.map((e) => {
       const source = byId.get(e.source)!
       const target = byId.get(e.target)!
       const row = source.data.rows?.find((r) => r.port === e.port)
-      // 回頭線起訖之間（水平範圍重疊）的卡片
-      const span = model.nodes.filter((n) => n.x + CARD_W > target.x && n.x < source.x + CARD_W)
-      const tall = e.back && span.some((n) => n.h > cardH)
-      return {
-        id: e.id,
-        source: e.source,
-        sourceHandle: row ? e.port : undefined,
-        target: e.target,
-        type: 'flow',
-        selectable: false,
-        focusable: false,
-        data: {
-          taken: e.taken,
-          skipped: e.skipped,
-          back: e.back,
-          cardH,
-          // 左右各讓 1px，箭頭尖端才不會整個壓到卡片底下
-          from: { x: source.x + CARD_W + 1, y: source.y + (row?.y ?? source.h / 2) },
-          to: { x: target.x - 1, y: target.y + target.h / 2 },
-          row: !!row,
-          under: tall ? Math.max(...span.map((n) => n.y + n.h)) : null,
-        },
-      }
+      // 左右各讓 1px，箭頭尖端才不會整個壓到卡片底下
+      const from = { x: source.x + CARD_W + 1, y: source.y + (row?.y ?? source.h / 2) }
+      const to = { x: target.x - 1, y: target.y + target.h / 2 }
+      const route = routeKind(source, target) === 'forward' ? null : routeEdge(from, source, target, cards, e.lane)
+      return { e, source, row, from, to, route }
     })
-  }, [model, cardH])
+    const labels = dedupeLabels(drawn.map((d) => (d.e.back ? loopLabel(d.route, d.source) : null)))
+    return drawn.map(({ e, row, from, to, route }, i) => ({
+      id: e.id,
+      source: e.source,
+      sourceHandle: row ? e.port : undefined,
+      target: e.target,
+      type: 'flow',
+      selectable: false,
+      focusable: false,
+      data: { taken: e.taken, skipped: e.skipped, back: e.back, from, to, route, label: labels[i], row: !!row },
+    }))
+  }, [model])
   const wrap = useRef<HTMLDivElement>(null)
   const { width: cw, left } = useScrollBox(wrap)
   useDragScroll(wrap)

@@ -23,7 +23,9 @@ import type { Def } from './model'
 const def: Def = {
   name: 't', description: null, settings: {}, entry_node: 'start',
   nodes: [
-    { id: 'start', type: 'StartNode', name: null, config: {}, outputs: { next: 'cond' } },
+    { id: 'start', type: 'StartNode', name: null, config: {}, outputs: { next: 'src' } },
+    // 要有進入方式，教連線的提示條才會出現（F-20）
+    { id: 'src', type: 'EventSourceNode', name: null, config: { event_name: 'cart_item_added' }, outputs: { next: 'cond' } },
     { id: 'cond', type: 'ConditionNode', name: '條件', config: {}, outputs: { yes: 'end' } },
     { id: 'end', type: 'EndNode', name: '結束', config: {}, outputs: {} },
   ],

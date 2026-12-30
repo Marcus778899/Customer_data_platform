@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { cardHeights, nudgeFree, placeNew, topologyKey, type Def } from '../../../src/canvas/model'
 import { placeLinkMenu } from '../../../src/canvas/menu'
 import { cardHeight, outletY } from '../../../src/graph/card'
-import { backEdgeY } from '../../../src/graph/FlowGraph'
 import { buildModel, deriveOverlay } from '../../../src/graph/model'
 import { routeEdge } from '../../../src/graph/route'
 import type { JourneyVersion, TraceEntry } from '../../../src/api/types'
@@ -42,16 +41,6 @@ describe('讓開高卡片', () => {
 })
 
 describe('回頭線', () => {
-  it('唯讀圖：一般卡照舊；高卡片時曲線最低點在卡片下緣之下', () => {
-    expect(backEdgeY(100, 100, 120, null)).toBe(180)
-    for (const [s, t, under] of [
-      [76, 176, 352],
-      [500, 60, 620],
-    ] as const) {
-      const y = backEdgeY(s, t, 120, under)
-      expect((s + t) / 8 + (y * 3) / 4).toBeGreaterThan(under)
-    }
-  })
   it('編輯畫布：往左的線繞到中間高卡片下方', () => {
     const r = routeEdge({ x: 800, y: 60 }, { x: 600, y: 0 }, { x: 0, y: 0 }, [{ x: 300, y: 0, h: 352 }])
     expect(r.mid.y).toBe(376)

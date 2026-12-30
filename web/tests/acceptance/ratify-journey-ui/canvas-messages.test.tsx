@@ -134,7 +134,7 @@ describe('A15-2 移除分組後的焦點', () => {
   it.each(CASES)('%i 組移除第 %i 組（從 0 起）', async (n, i) => {
     backendFor(splitDef(groups(n)))
     const panel = await openNode('分流測試')
-    const removes = () => within(panel).queryAllByRole('button', { name: '移除' })
+    const removes = () => within(panel).queryAllByRole('button', { name: /^移除/ })
     expect(removes()).toHaveLength(n)
     removes()[i].focus()
     await userEvent.keyboard('{Enter}')

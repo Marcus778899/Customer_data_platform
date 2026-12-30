@@ -190,10 +190,10 @@
 | ratify-trace-ui | frontend | done | 0 | PR #498 |
 | uat-fix-ui | designer | done | 2 | PR #505 |
 | uat-fix-journey-ui | frontend | in-progress | 1 | PR #514（da06398）：qa PASS、architect APPROVE；等 #518 合併後同步、CI 綠就合併 |
-| uat-fix-forms-ui | frontend | in-progress | 0 | PR #515（e7ca7f3）：本機整套 7695 條全過；qa、architect 同時檢查中 |
-| review-diff-ui | designer | in-progress | 1 | PR #513（08ff355）：qa、視覺評審 PASS，architect APPROVE；等 #518 合併後同步、CI 綠就合併 |
+| uat-fix-forms-ui | frontend | in-progress | 0 | PR #515（e7c9255）：qa PASS、architect APPROVE，已同步；等 CI 綠就合併 |
+| review-diff-ui | designer | done | 1 | PR #513 |
 | deps-minimatch-vuln-fix | frontend | done | 0 | PR #518 |
-| uat-fix-export-expiry-ui | frontend | in-progress | 0 | 驗收測試 96 條鎖定 1bfaf00，8 個規格缺口已裁定；frontend 實作中 |
+| uat-fix-export-expiry-ui | frontend | in-progress | 0 | PR #522（7e2d814）：驗收 96 條、整套 7416 條全過；qa、architect 同時檢查中 |
 
 ## 卡住／待甲方決定
 
@@ -389,6 +389,9 @@
 - v0.5.0 發版前再開一張小單把 minimatch 升到 11.0.31 以上（GHSA-j45f-28x4-x885，低度，上游 2026-12-29 公布，OSV 還沒收；收進去後所有 PR 的 Security 會再變紅）。11.0.31 發佈不到一天，2027-01-01 之後開；同屬 D-009，不用問甲方。之後修相依漏洞的單，除了 OSV 也要查套件自己的公告頁（.agent/reports/deps-minimatch-vuln-fix.review.md）
 - 下一張 designer 單順手：docs/ui/uat-fix-v0.5.0.md 2.3 補上匯出到期的 8 項裁定（.agent/tasks/uat-fix-export-expiry-ui.md 檔尾追加），規格與程式才一致
 - #502 前端單草稿在 .agent/reports/drafts/review-diff-web.md（取代前面兩則開 #502 前端單的備註），等 PR #513、#514 合併後開；接點照 .agent/reports/review-diff-ui.review.md 第 6 節。uat 要看：退回再送審後「送審之後又上線」的提示要消失、退出條件對調看得出順序有影響。下一張 designer 單：同檔第 5 節 4 項補進規格、設計稿 e-order 加粗
+- uat 重測後若還要開修正單，一起做（都不擋發版；PR #515 的 architect 與 qa 建議，.agent/reports/uat-fix-forms-ui.review.md、.qa.md）：say.ts 的「最近」「未來」改回粗體（跟設計稿一致）；連續兩條的期間都沒填時第二條也要寫缺期間；上傳換編碼清掉訊息補測試。沒有開單就併入 #493。防重複送出集中到 useSubmit.ts、onEnter 的型別、刪掉 say.ts 的 untouched 排進 #493
+- 小單草稿 .agent/reports/drafts/uat-fix-followups.md（fast，取代前一則「uat 重測後若還要開修正單」的前三項），等 PR #515、#522 合併後開，可跟 review-diff-web 同時做。uat 重測匯出到期：做法與 10 項照 .agent/reports/uat-fix-export-expiry-ui.review.md 第 5 節（名單到期要在 uatcdp 直接改期限；第 5 項休眠 agent 測不到，改由單元測試）。下一張 designer 單：到期後舊的下載提示要不要收掉（同檔建議 3、4）
+- 合併順序：設計單含 docs/ui/ 的 .html、.css 時，ae pr merge 不當成只改文件，合併後其他已綠的 PR 都要重新 sync、重跑 CI（2026-12-30 先合 #513，#514、#515、#522 各多跑一輪）。之後有前端 PR 在等合併時，設計單排最後，除非有下一張單在等它
 
 ## 注意事項（踩過的坑）
 

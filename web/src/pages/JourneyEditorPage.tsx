@@ -463,19 +463,19 @@ function Editor({ id }: { id: string }) {
           </AppLink>
           <div className="nm">
             <h1>
-              {def.name || '未命名旅程'} {published !== null && <Badge tone="success">進行中 v{published}</Badge>}{' '}
+              <span className="h1-nm">{def.name || '未命名旅程'}</span> {published !== null && <Badge tone="success">進行中 v{published}</Badge>}{' '}
               <Badge tone="neutral">草稿 v{(published ?? 0) + 1}</Badge>
             </h1>
-            <p className="muted">
-              {published !== null ? `草稿基於 v${published}` : '從未發佈・剛建立'}
+            <ul className="meta2">
+              <li>{published !== null ? `草稿基於 v${published}` : '還沒發佈過'}</li>
               {ed.meta && !onlyStart && (
                 <>
-                  ・最後儲存 {friendlyTime(ed.meta.updatedAt)}
-                  {ed.meta.updatedBy ? `・${ed.meta.updatedBy.display_name}` : ''}
+                  <li>最後儲存 {friendlyTime(ed.meta.updatedAt)}</li>
+                  {ed.meta.updatedBy && <li>{ed.meta.updatedBy.display_name}</li>}
                 </>
               )}
-              {freeCount > 0 && <span className="status-warn">・還有 {freeCount} 個出口沒接下一步</span>}
-            </p>
+              {freeCount > 0 && <li className="status-warn">還有 {freeCount} 個出口沒接下一步</li>}
+            </ul>
           </div>
           <div className="acts2">
             <span className={`sv ${saveState}`} role="status">

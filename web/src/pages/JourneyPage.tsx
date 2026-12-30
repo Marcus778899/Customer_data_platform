@@ -275,7 +275,7 @@ export function JourneyPage({ id, loc }: { id: string; loc: Loc }) {
         <div className="jh-top">
           <div className="ttl">
             <h1 tabIndex={-1} ref={h1}>
-              {detail.name} <Badge tone={st.tone}>{st.label}</Badge>
+              <span className="h1-nm">{detail.name}</span> <Badge tone={st.tone}>{st.label}</Badge>
               {hasHold && (
                 <>
                   {' '}
