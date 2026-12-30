@@ -304,8 +304,7 @@ function Create({ id }: { id: string }) {
           </div>
         )}
         <p>
-          第 {version} 版，{audience.updated_by?.display_name ?? '管理金鑰'}
-          {shortTime(audience.updated_at)} 修改。
+          第 {version} 版，{audience.updated_by?.display_name ?? '管理金鑰'} {shortTime(audience.updated_at)} 修改。
           {pastCount && (
             <>
               這個受眾匯出過 {pastCount}，<AppLink to={exportsPath}>看紀錄</AppLink>

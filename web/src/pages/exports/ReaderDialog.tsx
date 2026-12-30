@@ -101,7 +101,7 @@ export function ReaderDialog({
         {kind === 'unshare' && (
           <>
             <p>
-              <b>{e.segment_name}</b>，{when(share.shared_at)} {share.shared_by.display_name}放的。
+              <b>{e.segment_name}</b>，{share.shared_by.display_name} {when(share.shared_at)} 放的。
             </p>
             <ul className="dlg-list">
               <li>收回後，{name} 再來讀就讀不到。如果正好在讀，那一次會讀完。</li>
