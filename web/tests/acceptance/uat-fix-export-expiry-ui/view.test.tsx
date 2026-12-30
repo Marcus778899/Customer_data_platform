@@ -68,6 +68,20 @@ describe('焦點', () => {
     expect(document.activeElement).toBe(outbound())
   })
 
+  it.each([
+    ['h1', () => h1()],
+    ['「再匯出一次」', () => screen.getByRole('link', { name: '再匯出一次' })],
+  ])('名單到期，焦點在還在畫面上的 %s：不動', async (_, pick) => {
+    const w = await start({ exports: [listAt(T)] })
+    const target = pick()
+    target.focus()
+    expect(document.activeElement).toBe(target)
+    listGone(w)
+    await until(T + 2 * SEC)
+    seesListExpired()
+    expect(document.activeElement).toBe(target)
+  })
+
   it('製作中變成做好了：不搶焦點', async () => {
     const w = await start({ exports: [preparing()], events: [] })
     blur()
@@ -122,14 +136,15 @@ describe('讀屏', () => {
     expect(said()).not.toContain(CSV_SAY)
   })
 
-  it('在背景時兩個都過了，回來：唸名單到期', async () => {
+  it('在背景時兩個都過了，回來：只唸名單那句', async () => {
     const w = await start({ exports: [both()] })
     await visibility('hidden')
     listGone(w)
     await until(T + 5 * MIN)
     await visibility('visible')
     await advance(500)
-    expect(said().join('')).toContain(LIST_SAY)
+    expect(said()).toContain(LIST_SAY)
+    expect(said().join('')).not.toContain(CSV_SAY)
   })
 
   it('打開時就已到期：不唸', async () => {

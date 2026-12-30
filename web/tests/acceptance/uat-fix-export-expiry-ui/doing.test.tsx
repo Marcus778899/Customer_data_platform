@@ -236,7 +236,9 @@ describe('不確定有沒有放進去：不自動讀', () => {
     await advance(500)
     const at = serve(w)
     csvGone(w)
-    await advance(31 * SEC)
+    await advance(28 * SEC)
+    expect(at).toHaveLength(0)
+    await advance(3 * SEC)
     expect(at).toHaveLength(1)
     seesCsvExpired()
   })
@@ -350,7 +352,9 @@ describe('手動重讀還沒回來時到期', () => {
     await read.release()
     const at = serve(w)
     csvGone(w)
-    await advance(31 * SEC)
+    await advance(29 * SEC)
+    expect(at).toHaveLength(0)
+    await advance(2 * SEC)
     expect(at).toHaveLength(1)
     seesCsvExpired()
   })
@@ -374,7 +378,9 @@ describe('手動重讀還沒回來時到期', () => {
     expect(document.body.textContent).toContain('沒有更新到，這裡是先前讀到的內容。')
     const at = serve(w)
     csvGone(w)
-    await advance(31 * SEC)
+    await advance(29 * SEC)
+    expect(at).toHaveLength(0)
+    await advance(2 * SEC)
     expect(at).toHaveLength(1)
     seesCsvExpired()
   })
@@ -392,6 +398,57 @@ describe('手動重讀還沒回來時到期', () => {
     expect(screen.getByRole('button', { name: '重新計算中…' })).toBeTruthy()
     await read.release()
     expect(document.body.textContent).not.toContain('沒有更新到')
+  })
+})
+
+describe('手動重讀不算次數', () => {
+  const recount = () => click(screen.getByRole('button', { name: '再算一次' }))
+
+  it('到期前手動讀過一次：到期後自動讀仍有 4 次', async () => {
+    const w = await start({ exports: [csvAt(T)], suppressedSince: null })
+    const at = serve(w)
+    await until(T - 40 * SEC)
+    await recount()
+    expect(at).toHaveLength(1)
+    await until(T + 10 * MIN)
+    expect(at).toHaveLength(5)
+  })
+
+  it('重試中手動讀一次：自動讀仍有 4 次，下一次在手動那次結束 30 秒後', async () => {
+    const w = await start({ exports: [csvAt(T)], suppressedSince: null })
+    const at = serve(w)
+    await until(T + 10 * SEC)
+    expect(at).toHaveLength(1)
+    await recount()
+    expect(at).toHaveLength(2)
+    await until(T + 10 * MIN)
+    expect(at).toHaveLength(5)
+    expect(at[2] - at[1]).toBeGreaterThanOrEqual(30 * SEC)
+    expect(at[2] - at[1]).toBeLessThanOrEqual(31 * SEC)
+  })
+})
+
+describe('自動重讀回 404：換成「找不到這份名單」', () => {
+  const gone = () => problem(404, 'EXPORT_NOT_FOUND')
+  const seesNotFound = () => {
+    expect(h1().textContent).toBe('找不到這份名單')
+    expect(document.body.textContent).toContain('網址可能打錯了。匯出紀錄不會刪除，從清單可以找到。')
+    expect(screen.getByRole('link', { name: '看匯出紀錄' }).getAttribute('href')).toBe('/exports')
+    expect(document.activeElement).toBe(h1())
+    expect(screen.queryByRole('button', { name: /下載 CSV|放給一個帳號/ })).toBeNull()
+  }
+
+  it.each([
+    ['到期後第一次', 1],
+    ['重試中', 2],
+  ])('%s', async (_, n) => {
+    const w = await start({ exports: [csvAt(T)] })
+    const at = serve(w, (i) => (i === n ? gone() : json({ export: w.get(), suppressed_since: 3 })))
+    await until(T + 40 * SEC)
+    expect(at).toHaveLength(n)
+    seesNotFound()
+    await until(T + 5 * MIN)
+    expect(at).toHaveLength(n)
   })
 })
 

@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 /**
  * 到期自己重讀（docs/ui/uat-fix-v0.5.0.md 2.3、F-14）：什麼時候讀、讀幾次。
+ * 規格沒寫清楚的 8 處照 .agent/reports/uat-fix-export-expiry-ui.decisions.md（下面寫「裁定 N」）。
+ * 次數：每個期限自動讀最多 4 次；打開頁面、手動重讀、切換分頁都不算；
+ * 兩次自動讀之間、以及到期後的任何一次讀取之後，至少隔 30 秒。
  *
  * 窮舉表。代號後面是測試所在的檔：R = 本檔，D = doing.test.tsx，V = view.test.tsx。
  *
@@ -15,10 +18,11 @@
  * | 已到期                     | R 邊界 |
  * | 後端還說可以用：第 1～4 次 | R 重試 |
  * | 用完之後（含再切分頁）     | R 重試、R 切換 |
+ * | CSV 用完後改排名單期限（裁定 1）：一直可用、一直斷線 | R 用完改排名單 |
  * | 換下一個期限重新算         | R 接著到 |
  * | 逾時、斷線、500            | R 讀失敗（也算一次、畫面照舊）；中途成功 R 讀失敗 |
  * | 401、403                   | D 沒開對話框／開著沒送過／正在送出 |
- * | 404                        | 不測：規格「畫面照舊」跟既有的「找不到就換整頁」衝突，待裁定 |
+ * | 404（裁定 2）：第一次、重試中 | D 換成找不到 |
  *
  * 三、當下在做什麼 × 誰到期
  * |                        | CSV | 名單 |
@@ -32,20 +36,20 @@
  * | 不確定解除之後         | D：到期前解除、到期後重讀仍可用、再試一次成功 | D：到期後重讀得到已到期 |
  * | 準備下載…              | D   | D |
  * | 手動重讀還沒回來       | D（成功、已過期、失敗、自動那次先失敗） | 不測：同一顆按鈕同一條路 |
+ * | 手動重讀不算次數（裁定 5）| D：到期前、重試中各按一次 | 不測：次數的算法不分期限 |
  * | 製作中 → 做好          | D、V | 不測：剛做好的名單 180 天後才到期 |
  * | 回應剛到、畫面未更新完 | D：切分頁 | D：按 Esc、切分頁 |
  *
  * 四、打開時就已經過期／沒有做成
  * | CSV 已過期 → 只排名單期限 | R、V |
  * | 名單已到期、沒有做成      | R 不用排（不重讀） |
- * | 瀏覽器時鐘較快、打開時已過期限但後端說可以用 | R 時鐘（只驗次數上限與間隔，第一次多快讀規格沒寫） |
- * | 瀏覽器時鐘較慢            | 不測：規格沒寫（計時器到之前不會知道） |
+ * | 瀏覽器時鐘較快、打開時已過期限但後端說可以用（裁定 6） | R 時鐘（CSV、名單） |
+ * | 瀏覽器時鐘較慢            | 不測（裁定 8：不處理；按下去時後端會擋並寫原因，是既有行為） |
  *
  * 五、其他：超過 24 小時分段、超過 24.8 天、離開頁面、清單頁不自己換（都在 R）；焦點、讀屏、「還有多久」（V）。
+ *     焦點在還在畫面上的東西時不動（裁定 3）：V 焦點。兩個一起換只唸名單那句（裁定 7）：V 讀屏。
+ *     背景回來、上一次讀取在到期前且不到 30 秒 → 馬上讀（裁定 4）：R 背景。
  *     離開頁面只驗「不再讀」：「還有多久」的計時器有沒有清掉，使用者看不到。
- *
- * 不確定、沒有測（待裁定）：背景回來但最後一次讀取是到期「前」且不到 30 秒；手動重讀算不算在 3 次裡；
- * CSV 的 3 次用完之後名單期限要不要另排。
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -187,6 +191,40 @@ describe('接著到：各算各的期限與次數', () => {
   })
 })
 
+describe('CSV 的次數用完：改排名單期限', () => {
+  const T2 = T + 5 * MIN
+  const make = () => csvAt(T, { expires_at: iso(T2) })
+  const usable = (w: Parameters<typeof serve>[0]) => () => json({ export: w.get(), suppressed_since: 3 })
+
+  it.each(['一直說可以用', '一直斷線'])('後端%s：名單期限到了再讀，讀到到期就換', async (kind) => {
+    const w = await start({ exports: [make()] })
+    let broken = kind === '一直斷線'
+    const at = serve(w, () => (broken ? offline() : usable(w)()))
+    await until(T2 - SEC)
+    expect(at).toHaveLength(4)
+    listGone(w)
+    broken = false
+    await until(T2 + 2 * SEC)
+    expect(at).toHaveLength(5)
+    expect(at[4]).toBeGreaterThanOrEqual(T2 + SEC)
+    expect(at[4]).toBeLessThanOrEqual(T2 + 1500)
+    seesListExpired()
+    await until(T2 + 5 * MIN)
+    expect(at).toHaveLength(5)
+  })
+
+  it.each(['一直說可以用', '一直斷線'])('後端%s到名單期限之後：名單也讀 4 次就停', async (kind) => {
+    const w = await start({ exports: [make()] })
+    const at = serve(w, () => (kind === '一直斷線' ? offline() : usable(w)()))
+    await until(T2 + 10 * MIN)
+    expect(at).toHaveLength(8)
+    expect(at[4]).toBeGreaterThanOrEqual(T2 + SEC)
+    expect(at[4]).toBeLessThanOrEqual(T2 + 1500)
+    every30(at.slice(0, 4))
+    every30(at.slice(4))
+  })
+})
+
 describe('分頁在背景', () => {
   it.each(WHO)('%s：背景不讀；到期後回來馬上讀', async (_, make, gone, sees) => {
     const w = await start({ exports: [make()] })
@@ -242,7 +280,22 @@ describe('分頁在背景', () => {
     expect(at).toHaveLength(2)
   })
 
-  it('離上一次讀不到 30 秒就回來：不馬上讀，之後照讀', async () => {
+  it('上一次讀取在到期前、不到 30 秒（打開那次）：回來照樣馬上讀', async () => {
+    const due = NOW + 10 * SEC
+    const w = await start({ exports: [csvAt(due)] })
+    const at = serve(w)
+    await until(NOW + 5 * SEC)
+    await visibility('hidden')
+    csvGone(w)
+    await until(NOW + 20 * SEC)
+    expect(at).toHaveLength(0)
+    await visibility('visible')
+    await advance(500)
+    expect(at).toHaveLength(1)
+    seesCsvExpired()
+  })
+
+  it('到期後讀過、不到 30 秒就回來：不馬上讀，之後照讀', async () => {
     const w = await start({ exports: [csvAt(T)] })
     const at = serve(w)
     await until(T + 2 * SEC)
@@ -368,10 +421,13 @@ describe('不用排的狀態、離開頁面、清單頁', () => {
     expect(w.count('GET', ONE)).toBe(0)
   })
 
-  it('瀏覽器時鐘較快（打開時已過期限，後端說可以用）：有限次數、每次隔 30 秒，不會一直讀', async () => {
+  it.each([
+    ['CSV', () => csvAt(NOW - 10 * SEC)],
+    ['名單', () => listAt(NOW - 10 * SEC)],
+  ])('瀏覽器時鐘較快（打開時 %s 已過期限，後端說可以用）：30 秒內不讀，之後最多自動讀 4 次', async (_, make) => {
     const at: number[] = []
     open({
-      exports: [csvAt(NOW - 10 * SEC)],
+      exports: [make()],
       before: (w) => {
         w.on('GET', ONE, () => {
           at.push(Date.now())
@@ -381,10 +437,12 @@ describe('不用排的狀態、離開頁面、清單頁', () => {
     })
     await ready()
     vi.setTimerTickMode('manual')
+    expect(at).toHaveLength(1)
+    await until(at[0] + 29 * SEC)
+    expect(at).toHaveLength(1)
     await until(NOW + 10 * MIN)
-    // 打開那一次＋到期後的讀取（第一次＋最多 3 次重試）
-    expect(at.length).toBeGreaterThanOrEqual(4)
-    expect(at.length).toBeLessThanOrEqual(5)
-    for (let i = 2; i < at.length; i++) expect(at[i] - at[i - 1]).toBeGreaterThanOrEqual(30 * SEC)
+    // 打開那一次（不算）＋ 4 次
+    expect(at).toHaveLength(5)
+    every30(at)
   })
 })
