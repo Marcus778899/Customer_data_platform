@@ -48,9 +48,9 @@ const withNode = (n?: N): Def => {
   if (n) d.nodes.push(n)
   return d
 }
-const rows = async () => {
-  await screen.findByRole('table', {}, { timeout: 10000 })
-  return within(screen.getByRole('table'))
+const rows = async (name: RegExp = /^節點/) => {
+  const table = await screen.findByRole('table', { name }, { timeout: 10000 })
+  return within(table)
     .getAllByRole('row')
     .slice(1)
     .map((r) => within(r).getAllByRole('cell').map((c) => c.textContent ?? ''))
@@ -63,9 +63,7 @@ const onlyRow = async () => {
 const unchanged = () =>
   waitFor(
     () => {
-      const text = flat(document.querySelector('main'))
-      expect(text).toContain('修改 0 個節點')
-      expect(text).toContain('節點沒有變更（可能只改了旅程設定或名稱）。')
+      expect(flat(document.querySelector('main'))).toContain('旅程設定、節點、下一步都跟 v3 一樣。')
       expect(screen.queryByRole('table')).toBeNull()
     },
     { timeout: 10000 },
@@ -112,7 +110,7 @@ describe('差異表的寫法', () => {
     ['受眾入口・改多久', aud(), aud({ debounce: 'P30D' }),
       `進入受眾「${NAME.value}」時（第 3 版），1 天內再回來不算重新進入`, `進入受眾「${NAME.value}」時（第 3 版），30 天內再回來不算重新進入`],
     ['兩個沒啟用的事件', wait({ event_name: 'checkout_done' }), wait({ event_name: 'paid_done' }),
-      '最多 1 天，事件（還沒啟用的事件）', `最多 1 天，事件（還沒啟用的事件）${SAME}`],
+      '最多 1 天，事件（還沒啟用的事件 1）', '最多 1 天，事件（還沒啟用的事件 2）'],
   ]
   it.each(CASES)('%s', async (_t, a, b, before, after) => {
     openReview(withNode(b), withNode(a))
@@ -139,9 +137,11 @@ describe('差異表的寫法', () => {
       [`GET /api/v1/audiences/${SEG.value}`]: () => problem(500, 'INTERNAL_ERROR'),
     })
     await waitFor(() => expect(flat(document.querySelector('main'))).toContain(`進入受眾「${NAME.value}」的客戶。`), { timeout: 10000 })
-    const after = (await rows()).map((r) => r[3])
-    expect(after).toContain(`進入受眾「${NAME.value}」時，1 天內再回來不算重新進入`)
-    expect(after).toContain(`在「${NAME.active}」裡（第 1 版）`)
+    // 第一次送審只有「節點｜v1（這次送審）」兩欄
+    const after = (await rows()).map((r) => r[1])
+    // 新增的節點另一行寫下一步（review-diff.md 3.2）
+    expect(after).toContain(`進入受眾「${NAME.value}」時，1 天內再回來不算重新進入下一步：「等一下」`)
+    expect(after).toContain(`在「${NAME.active}」裡（第 1 版）下一步是：「提醒信」否：「流程結束」`)
     expect(flat(document.querySelector('.rv-note'))).toContain('有些受眾現在讀不到')
     expect(flat(document.body)).not.toContain('名稱讀不到')
   })

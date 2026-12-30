@@ -15,7 +15,7 @@
  *   - 旅程頁以 `JourneyDetail`（含 `review_status`、`latest_review`）決定按鈕；核准／退回／撤回用 `latest_review.review_id`。
  *     「核准並發佈 vN」的 N = `latest_version + 1`（= 草稿 revision 的設計稿寫法；fixture 兩者同為 4）。
  *   - 審核頁：變更摘要由前端比對 `GET …/draft` 與 `GET …/versions/<base_version>`（不需新 API）；
- *     比對單位是節點（依 id）：新增＝只在草稿有、刪除＝只在版本有、修改＝同 id 但 name 或 config 不同（outputs 不算，fixture 不動 outputs）。
+ *     節點表的比對單位是節點（依 id）：新增＝只在草稿有、刪除＝只在版本有、修改＝同 id 但名稱、種類、設定或受眾版本不同；outputs 不算修改，另列在下一步表（docs/ui/review-diff.md 第 2 節）。
  *   - 審核紀錄：每筆 `Review` 一列（契約 §3.2 末條），文字「<操作者> <動作>」：核准「核准並發佈 vN」、退回「退回」、撤回「撤回送審」、
  *     送審中「送審」；管理金鑰建立（`submitted_by` null）顯示「管理金鑰 建立 vN」；已停止旅程另併一列「<停止者> 停止旅程」（來自 JourneyDetail）。
  *     不假設時間顯示格式。紀錄列在 `ol > li`（排除麵包屑 nav 與有 aria-label 的版本流程）。
