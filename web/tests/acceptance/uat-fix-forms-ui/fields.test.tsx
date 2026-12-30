@@ -6,7 +6,7 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  chip, field, json, mockApi, openEvents, openFields, openProps, problem, reset, row, seedEvents, seedFields, tab, user,
+  chip, field, json, mockApi, openEvents, openFields, openProps, problem, reset, row, rows, seedEvents, seedFields, tab, user,
   type Api, type Call, type Field,
 } from '../field-registry-ui/fixtures'
 
@@ -22,18 +22,21 @@ const rule = (f: Field, status: 'ACTIVE' | 'REMOVED' = 'ACTIVE') => ({
   active_count: 3, created_by: null, created_at: '2026-12-20T06:00:00Z', removed_by: null,
   removed_at: status === 'REMOVED' ? '2026-12-21T06:00:00Z' : null,
 })
-const used = () => field('used_flag', { display_name: '有人用', used_by_count: { audiences: 4, journeys: 2 } })
-const unused = () => field('unused_flag', { display_name: '沒人用' })
+const used = () => field('tier_hit', { display_name: '有人用', used_by_count: { audiences: 4, journeys: 2 } })
+const unused = () => field('plain_flag', { display_name: '沒人用' })
 const world = () => mockApi({ fields: [used(), unused()], events: [] })
 const rules = (api: Api, reply: (c: Call) => Response | Promise<Response>) => {
   api.override = (c) => (c.method === 'GET' && c.path === RULES ? reply(c) : null)
 }
 const active = (items: unknown[]) => (c: Call) => json({ items: (c.query.get('status') ?? 'ACTIVE') === 'ACTIVE' ? items : [] })
 
-const cell = async (code: string) => (await row(code)).querySelector<HTMLElement>('td[data-label="用在"]')!
-const reads = async (code: string, want: string) => {
-  await waitFor(async () => expect((await cell(code)).textContent).toBe(want))
-}
+const cellIn = (r: HTMLElement) => r.querySelector<HTMLElement>('td[data-label="用在"]')!
+const cell = async (code: string) => cellIn(await row(code))
+const reads = (code: string, want: string) =>
+  waitFor(() => {
+    expect(rows(code)).toHaveLength(1)
+    expect(cellIn(rows(code)[0]).textContent).toBe(want)
+  })
 const link = async (code: string) => within(await cell(code)).queryByRole('link')
 
 describe('F-15 用在', () => {
@@ -41,9 +44,9 @@ describe('F-15 用在', () => {
     const api = world()
     rules(api, active([rule(used()), rule(unused())]))
     await openFields(user())
-    await reads('used_flag', '4 個受眾、2 個旅程、退訂欄位')
-    await reads('unused_flag', '退訂欄位')
-    for (const code of ['used_flag', 'unused_flag']) {
+    await reads('tier_hit', '4 個受眾、2 個旅程、退訂欄位')
+    await reads('plain_flag', '退訂欄位')
+    for (const code of ['tier_hit', 'plain_flag']) {
       const a = (await link(code))!
       expect(a.textContent).toBe('退訂欄位')
       expect(a.getAttribute('href')).toBe('/fields?tab=opt-out')
@@ -54,25 +57,25 @@ describe('F-15 用在', () => {
     const api = world()
     rules(api, active([]))
     await openFields(user())
-    await reads('used_flag', '4 個受眾、2 個旅程')
-    await reads('unused_flag', '還沒用到')
-    expect(await link('unused_flag')).toBeNull()
+    await reads('tier_hit', '4 個受眾、2 個旅程')
+    await reads('plain_flag', '還沒用到')
+    expect(await link('plain_flag')).toBeNull()
   })
 
   it('移除過的退訂欄位不算', async () => {
     const api = world()
     rules(api, (c) => json({ items: c.query.get('status') === 'REMOVED' ? [rule(used(), 'REMOVED'), rule(unused(), 'REMOVED')] : [] }))
     await openFields(user())
-    await reads('used_flag', '4 個受眾、2 個旅程')
-    await reads('unused_flag', '還沒用到')
+    await reads('tier_hit', '4 個受眾、2 個旅程')
+    await reads('plain_flag', '還沒用到')
   })
 
   it('讀取中：清單先畫，只有「用在」那一格放骨架，不先寫「還沒用到」', async () => {
     const api = world()
     rules(api, hang)
     await openFields(user())
-    for (const code of ['used_flag', 'unused_flag']) {
-      await waitFor(async () => expect((await cell(code)).textContent).toContain('載入中'))
+    for (const code of ['tier_hit', 'plain_flag']) {
+      await waitFor(() => expect(cellIn(rows(code)[0]).textContent).toContain('載入中'))
       const c = await cell(code)
       expect(c.textContent).toBe('載入中')
       expect(c.querySelector('.sr')!.textContent).toBe('載入中')
@@ -90,8 +93,8 @@ describe('F-15 用在', () => {
     const api = world()
     rules(api, reply)
     await openFields(user())
-    await reads('unused_flag', '沒有受眾和旅程用到')
-    await reads('used_flag', '4 個受眾、2 個旅程')
+    await reads('plain_flag', '沒有受眾和旅程用到')
+    await reads('tier_hit', '4 個受眾、2 個旅程')
   })
 
   it('切回這個分頁會重讀', async () => {
@@ -100,11 +103,11 @@ describe('F-15 用在', () => {
     rules(api, (c) => active(items)(c))
     const u = user()
     await openFields(u)
-    await reads('unused_flag', '還沒用到')
+    await reads('plain_flag', '還沒用到')
     await u.click(tab('事件'))
     items = [rule(unused())]
     await u.click(tab('客戶欄位'))
-    await reads('unused_flag', '退訂欄位')
+    await reads('plain_flag', '退訂欄位')
   })
 
   it('事件屬性的「用在」沒有這件事，不等退訂欄位', async () => {
