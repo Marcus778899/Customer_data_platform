@@ -189,7 +189,7 @@
 | ratify-forms-ui | frontend | done | 0 | PR #500 |
 | ratify-trace-ui | frontend | done | 0 | PR #498 |
 | uat-fix-ui | designer | done | 2 | PR #505 |
-| uat-fix-journey-ui | frontend | in-progress | 1 | PR #514（da06398）：qa PASS、architect APPROVE；等 #518 合併後同步、CI 綠就合併 |
+| uat-fix-journey-ui | frontend | done | 1 | PR #514 |
 | uat-fix-forms-ui | frontend | in-progress | 0 | PR #515（e7c9255）：qa PASS、architect APPROVE，已同步；等 CI 綠就合併 |
 | review-diff-ui | designer | done | 1 | PR #513 |
 | deps-minimatch-vuln-fix | frontend | done | 0 | PR #518 |
