@@ -196,6 +196,7 @@
 | uat-fix-export-expiry-ui | frontend | done | 0 | PR #522 |
 | review-diff-web | frontend | done | 1 | PR #526 |
 | uat-fix-followups | frontend | done | 0 | PR #525 |
+| uat-fix-round2-ui | frontend | in-progress | 0 | qa 寫驗收測試中（F-24～F-32 九項） |
 
 ## 卡住／待甲方決定
 
@@ -399,6 +400,7 @@
 - uat v0.5.0 重測一（docs/uat/v0.5.0.md 檔尾）：F-1～F-23 沒有仍在的；新發現 blocker 0、major 3（F-25 再等一輪被線劃過、F-27 被略過時被截斷、F-29 鎖住的畫布已選那格仍藍底）、minor 5（F-24、F-26、F-28、F-30、F-31）。九個舊問題 #351 #354 #355 #356 #361～#365 判可以關，請甲方關。等剩下的 R5、R3 第 1、2、7 項、R7 測完，合成一張前端單修；另看 F-29 那張截圖：畫布教學提示捲動後蓋在上方選單列上
 - uat v0.5.0 重測一續（docs/uat/v0.5.0.md 檔尾）：後端斷線時送審、匯出、放行不會重複送出；新發現 F-32 major（768 畫布提示蓋在選單列上）。PR #525 三點沒驗到（網頁服務還是舊內容），併入重測二並先重啟網頁服務。F-24～F-32 合成一張 uat-fix-round2-ui（草稿在 .agent/reports/drafts/），等 PR #526 合併後開。重測二另補：黃、藍訊息框、六位數人數、手機名單真的送出、RabbitMQ 停住時的送審與放行、欄位管理長欄名
 - 下一張 designer 單：review-diff-web 第 2 輪審查新建議 9、10（.agent/reports/review-diff-web.review.md 第 3 節，規格 2.4 補三種寫法、空的群組與只有空白的值）；下一張動到審核頁的前端單：同檔新建議 11、第 4 節沒做的 3、5，與 .agent/reports/review-diff-web.qa.md 的建議。工具摩擦（2026-12-30）：ae pr merge 在 git pull 時網路斷線，合併其實成功、本機分支先被 hook 清掉，再跑一次會報 unknown revision，但 develop 已更新、狀態已記成合併，不用再處理。另：ae task amend 只有放在 drafts/ 的檔能改負責檔案範圍
+- uat v0.5.0 重測二前段（docs/uat/v0.5.0.md 檔尾）：審核頁 S1～S3 全部 PASS。F-33 併入 uat-fix-round2-ui；F-34（major，v0.3.0 就有：旅程頁與旅程進度頁的流程圖沒標是／否，規格 journey-platform.md 43 行有寫）等甲方決定放 v0.5.0 或 v0.6.0。uat-fix-round2-ui 另加：旅程進度頁「接下來」只列確定會走到的步驟（#301 F-53）、停在等事件時的摘要句。最後一輪 uat 還要補：匯出單筆頁到期、黃藍訊息框、六位數人數、手機名單真的送出、RabbitMQ 停住時的送審與放行、長欄名、受眾換版本那一句
 
 ## 注意事項（踩過的坑）
 
