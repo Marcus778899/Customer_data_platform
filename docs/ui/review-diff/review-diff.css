@@ -9,25 +9,32 @@
 
 /* 2 總覽下面的句子 */
 .rv-changes > p { max-width: 64ch; margin: 0 0 var(--space-3); text-wrap: pretty; }
+.rv-changes > :last-child { margin-bottom: 0; }
+.rv-changes > .adv { margin-top: var(--space-4); }
 
 /* 3 三張表：同一組欄寬，v3、v4 兩欄上下對齊 */
 .rv-changes > .scroll { margin-top: var(--space-5); }
 table.rv-diff caption { font-weight: 600; }
+/* 長句子照欄寬排滿，不平均分行（平均分行會把詞切斷）；「」裡的名稱、「範本 X」、A/B 的一組各是一個單位，放不下才在裡面折 */
+table.rv-diff td { text-wrap: pretty; }
+.rv-keep { display: inline-block; max-width: 100%; }
 .rv-next { margin: var(--space-2) 0 0; }
 .rv-next p { margin: 0; }
+.rv-k { color: var(--color-text-muted); font-size: var(--text-sm); }
 .rv-next ul, .rv-lines { margin: 0; padding-left: 1.25em; }
 .rv-lines li + li, .rv-next li + li { margin-top: var(--space-1); }
 .rv-lines .rv-remark { list-style: none; margin-left: -1.25em; }
-.rv-desc td + td { white-space: pre-line; }
 @media (min-width: 641px) {
   table.rv-diff th:first-child { width: 8em; }
   table.rv-diff th:nth-child(2) { width: 7em; }
+  table.rv-diff.rv-exit th:is(:first-child, :nth-child(2)) { width: 7.5em; }
   table.rv-diff.rv-set th:first-child { width: 15em; }
   table.rv-diff.rv-set th:nth-child(2) { width: auto; }
   table.rv-diff.rv-first th:first-child { width: 15em; }
   table.rv-diff.rv-first th:nth-child(2) { width: auto; }
   table.rv-diff:is(.rv-set, .rv-first, .rv-exit) td:nth-child(2) { white-space: normal; }
 }
+table.rv-diff.rv-set .rv-desc td:nth-child(n + 2) { white-space: pre-line; } /* 描述保留換行；要壓過上面那一條 */
 /* 夠寬時放得下一般的節點名稱、「同一位客戶可以再次進入嗎？」、A/B 的組名；v3、v4 兩欄仍對齊（13＋7＝10＋10＝20） */
 @media (min-width: 1024px) {
   table.rv-diff th:first-child { width: 13em; }
