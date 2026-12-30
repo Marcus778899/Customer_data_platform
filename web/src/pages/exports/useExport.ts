@@ -12,8 +12,8 @@ const AFTER_DUE_MS = 1000
 const RETRY_MS = 30_000
 /** 每個期限最多自動讀幾次：到期那次，加後端還說可以用時的 3 次 */
 const AUTO_READS = 4
-/** setTimeout 一次最多等多久，超過就分段 */
-const MAX_WAIT_MS = 86_400_000
+/** setTimeout 一次最多等多久，超過就分段。電腦休眠時計時器不走，分段短一點，醒來後最晚這麼久就會發現到期 */
+const MAX_WAIT_MS = 600_000
 
 export interface ReadLog {
   /** 每個期限已經自動讀了幾次 */
