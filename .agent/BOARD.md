@@ -190,10 +190,11 @@
 | ratify-trace-ui | frontend | done | 0 | PR #498 |
 | uat-fix-ui | designer | done | 2 | PR #505 |
 | uat-fix-journey-ui | frontend | done | 1 | PR #514 |
-| uat-fix-forms-ui | frontend | in-progress | 0 | PR #515（e7c9255）：qa PASS、architect APPROVE，已同步；等 CI 綠就合併 |
+| uat-fix-forms-ui | frontend | done | 0 | PR #515 |
 | review-diff-ui | designer | done | 1 | PR #513 |
 | deps-minimatch-vuln-fix | frontend | done | 0 | PR #518 |
-| uat-fix-export-expiry-ui | frontend | in-progress | 0 | PR #522（7e2d814）：驗收 96 條、整套 7416 條全過；qa、architect 同時檢查中 |
+| uat-fix-export-expiry-ui | frontend | done | 0 | PR #522 |
+| review-diff-web | frontend | in-progress | 0 | 驗收測試鎖定 a14aafa（新目錄 415 條，連同改寫的既有檔共 635 條，497 條待轉綠）；frontend 實作中，截圖等 uat 重測一結束再排 |
 
 ## 卡住／待甲方決定
 
@@ -392,6 +393,7 @@
 - uat 重測後若還要開修正單，一起做（都不擋發版；PR #515 的 architect 與 qa 建議，.agent/reports/uat-fix-forms-ui.review.md、.qa.md）：say.ts 的「最近」「未來」改回粗體（跟設計稿一致）；連續兩條的期間都沒填時第二條也要寫缺期間；上傳換編碼清掉訊息補測試。沒有開單就併入 #493。防重複送出集中到 useSubmit.ts、onEnter 的型別、刪掉 say.ts 的 untouched 排進 #493
 - 小單草稿 .agent/reports/drafts/uat-fix-followups.md（fast，取代前一則「uat 重測後若還要開修正單」的前三項），等 PR #515、#522 合併後開，可跟 review-diff-web 同時做。uat 重測匯出到期：做法與 10 項照 .agent/reports/uat-fix-export-expiry-ui.review.md 第 5 節（名單到期要在 uatcdp 直接改期限；第 5 項休眠 agent 測不到，改由單元測試）。下一張 designer 單：到期後舊的下載提示要不要收掉（同檔建議 3、4）
 - 合併順序：設計單含 docs/ui/ 的 .html、.css 時，ae pr merge 不當成只改文件，合併後其他已綠的 PR 都要重新 sync、重跑 CI（2026-12-30 先合 #513，#514、#515、#522 各多跑一輪）。之後有前端 PR 在等合併時，設計單排最後，除非有下一張單在等它
+- uat 重測清單在 .agent/reports/drafts/uat-v0.5.0-retest.md，取代布告欄各處「uat 重測要看」的備註。重測一（旅程、表單、匯出）等 PR #522 合併就做；重測二（審核頁、版面、甲方驗收清單）等 review-diff-web、uat-fix-followups 合併後做
 
 ## 注意事項（踩過的坑）
 
