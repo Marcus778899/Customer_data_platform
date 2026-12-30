@@ -189,8 +189,8 @@
 | ratify-forms-ui | frontend | done | 0 | PR #500 |
 | ratify-trace-ui | frontend | done | 0 | PR #498 |
 | uat-fix-ui | designer | done | 2 | PR #505 |
-| uat-fix-journey-ui | frontend | todo | 0 |  |
-| uat-fix-forms-ui | frontend | todo | 0 |  |
+| uat-fix-journey-ui | frontend | in-progress | 0 | Issue #510；驗收測試鎖定 d81f518（830 條，527 條等實作），frontend 實作中 |
+| uat-fix-forms-ui | frontend | in-progress | 0 | Issue #511；驗收測試鎖定 1fe2156（369 條，227 條等實作），frontend 實作中 |
 | review-diff-ui | designer | todo | 0 |  |
 
 ## 卡住／待甲方決定
@@ -381,6 +381,7 @@
 - 開 uat-fix-journey-ui、uat-fix-forms-ui、uat-fix-export-expiry-ui 時：接點照 uat-fix-ui 第 2 次 architect 審查「開單接點（完整版）」（.agent/tasks/uat-fix-ui.md 檔尾追加），另照仲裁檔第 6 節改三處：旅程類要窮舉的欄距加 48、數字對規格「算好的數字」；點狀線跟實線的檢查排除規格「不處理」列的；「容易漏」加一條「隔壁的距離是連續算的，不是 52 以內就 24」
 - 做 #508 時一起（uat-fix-ui 第 3 次審查建議 5）：findLoops 改成照出口順序走（targetsInOrder），否則存檔再載入後點狀線可能換到另一條。下一張 designer 單順手：docs/ui/canvas-interaction/index.html 423 行的註解指到新規格。工具誤判（2026-12-30）：guard_bash.py 把 architect 用 Bash 讀 task.py 當成執行流程指令擋下
 - 2026-12-30 甲方同意 #502 放進 v0.5.0（範圍已更新）：拆兩張依序做。設計單 review-diff-ui（designer）草稿在 .agent/reports/drafts/review-diff-ui.md、項目清單在同目錄 review-diff-items.md，跟 uat-fix-ui 都改 docs/ui/，等 PR #505 合併後開；前端單等設計合併，而且跟 uat-fix-journey-ui 都改 ReviewPage.tsx，要排在它後面
+- 下一張 designer 單（uat-fix-journey-ui qa）：docs/ui/uat-fix-v0.5.0.md 1.2 說不管哪種按鈕停用都同一種樣子，但樣式沒涵蓋原生 disabled 的 .danger-solid、.link、錯誤框裡的次要按鈕、.hold-bar 裡的按鈕，也沒寫 aria-disabled 的選中分段按鈕、disabled 同時 btn-busy。manager 2026-12-30 核對程式目前沒有這些用法，這張照規格的樣式做，qa 驗證時不算問題；以後要用到再補。注意：$TMPDIR 是所有 agent 共用的，派工時要求各自用專屬子目錄
 
 ## 注意事項（踩過的坑）
 
