@@ -229,7 +229,7 @@ export function HoldDialog({
             h.note
           ) : (
             <>
-              {resolverName(h)}在{friendlyTime(h.resolved_at)} {h.status === 'SKIPPED' ? '略過' : '放行'}了 {num(h.waiting_count)} 人
+              {resolverName(h)} {h.resolved_at ? `${friendlyTime(h.resolved_at)} ` : ''}{h.status === 'SKIPPED' ? '略過' : '放行'}了 {num(h.waiting_count)} 人
               {view.notSent ? '，你這次的操作沒有送出' : ''}。{h.note ? `說明：「${h.note}」` : ''}
             </>
           )}

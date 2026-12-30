@@ -1,6 +1,7 @@
 // 會圈到誰：像帳單一樣把人數算給你看
 import { ApiError } from '../api/client'
 import type { Estimate } from '../api/types'
+import { AppLink } from '../components/AppLink'
 import { LucideIcon } from '../components/LucideIcon'
 import { shortTime } from './time'
 
@@ -19,6 +20,7 @@ export function CountCard({
   note,
   onRetry,
   canSave,
+  locked,
 }: {
   estimate: Estimate | undefined
   error: ApiError | undefined
@@ -29,6 +31,8 @@ export function CountCard({
   note?: string
   onRetry: () => void
   canSave?: boolean
+  /** 條件用到只有管理員能用的欄位、而且看的人不是管理員；savedId = 存過的受眾 */
+  locked?: { savedId?: string }
 }) {
   const invalid = error && (error.status === 400 || error.code === 'AUDIENCE_CYCLE')
   const shown = empty || error ? undefined : estimate
@@ -91,7 +95,20 @@ export function CountCard({
       )}
       {error && !empty && (
         <p className="ct-note err" role="alert">
-          {invalid
+          {invalid && locked ? (
+            <>
+              這個受眾用到只有管理員能用的欄位，這一頁算不出人數。
+              {locked.savedId && (
+                <>
+                  存好的人數請看
+                  <AppLink className="nw" to={`/audience/${encodeURIComponent(locked.savedId)}`}>
+                    受眾頁
+                  </AppLink>
+                  。
+                </>
+              )}
+            </>
+          ) : invalid
             ? '先改好標紅的條件，才能算人數。'
             : isTimeout(error)
               ? `條件太多，算太久了。${canSave ? '條件還在，可以照常儲存；' : ''}稍後再算，或少放幾個條件。`

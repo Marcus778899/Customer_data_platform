@@ -44,8 +44,14 @@ export function DoneTable({ items, more }: { items: readonly EntryHold[]; more: 
                 <small>來自受眾「{h.segment_name}」</small>
               </td>
               <td data-label="處理">
-                {resolverName(h)}
-                {h.resolved_at ? `・${friendlyTime(h.resolved_at)}` : ''}
+                {h.resolved_at ? (
+                  <>
+                    {friendlyTime(h.resolved_at)}
+                    <small>{resolverName(h)}</small>
+                  </>
+                ) : (
+                  resolverName(h)
+                )}
                 {h.note && <small>{h.note}</small>}
               </td>
             </tr>

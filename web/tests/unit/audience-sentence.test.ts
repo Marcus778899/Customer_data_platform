@@ -166,3 +166,31 @@ describe('每年這天：月日＋距離下一次幾天', () => {
     expect(anniversaryText('不是日期', 0, 'Asia/Taipei', true)).toBe('不是日期')
   })
 })
+
+describe('缺哪一格寫哪一格：兩格以上一起缺', () => {
+  const behaviorOf = (over: object) => sentence(group('AND', behavior('a', over, undefined)))
+  it.each<[string, object, string]>([
+    ['次數：沒有比較方式、沒有次數', { occurrence: 'COUNT' }, '「完成訂單」【還沒選比較方式】【還沒填次數】次。'],
+    ['次數：沒有比較方式、有次數', { occurrence: 'COUNT', value: 3 }, '「完成訂單」【還沒選比較方式】3 次。'],
+    ['加總：數字欄位沒選、比較與數值照寫', { occurrence: 'AGGREGATE', aggregation: { function: 'AVG', field: '' }, operator: 'GTE', value: 3 }, '「完成訂單」的【還沒選哪個數字】平均至少 3。'],
+    ['加總：數字欄位沒選、介於缺一邊', { occurrence: 'AGGREGATE', aggregation: { function: 'SUM', field: '' }, operator: 'BETWEEN', value: [1, ''] }, '「完成訂單」的【還沒選哪個數字】加總介於 1 到【還沒填最大】。'],
+    ['幾種：屬性沒選、比較與種數照寫', { occurrence: 'AGGREGATE', aggregation: { function: 'DISTINCT_COUNT', field: '' }, operator: 'GTE' }, '「完成訂單」的【還沒選哪個屬性】至少【還沒填種數】種。'],
+    ['最後一次：不到', { occurrence: 'LAST_OCCURRED', operator: 'WITHIN_LAST' }, '最後一次「完成訂單」不到【還沒填多久】前。'],
+  ])('%s', (_name, over, want) => {
+    expect(behaviorOf(over)).toBe(want)
+  })
+
+  it.each([
+    ['只缺開始', '', '2026-02-01T00:00:00+08:00', '【還沒選開始日】到 2026-01-31 之間做過「完成訂單」。'],
+    ['只缺結束', '2026-01-01T00:00:00+08:00', '', '2026-01-01 到【還沒選結束日】之間做過「完成訂單」。'],
+  ])('指定日期區間%s', (_name, from, to, want) => {
+    expect(sentence(group('AND', behavior('a', KINDS[0], { kind: 'ABSOLUTE', from, to })))).toBe(want)
+  })
+
+  it('兩個期間都沒填完：不影響「相同期間省略」的規則', () => {
+    const empty = { kind: 'RELATIVE', last: '' }
+    expect(sentence(group('AND', behavior('a', KINDS[0], empty), behavior('b', KINDS[0], empty)))).toBe(
+      '最近【還沒填多久】內做過「完成訂單」，而且做過「退貨」。',
+    )
+  })
+})

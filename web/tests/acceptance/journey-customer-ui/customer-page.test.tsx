@@ -106,7 +106,10 @@ describe('客戶頁：基本資料', () => {
     expect(dd('note').textContent).toContain('***')
     expect(within(dd('note')).queryByText('已遮罩')).toBeNull()
     expect(within(dd('tier')).queryByText('已遮罩')).toBeNull()
-    expect(bodyText()).toContain('遮罩值無法解除')
+    expect(bodyText()).toContain('標「已遮罩」的值，在這個平台上看不到完整內容，也不能複製。')
+    // uat-fix B-10：拿掉講實作的舊說明
+    expect(bodyText()).not.toContain('白名單')
+    expect(bodyText()).not.toContain('遮罩值無法解除')
     expect(within(emailRow).queryByRole('button')).toBeNull()
   })
 

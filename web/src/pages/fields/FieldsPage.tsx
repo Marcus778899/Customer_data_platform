@@ -1,5 +1,6 @@
 // 欄位管理（客戶欄位／事件兩個頁籤；docs/ui/audience.md fm-list、fm-events）
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
+import { listSuppressionRules } from '../../api/client'
 import { useAuth } from '../../auth'
 import { AppLink } from '../../components/AppLink'
 import { FlashBar } from '../../components/Flash'
@@ -7,6 +8,7 @@ import { Crumbs } from '../../components/Shell'
 import { Badge, ErrorBox, Skeleton } from '../../components/ui'
 import { friendlyTime } from '../../canvas/Banners'
 import type { Loc } from '../../router'
+import { useFetch } from '../../useFetch'
 import { Dialogs } from './Dialogs'
 import { EmptyState } from './EmptyState'
 import { EventTable } from './EventTable'
@@ -35,10 +37,17 @@ function FieldsList({ loc }: { loc: Loc }) {
   const dict = useDictionary()
   const actions = useActions(dict.reload)
   const { fields, events } = dict
+  // 每次切回客戶欄位都重讀；清單先畫，不等這一份
+  const loadRules = useMemo(() => (tab === 'profile' ? () => listSuppressionRules('ACTIVE') : null), [tab])
+  const rules = useFetch(loadRules)
+  const optOut = rules.data ? new Set(rules.data.items.map((r) => r.field_id)) : rules.error ? 'unknown' : 'loading'
 
   const profile = fields?.filter((f) => f.scope === 'PROFILE')
   const profilePending = profile?.filter((f) => f.status === 'PENDING').length ?? 0
   const eventPending = events && fields ? pendingEventCount(events, fields) : 0
+  const newEvents = events?.filter((e) => e.status === 'PENDING').length ?? 0
+  // 分頁上的數字扣掉新事件，剩下的是清單上事件帶的新屬性
+  const pendingProps = eventPending - newEvents
   const addField = () => actions.setOpen({ kind: 'field', target: { mode: 'new', scope: 'PROFILE' } })
   const addEvent = () => actions.setOpen({ kind: 'event', event: null })
 
@@ -77,7 +86,7 @@ function FieldsList({ loc }: { loc: Loc }) {
         <>
           <PendingSection what="欄位" items={pendingFields(profile, actions)} busy={actions.busy} />
           <StatusChips value={filter} href={(f) => listPath(tab, f)} />
-          <FieldTable fields={profile} what="欄位" filter={filter} actions={actions} />
+          <FieldTable fields={profile} what="欄位" filter={filter} actions={actions} optOut={optOut} />
         </>
       )
   } else {
@@ -112,6 +121,9 @@ function FieldsList({ loc }: { loc: Loc }) {
                 onConfirm: () => actions.setOpen({ kind: 'confirmEvent', event: e }),
               }))}
           />
+          {pendingProps > 0 && (
+            <p className="muted">{`${newEvents > 0 ? '另外有' : '有'} ${pendingProps} 個新屬性等你確認，在「屬性」欄標著「待確認」的事件裡。`}</p>
+          )}
           <StatusChips value={filter} href={(f) => listPath(tab, f)} />
           <EventTable events={events} fields={fields} filter={filter} actions={actions} />
         </>

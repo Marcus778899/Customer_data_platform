@@ -1,4 +1,4 @@
-// 白話句：依條件與顯示名稱產生（audience.md：API 不回，前端自己寫）。沒填的地方寫「還沒填」
+// 白話句：依條件與顯示名稱產生（audience.md：API 不回，前端自己寫）。缺哪一格就在那一格寫【還沒…】，前後文照留
 import type { EventDefinition, FieldDefinition } from '../api/types'
 import type { AttributeDraft, BehaviorDraft, DefinitionDraft, Draft, GroupDraft, Period } from './draft'
 import { parseNumber } from './draft'
@@ -27,8 +27,10 @@ export const sentenceText = (s: Sentence) => plain(s.main) + plain(s.ex)
 
 const t = (text: string): Part => ({ t: text })
 const b = (text: string): Part => ({ t: text, b: true })
-const GAP: Part = { t: '還沒填', gap: true }
-const fill = (text: string, wrap: (s: string) => Part = b) => (text ? wrap(text) : GAP)
+const gap = (what: string): Part => ({ t: `【${what}】`, gap: true })
+const fill = (text: string, what: string, wrap: (s: string) => Part = b) => (text ? wrap(text) : gap(what))
+/** 夾在兩格中間的字：只有填好的值旁邊才空一格，【】旁邊不空 */
+const mid = (word: string, left: string, right: string) => `${left ? ' ' : ''}${word}${right ? ' ' : ''}`
 
 export const fieldName = (f: FieldDefinition | undefined) => f?.display_name ?? '（未知欄位）'
 export const eventName = (e: EventDefinition | undefined) => e?.display_name ?? '（未知事件）'
@@ -67,13 +69,22 @@ export function rangeText(from: string, to: string, zone: string): { from: strin
 
 function attributeParts(d: AttributeDraft, names: Names, event?: string): Part[] {
   const field = d.field ? names.field(d.field, event) : undefined
-  if (!d.field) return [t('某個欄位'), GAP]
+  if (!d.field) return [gap(event ? '還沒選屬性' : '還沒選欄位')]
   const name = `「${fieldName(field)}」`
   const op = d.operator
   const numeric = field?.data_type === 'NUMBER'
   const value = numeric ? numberText(d.text) : d.text
   const list = d.list.map(quoted)
   const date = d.date ? dateText(d.date, names.zone) : ''
+  const period = periodText(d)
+  const one = (word: string) => [t(`${name}${word}`), fill(value, '還沒填值')]
+  const many = (word: string, values: string, after?: string) => [
+    t(`${name}${word}`),
+    fill(values, '還沒填值'),
+    ...(after ? [t(after)] : []),
+  ]
+  const compare = (word: string) => [t(name), b(mid(word, '', value)), fill(value, '還沒填數字')]
+  const day = (word: string) => [t(`${name}${mid(word, '', date)}`), fill(date, '還沒選日期')]
   switch (op) {
     case 'IS_NOT_NULL':
       return [t(name), b('有填')]
@@ -85,48 +96,54 @@ function attributeParts(d: AttributeDraft, names: Names, event?: string): Part[]
     case 'FALSE':
       return [t(`${name}是`), b(op === 'TRUE' ? '「是」' : '「否」')]
     case 'EQ':
-      return [t(`${name}${numeric ? '' : '是'}`), ...(numeric ? [b('等於 '), fill(value)] : [fill(value)])]
+      return numeric ? compare('等於') : one('是')
     case 'NEQ':
-      return [t(`${name}${numeric ? '' : '不是'}`), ...(numeric ? [b('不等於 '), fill(value)] : [fill(value)])]
+      return numeric ? compare('不等於') : one('不是')
     case 'CONTAINS':
-      return [t(`${name}包含`), fill(value)]
+      return one('包含')
     case 'NOT_CONTAINS':
-      return [t(`${name}不包含`), fill(value)]
+      return one('不包含')
     case 'STARTS_WITH':
-      return [t(`${name}開頭是`), fill(value)]
+      return one('開頭是')
     case 'ENDS_WITH':
-      return [t(`${name}結尾是`), fill(value)]
+      return one('結尾是')
     case 'IN':
-      return [t(`${name}是`), fill(either(list)), t('其中之一')]
+      return many('是', either(list), '其中之一')
     case 'NOT_IN':
-      return [t(`${name}不是`), fill(either(list)), t('其中任何一個')]
+      return many('不是', either(list), '其中任何一個')
     case 'CONTAINS_ANY':
-      return [t(`${name}包含`), fill(either(list)), t('任一個')]
+      return many('包含', either(list), '任一個')
     case 'CONTAINS_ALL':
-      return [t(`${name}全部包含`), fill(list.join('、'))]
+      return many('全部包含', list.join('、'))
     case 'GT':
     case 'GTE':
     case 'LT':
     case 'LTE':
-      return [t(name), b(`${labelOf(NUMBER_COMPARE, op)} `), fill(value)]
+      return compare(labelOf(NUMBER_COMPARE, op))
     case 'BEFORE':
-      return [t(`${name}早於 `), fill(date)]
+      return day('早於')
     case 'AFTER':
-      return [t(`${name}晚於 `), fill(date)]
-    case 'BETWEEN':
-      return numeric
-        ? [t(`${name}介於 `), fill(value), t(' 和 '), fill(numberText(d.max))]
-        : [t(`${name}在 `), fill(date), t(' 到 '), fill(d.date2 ? dateText(d.date2, names.zone) : ''), t(' 之間')]
+      return day('晚於')
+    case 'BETWEEN': {
+      if (numeric) {
+        const max = numberText(d.max)
+        return [t(`${name}${mid('介於', '', value)}`), fill(value, '還沒填最小'), t(mid('和', value, max)), fill(max, '還沒填最大')]
+      }
+      const to = d.date2 ? dateText(d.date2, names.zone) : ''
+      return [t(`${name}${mid('在', '', date)}`), fill(date, '還沒選開始日'), t(mid('到', date, to)), fill(to, '還沒選結束日'), t(mid('之間', to, ''))]
+    }
     case 'WITHIN_LAST':
-      return [t(`${name}在`), fill(periodText(d) && `最近 ${periodText(d)}`), t('內')]
+      return [t(`${name}${mid('在最近', '', period)}`), fill(period, '還沒填多久'), t('內')]
     case 'MORE_THAN_AGO':
-      return [t(name), fill(periodText(d) && `超過 ${periodText(d)}前`)]
+      return [t(name), b(mid('超過', '', period)), fill(period, '還沒填多久'), b('前')]
     case 'WITHIN_NEXT':
-      return [t(`${name}在`), fill(periodText(d) && `未來 ${periodText(d)}`), t('內')]
-    case 'ANNIVERSARY_WITHIN_NEXT':
-      return [t(`每年的${name}在`), fill(d.n && `未來 ${d.n} 天`), t('內')]
+      return [t(`${name}${mid('在未來', '', period)}`), fill(period, '還沒填多久'), t('內')]
+    case 'ANNIVERSARY_WITHIN_NEXT': {
+      const days = d.n && `${d.n} 天`
+      return [t(`每年的${name}${mid('在未來', '', days)}`), fill(days, '還沒填幾天'), t('內')]
+    }
     default:
-      return [t(name), GAP]
+      return [t(name), gap('還沒選比較方式')]
   }
 }
 
@@ -144,43 +161,67 @@ function windowParts(d: BehaviorDraft, names: Names, seen: Seen): Part[] {
   const w = d.time
   if (!WINDOWED.includes(d.measure)) return []
   if (w.kind === 'ALL') return seen.window ? [t('從以前到現在')] : []
-  if (w.kind === 'RELATIVE') return [fill(periodText(w) && `最近 ${periodText(w)}`), t('內')]
+  if (w.kind === 'RELATIVE') {
+    const last = periodText(w)
+    return [t(mid('最近', '', last)), fill(last, '還沒填多久'), t('內')]
+  }
   if (w.kind === 'ABSOLUTE') {
     const r = names.zone ? rangeText(w.from, w.to, names.zone) : { from: w.from.slice(0, 10), to: w.to.slice(0, 10) }
-    return [fill(r.from.replace('T', ' ')), t(' 到 '), fill(r.to.replace('T', ' ')), t(' 之間')]
+    const from = r.from.replace('T', ' ')
+    const to = r.to.replace('T', ' ')
+    return [fill(from, '還沒選開始日'), t(mid('到', from, to)), fill(to, '還沒選結束日'), t(mid('之間', to, ''))]
   }
   const anchor = w.anchor ? `「${fieldName(names.field(w.anchor))}」` : ''
-  return [fill(anchor, t), fill(periodText(w) && `${w.direction === 'AFTER' ? '之後' : '之前'} ${periodText(w)}`), t('內')]
+  const offset = periodText(w)
+  const direction = w.direction === 'AFTER' ? '之後' : '之前'
+  return [fill(anchor, '還沒選哪個日期', t), b(mid(direction, '', offset)), fill(offset, '還沒填多久'), t('內')]
+}
+
+/** 「至少 3 次」「介於 1 到 5」這一段；缺哪一格寫哪一格 */
+function compareParts(d: BehaviorDraft, unit: string, empty: string): Part[] {
+  const value = numberText(d.text)
+  const tail = (last: string) => (unit ? [b(mid(unit, last, ''))] : [])
+  if (d.operator === 'BETWEEN') {
+    const max = numberText(d.max)
+    return [b(mid('介於', '', value)), fill(value, '還沒填最小'), b(mid('到', value, max)), fill(max, '還沒填最大'), ...tail(max)]
+  }
+  const word = d.operator ? b(mid(labelOf(NUMBER_COMPARE, d.operator), '', value)) : gap('還沒選比較方式')
+  return [word, fill(value, empty), ...tail(value)]
 }
 
 function behaviorParts(d: BehaviorDraft, names: Names, skipWindow: boolean, seen: Seen): Part[] {
-  const event = fill(d.event && `「${eventName(names.event(d.event))}」`, t)
+  // 事件沒選：整條只寫這一格
+  if (!d.event) return [gap('還沒選事件')]
+  const event = t(`「${eventName(names.event(d.event))}」`)
   const filter = d.filter ? [t('（只算'), ...groupParts(d.filter, names, d.event), t('）')] : []
   const target = [event, ...filter]
   const window = skipWindow ? [] : windowParts(d, names, seen)
-  const compare = () => {
-    if (d.operator === 'BETWEEN') return `介於 ${numberText(d.text) || '？'} 到 ${numberText(d.max) || '？'}`
-    return d.operator && d.text ? `${labelOf(NUMBER_COMPARE, d.operator)} ${numberText(d.text)}` : ''
-  }
   const field = d.aggField ? fieldName(names.field(d.aggField, d.event)) : ''
+  /** 欄位、比較、數值都還沒有：只寫缺欄位那一格 */
+  const untouched = !field && !d.operator && !d.text
   switch (d.measure) {
     case 'ANY':
       return [...window, t('做過'), ...target]
     case 'NEVER':
       return [...window, t('沒做過'), ...target]
-    case 'COUNT': {
-      const c = compare()
-      return [...window, ...target, c ? b(`${c} 次`) : GAP]
-    }
-    case 'AGGREGATE': {
-      const head = `${field}${labelOf(FUNCTIONS, d.fn)}`
-      const c = compare()
-      return [...window, ...target, t('的'), ...(field && c ? [b(`${head}${c}`)] : [b(field ? head : '某個數字'), GAP])]
-    }
-    case 'DISTINCT': {
-      const c = compare()
-      return [...window, ...target, t('的'), ...(field && c ? [b(`「${field}」${c} 種`)] : [b(field || '某個屬性'), GAP])]
-    }
+    case 'COUNT':
+      return [...window, ...target, ...compareParts(d, '次', '還沒填次數')]
+    case 'AGGREGATE':
+      return [
+        ...window,
+        ...target,
+        t('的'),
+        fill(field, '還沒選哪個數字'),
+        ...(untouched ? [] : [b(labelOf(FUNCTIONS, d.fn)), ...compareParts(d, '', '還沒填數值')]),
+      ]
+    case 'DISTINCT':
+      return [
+        ...window,
+        ...target,
+        t('的'),
+        fill(field && `「${field}」`, '還沒選哪個屬性'),
+        ...(untouched ? [] : compareParts(d, '種', '還沒填種數')),
+      ]
     case 'LAST_OCCURRED':
     case 'FIRST_OCCURRED': {
       const value = periodText(d)
@@ -188,11 +229,13 @@ function behaviorParts(d: BehaviorDraft, names: Names, skipWindow: boolean, seen
       return [
         t(d.measure === 'LAST_OCCURRED' ? '最後一次' : '第一次'),
         ...target,
-        fill(d.operator && value ? `${word} ${value}前` : ''),
+        d.operator ? b(mid(word, '', value)) : gap('還沒選比較方式'),
+        fill(value, '還沒填多久'),
+        b('前'),
       ]
     }
     default:
-      return [...target, GAP]
+      return [...target, gap('還沒選要算什麼')]
   }
 }
 
@@ -200,21 +243,18 @@ export function leafParts(d: Draft, names: Names, skipWindow = false, event?: st
   if (d.kind === 'group') return [t('（'), ...groupParts(d, names, event, seen), t('）')]
   if (d.kind === 'attribute') return attributeParts(d, names, event)
   if (d.kind === 'behavior') return behaviorParts(d, names, skipWindow, seen)
-  return [
-    t(d.member ? '在' : '不在'),
-    fill(d.segmentId && `「${audienceName(names, d.segmentId)}」`),
-    t('裡'),
-  ]
+  return [t(d.member ? '在' : '不在'), fill(d.segmentId && `「${audienceName(names, d.segmentId)}」`, '還沒選受眾'), t('裡')]
 }
 
 function groupParts(g: GroupDraft, names: Names, event?: string, seen: Seen = { window: false }): Part[] {
-  if (!g.children.length) return [GAP]
+  if (!g.children.length) return [gap('這一組還沒有條件')]
   const out: Part[] = g.op === 'NOT' ? [t('不可以是：')] : []
   let previous = ''
   g.children.forEach((c, i) => {
     if (i) out.push(t(g.op === 'OR' ? '，或' : '，而且'))
     // 跟前一個同一個期間就不重複寫
-    const window = c.kind === 'behavior' ? plain(windowParts(c, names, seen)) : ''
+    // 事件沒選的那一條不寫期間，也不影響下一條
+    const window = c.kind === 'behavior' && c.event ? plain(windowParts(c, names, seen)) : ''
     out.push(...leafParts(c, names, window !== '' && window === previous, event, seen))
     if (window) seen.window = true
     previous = window
@@ -225,7 +265,7 @@ function groupParts(g: GroupDraft, names: Names, event?: string, seen: Seen = { 
 /** 一行的說法（列表用）：排除接在分號後面 */
 export function summaryText(draft: DefinitionDraft, names: Names): string {
   const main = draft.root.children.length ? plain(groupParts(draft.root, names)) : ''
-  const excluded = draft.exclusions.map((e) => `「${e.segmentId ? audienceName(names, e.segmentId) : '還沒填'}」`)
+  const excluded = draft.exclusions.map((e) => (e.segmentId ? `「${audienceName(names, e.segmentId)}」` : gap('還沒選受眾').t))
   return `${main}${excluded.length ? `；不包含${excluded.join('、')}` : ''}。`
 }
 
@@ -234,7 +274,11 @@ export function describe(draft: DefinitionDraft, names: Names): Sentence {
   const ex: Part[] = []
   if (draft.exclusions.length) {
     ex.push(t('不包含在'))
-    for (const e of draft.exclusions) ex.push(t('「'), fill(e.segmentId && audienceName(names, e.segmentId)), t('」'))
+    draft.exclusions.forEach((e, i) => {
+      if (i) ex.push(t('、'))
+      if (e.segmentId) ex.push(t('「'), b(audienceName(names, e.segmentId)), t('」'))
+      else ex.push(gap('還沒選受眾'))
+    })
     ex.push(t('裡的人。'))
   }
   return { main, ex }
