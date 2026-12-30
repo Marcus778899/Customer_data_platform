@@ -47,6 +47,14 @@ describe('往左的迴圈', () => {
     const r = route({ x: 800, y: 0 }, { x: 0, y: 0 }, [{ x: 400, y: 0, h: 352 }], 'loop')
     expect(r.mid.y).toBe(388)
   })
+  // 估深度用 44／32 的範圍，隔壁近時實際範圍較窄：只落在兩者之差裡的高卡片不該把底部往下拉
+  it.each([
+    ['右側', 1032],
+    ['左側', 176],
+  ])('%s：底部照實際位置重算', (_side, x) => {
+    const r = route({ x: 800, y: 400 }, { x: 400, y: 400 }, [{ x, y: 400, h: 352 }], 'loop')
+    expect(r.mid.y).toBe(556)
+  })
 })
 
 describe('loopLabel', () => {

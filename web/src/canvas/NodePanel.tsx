@@ -590,7 +590,7 @@ function SplitEditor({ node, cfg }: { node: DefNode; cfg: (p: Record<string, unk
             />
           </label>
           {vs.length > 2 && (
-            <button type="button" className="btn ghost-dark sm" aria-label={v.label.trim() ? `移除「${v.label}」` : `移除第 ${i + 1} 組`} disabled={locked} onClick={(e) => removeSplitAndFocus(e.currentTarget, () => cfg({ variants: vs.filter((_, j) => j !== i) }))}>
+            <button type="button" className="btn ghost-dark sm" aria-label={v.label?.trim() ? `移除「${v.label}」` : `移除第 ${i + 1} 組`} disabled={locked} onClick={(e) => removeSplitAndFocus(e.currentTarget, () => cfg({ variants: vs.filter((_, j) => j !== i) }))}>
               移除
             </button>
           )}
