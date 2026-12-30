@@ -3,7 +3,7 @@ import { previewSuppressionImport } from '../../api/client'
 import type { IdentifierType } from '../../api/types'
 import { useFetch } from '../../useFetch'
 import { BadRows } from './BadRows'
-import { ColumnChooser } from './ColumnChooser'
+import { ColumnChooser, columnCount } from './ColumnChooser'
 import { guessType } from './csv'
 import { FilePicker } from './FilePicker'
 import { nounOf } from './nouns'
@@ -15,11 +15,16 @@ import { useUpload } from './useUpload'
 export function UploadSheet({ onAgain }: { onAgain: () => void }) {
   const csv = useCsvFile()
   const { file } = csv
-  const [picked, setPicked] = useState<{ file: ArrayBuffer; encoding: string; column: number } | null>(null)
-  const [type, setType] = useState<IdentifierType | ''>('')
+  // 使用者選的欄與種類，記著是對哪一次讀出來的內容選的（rows）：換了檔案或編碼就不算數
+  const [picked, setPicked] = useState<{ rows: string[][]; column: number } | null>(null)
+  const [chosen, setChosen] = useState<{ rows: string[][]; type: IdentifierType | '' } | null>(null)
   const [note, setNote] = useState('')
-  // 換了檔案或編碼，原本選的欄不算數
-  const column = file && picked?.file === file.bytes && picked.encoding === file.encoding ? picked.column : null
+  const single = !!file && columnCount(file) === 1
+  const column = !file ? null : picked?.rows === file.rows ? picked.column : single ? 0 : null
+  // 只有一欄時欄名猜得出種類就先選好；勾掉「第一列是欄名」仍照原本認出的欄名猜
+  const guessed = single && (file.detected || file.hasHeader) ? guessType(file.rows[0][0] ?? '') : ''
+  // 沿用上一個檔的種類會把手機號碼記成別種識別碼，那些人仍收得到行銷訊息
+  const type: IdentifierType | '' = file && chosen?.rows === file.rows ? chosen.type : guessed
 
   const values = useMemo(
     () => (file && column !== null ? file.rows.slice(file.hasHeader ? 1 : 0).map((r) => r[column] ?? '') : null),
@@ -35,8 +40,8 @@ export function UploadSheet({ onAgain }: { onAgain: () => void }) {
   const choose = useCallback(
     (index: number) => {
       if (!file) return
-      setPicked({ file: file.bytes, encoding: file.encoding, column: index })
-      setType(file.hasHeader ? guessType(file.rows[0][index] ?? '') : '')
+      setPicked({ rows: file.rows, column: index })
+      setChosen({ rows: file.rows, type: file.hasHeader ? guessType(file.rows[0][index] ?? '') : '' })
       reset()
     },
     [file, reset],
@@ -59,7 +64,21 @@ export function UploadSheet({ onAgain }: { onAgain: () => void }) {
         {done ? (
           <UploadDone done={done} onAgain={onAgain} />
         ) : (
-          <FilePicker csv={csv} disabled={locked}>
+          <FilePicker
+            // 換檔、換編碼：上一次被拒絕的訊息不留在新內容下面
+            csv={{
+              ...csv,
+              choose: (picking) => {
+                reset()
+                return csv.choose(picking)
+              },
+              reread: (encoding) => {
+                reset()
+                csv.reread(encoding)
+              },
+            }}
+            disabled={locked}
+          >
             {file && (
               <ColumnChooser
                 file={file}
@@ -73,7 +92,7 @@ export function UploadSheet({ onAgain }: { onAgain: () => void }) {
                   reset()
                 }}
                 onType={(t) => {
-                  setType(t)
+                  setChosen({ rows: file.rows, type: t })
                   reset()
                 }}
                 onNote={setNote}

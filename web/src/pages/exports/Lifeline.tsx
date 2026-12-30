@@ -1,11 +1,15 @@
 // 三個時間與紀錄，畫在同一條線上
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ExportList } from '../../api/types'
 import { formatLocal } from '../../format'
 import { timeLeft } from './model'
 
 export function Lifeline({ e }: { e: ExportList }) {
-  const [now] = useState(() => Date.now())
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
   if (!e.snapshot_at || !e.csv_expires_at || !e.expires_at) return null
   const gone = e.status === 'EXPIRED'
   const csvGone = gone || !e.csv_available

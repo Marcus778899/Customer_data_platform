@@ -81,7 +81,8 @@ export function SuppressionTable({
             </td>
             {lifted && s.lifted_at && (
               <td data-label="解除">
-                <time dateTime={s.lifted_at}>{shortTime(s.lifted_at)}</time>，{s.lifted_by?.display_name ?? '管理金鑰'}
+                <time dateTime={s.lifted_at}>{shortTime(s.lifted_at)}</time>
+                <small>{s.lifted_by?.display_name ?? '管理金鑰'}</small>
                 <small>「{s.lift_reason}」</small>
               </td>
             )}

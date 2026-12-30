@@ -19,7 +19,7 @@ export const SENSITIVITY: Record<Sensitivity, { label: string; icon: LucideName;
   PUBLIC: { label: '一般', icon: 'eye', help: '樣本顯示原值。例：會員等級、居住城市' },
   INTERNAL: { label: '內部', icon: 'building-2', help: '樣本顯示原值，但不適合給公司以外的人看。例：累積消費、客訴狀態' },
   PII: { label: '個資', icon: 'eye-off', help: '樣本一律遮罩。例：手機、email、生日' },
-  RESTRICTED: { label: '高度敏感', icon: 'lock', help: '只有管理員能用在條件裡，樣本完全不顯示。例：身分證字號、健康資料' },
+  RESTRICTED: { label: '高度敏感', icon: 'lock', help: '只有管理員能用在條件裡，樣本不顯示，也不能匯出。例：身分證字號、健康資料' },
 }
 export const SENSITIVITIES = Object.keys(SENSITIVITY) as Sensitivity[]
 

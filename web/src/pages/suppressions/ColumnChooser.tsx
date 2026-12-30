@@ -1,8 +1,11 @@
 // 哪一欄、是什麼、說明
 import { useId } from 'react'
 import type { IdentifierType } from '../../api/types'
+import { CodeText } from '../../components/KeyValues'
 import { identifierLabel } from '../../format'
 import type { CsvFile } from './useCsvFile'
+
+export const columnCount = (file: CsvFile) => file.rows.reduce((n, r) => Math.max(n, r.length), 0)
 
 const TYPES: IdentifierType[] = ['EMAIL', 'PHONE', 'MEMBER_ID', 'LINE_USER_ID', 'DEVICE_ID']
 
@@ -29,7 +32,7 @@ export function ColumnChooser({
 }) {
   const id = useId()
   const body = file.rows.slice(file.hasHeader ? 1 : 0)
-  const width = file.rows.reduce((n, r) => Math.max(n, r.length), 0)
+  const width = columnCount(file)
   return (
     <>
       <fieldset className="sup-cols" disabled={disabled}>
@@ -43,7 +46,9 @@ export function ColumnChooser({
             return (
               <label key={i}>
                 <input type="radio" name={id} checked={column === i} onChange={() => onColumn(i)} />
-                <b>{(file.hasHeader && file.rows[0][i]) || `第 ${i + 1} 欄`}</b>
+                <b>
+                  <CodeText code={(file.hasHeader && file.rows[0][i]) || `第 ${i + 1} 欄`} />
+                </b>
                 <span title={sample}>{sample}</span>
               </label>
             )

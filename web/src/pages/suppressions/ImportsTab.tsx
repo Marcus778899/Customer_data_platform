@@ -124,7 +124,7 @@ export function ImportsTab() {
             <>
               <b>{fileName(asking)}</b>
               <br />
-              {addedBy(asking)}，{shortTime(asking.created_at)} 上傳
+              {addedBy(asking)} {shortTime(asking.created_at)} 上傳
             </>
           }
           points={
