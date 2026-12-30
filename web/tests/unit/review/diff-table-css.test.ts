@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const css = readFileSync(resolve(__dirname, '../../../src/styles/app.css'), 'utf8')
-const page = readFileSync(resolve(__dirname, '../../../src/pages/review/ReviewPage.tsx'), 'utf8')
+const page = readFileSync(resolve(__dirname, '../../../src/pages/review/ChangeCard.tsx'), 'utf8')
 const block = /@media \(min-width: 641px\) \{\s*(table\.rv-diff[\s\S]*?)\r?\n\}/.exec(css)?.[1] ?? ''
 
 describe('差異表欄寬', () => {

@@ -42,7 +42,7 @@ describe('audienceSummarize：每種節點', () => {
     ['SendMessageNode', { template_id: 't', channel_id: 'c', message_type: 'TRANSACTIONAL' }, '交易通知，範本 t・管道 c'],
     ['WaitDelayNode', { duration: 'PT1H' }, '等 1 小時'],
     ['MergeNode', {}, '兩條路在此會合'],
-    ['GoalNode', { goal_id: 'g' }, 'g'],
+    ['GoalNode', { goal_id: 'g' }, '客戶在這裡達標，目標 g'],
     ['ExitNode', { reason: 'r' }, 'r'],
   ])('%s %#', (type, config, expected) => expect(text(type, config)).toBe(expected))
 })
@@ -60,7 +60,7 @@ describe('diffNodes', () => {
     expect([row.before, row.after]).toEqual(['退出・a', '退出・b'])
   })
   it('寫出來一樣時明講', () => {
-    const [row] = run(node('SplitTestNode', { variants: variants() }), node('SplitTestNode', { variants: variants({ is_control: true }) }))
+    const [row] = run(node('ExitNode', { reason: 'a', note: 1 }), node('ExitNode', { reason: 'a', note: 2 }))
     expect(row.after).toBe(`${row.before}；設定有改，但寫出來跟上一版一樣`)
   })
 })
