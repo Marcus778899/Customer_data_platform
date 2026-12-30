@@ -189,6 +189,9 @@
 | ratify-forms-ui | frontend | done | 0 | PR #500 |
 | ratify-trace-ui | frontend | done | 0 | PR #498 |
 | uat-fix-ui | designer | done | 2 | PR #505 |
+| uat-fix-journey-ui | frontend | todo | 0 |  |
+| uat-fix-forms-ui | frontend | todo | 0 |  |
+| review-diff-ui | designer | todo | 0 |  |
 
 ## 卡住／待甲方決定
 
