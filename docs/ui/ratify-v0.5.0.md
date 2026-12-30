@@ -10,12 +10,12 @@
 
 ## 1. 要改（前端）
 
-### 1.1 `ratify-journey-ui`（26 列）
+### 1.1 `ratify-journey-ui`（27 列）
 
 | | |
 |---|---|
 | `S/` 負責檔案 | `canvas/`、`graph/`、`pages/review/`、`pages/JourneyPage.tsx`、`styles/app.css` |
-| 要改的既有測試 | `WA/export-records-ui/design.css`（B1）；`WU/canvas/try-incomplete.test.tsx`、`WU/graph/tall-card.test.ts` |
+| 要改的既有測試 | `WA/export-records-ui/design.css`（B1）；`WU/canvas/try-incomplete.test.tsx`、`WU/graph/tall-card.test.ts`；`WA/canvas-audience-ui/condition.test.tsx`（A7-5） |
 | 要核對、多半不變 | `WA/canvas-audience-ui/`、`WA/canvas-message-type-ui/` 除 `trace` 以外；`WA/` 的 `canvas-dictionary-ui/`、`canvas-card-ui/`、`canvas-zoom-filter-fix/`、`journey-review-ui/`；`WA/integration/audience-integration/audience-flow.test.tsx`；`WA/entry-hold-ui/` 的 `publish`、`journey-page`；`WU/` 的 `canvas/`、`graph/`、`review/`；`S/canvas/`、`S/graph/` 裡的測試；所有讀 `app.css` 的 `css-rules`、`layout`、`style` |
 | 其他待辦 | ① `.agent/reports/canvas-message-type-ui.review.md` 建議 2 其餘 5 處各補一條測試：審核頁傳給清單的上線版本、審核頁「核准前上線的仍是」、核准對話框傳給清單的比對版本、`DraftCounts.tsx` 等待放行的兩句、取消那句後面的補句 ② `JourneyPage.tsx` 的 `onDone` 改成 `setResult((cur) => (cur && cur.hold.journey_id !== r.hold.journey_id ? cur : r))`，A 旅程晚到的成功不會蓋掉 B 頁的提示 |
 
@@ -27,13 +27,14 @@
 | A1-4 | 旅程設定：判斷用的欄位 | 還沒選進入的事件 | 這個事件沒有可選的屬性。請管理員到「欄位管理」啟用。 | 先在進入條件選好事件，才有欄位可以選。（已選事件而沒有屬性：原句不變） | `S/canvas/SettingsPanel.tsx`。`unavailable-notes`（33～37，有選事件）、`states`（82）不受影響 |
 | A4 | 審核頁：跟上一版比 | 節點沒有直接用到、但用到的受眾又引用了別的受眾，那個受眾換了版本 | （沒有任何說明；沒有其他變更時寫「節點沒有變更（可能只改了旅程設定或名稱）。」） | 間接用到的受眾「X」從第 2 版換成第 3 版，會影響誰符合條件。 | 放在差異表上方，一個受眾一句；沒有節點變更時，下面接一行灰色小字「節點沒有變更。」。有受眾讀不到、又沒有節點變更：灰色小字改寫「節點設定沒有變更；受眾有沒有換版本，重試之後才知道。」（上面已經有間接換版的句子時寫「其他受眾有沒有換版本」）。兩邊版本都查得到而且不同才寫；都讀得到又沒變：原句不變。`S/pages/review/` 的 `ReviewPage.tsx`、`audienceSummary.ts`、`useAudienceInfo.ts`：另外載入 `base.audiences` 裡的受眾，現在的版本用既有 `pinnedVersion`（`used_by` 含間接使用）。`WA/canvas-audience-ui/review-changes.test.tsx`（93「版本相同」、96「受眾明細查不到」）不受影響 |
 | A5-1 | 審核頁：誰會進入、跟上一版比 | 受眾或欄位、事件清單還在讀 | 指定的受眾；事件代碼閃一下 | 這兩塊先畫骨架，讀屏「正在讀取誰會進入」「正在讀取變更」；有結果（成功或失敗）才寫字。「核准並發佈」「退回」不用等 | `S/pages/review/` 的 `ReviewPage.tsx`、`WhoEnters.tsx`、`useAudienceInfo.ts`（多回傳載入中、失敗、重讀；`ApproveCounts.tsx` 也用它，一起改） |
-| A5-2 | 同上 | 有東西讀不到（斷線、`5xx`） | 指定的受眾；事件代碼 | 兩塊上方一條黃底提示，「重試」只有一顆。欄位或事件清單讀不到、而且畫面上真的有讀不到的名稱：「有些名稱現在讀不到。」；任何一個受眾讀不到（`404` 不算）：「有些受眾現在讀不到，這次有沒有換版本看不出來。」；兩種都有就兩句都寫。句中寫（名稱讀不到的受眾）（名稱讀不到的事件）（名稱讀不到的欄位），不加引號 | 「重試」重讀受眾明細與 `useDictionary` 的 `reload`（一次重讀三份，共用的檔不用改）。上一版的 `base.audiences` 有名稱就用它。`401` 照既有整頁登入流程；`S/canvas/dictionary.ts` 的 `namesFrom` 給畫布照舊，審核頁另給替代字。外框 `className="msg warn rv-note"`（樣式 V-8） |
-| A5-3 | 同上 | 清單讀到了，但裡面沒有這個事件或欄位 | 事件代碼、欄位代碼 | （還沒啟用的事件）（還沒啟用的欄位）。同一頁有兩個以上不同的，差異表下方放收合的「進階資訊」（`details.adv`）列出代碼 | 同上 |
+| A5-2 | 同上 | 有東西讀不到（斷線、`5xx`） | 指定的受眾；事件代碼 | 兩塊上方一條黃底提示，「重試」只有一顆。欄位或事件清單讀不到、而且畫面上真的有讀不到的名稱：「有些名稱現在讀不到。」；任何一個受眾讀不到（`404` 不算）：「有些受眾現在讀不到，這次有沒有換版本看不出來。」；兩種都有就兩句都寫。句中寫（名稱讀不到的受眾）（名稱讀不到的事件）（名稱讀不到的欄位），不加引號 | 「重試」重讀受眾明細與 `useDictionary` 的 `reload`（一次重讀三份，共用的檔不用改）。受眾名稱依序用：受眾明細、上一版的 `base.audiences`、受眾清單；都沒有才寫替代字。`401` 照既有整頁登入流程；`S/canvas/dictionary.ts` 的 `namesFrom` 給畫布照舊，審核頁另給替代字。外框 `className="msg warn rv-note"`（樣式 V-8） |
+| A5-3 | 同上 | 清單讀到了，但裡面沒有這個事件或欄位 | 事件代碼、欄位代碼 | （還沒啟用的事件）（還沒啟用的欄位）。同一頁有兩個以上不同的，差異表下方放收合的「進階資訊」（`details.adv`）列出代碼。事件沒有啟用時，它的屬性也查不到，兩個都算 | 同上 |
+| A5-4 | 審核頁：跟上一版比 | 任何節點有新增、修改、刪除 | 節點卡的一行摘要（「1 天・1 項條件」「2 個條件」「2 組」…） | 寫出事件、條件、分組、管道，照表後的「節點怎麼寫」。設定有改、兩邊寫出來卻一樣時，「這次送審」那格後面接「；設定有改，但寫出來跟上一版一樣」。`null`、省略、寫出預設值是同一件事，不列為修改 | `S/pages/review/` 的 `audienceSummary.ts`、`model.ts`、`readState.ts`、`ReviewPage.tsx`；`S/canvas/eventFilter.ts`、`model.ts`。畫布與旅程頁的節點卡不變 |
 | A7-1 | 畫布：條件的值 | 數字格式不對 | 「大於」要填數字，例如 500。不要加單位，1,000 請寫 1000。 | 原句後面接：改好之前不會存，離開這個面板要重填。 | `S/canvas/leaf.ts` `numberError`。`WU/canvas/leaf.test.ts`（29）、`WA/canvas-zoom-filter-fix/number-compare.test.tsx`、`WA/canvas-dictionary-ui/unregistered-number.test.tsx` 只比對前半句，不受影響 |
 | A7-2 | 同上 | 多個值裡有一項不是數字 | 第 2 項『1,000元』不是數字。多個值用逗號分隔，1,000 請寫 1000。 | 原句後面接同一句 | 同上 |
 | A7-3 | 畫布：哪件事、等這個事件 | 欄位清單還沒回來，事件下拉停用 | （沒有說明） | 欄位清單載入好之後才能換事件，因為要先確認哪些條件還能用。 | `S/canvas/NodePanel.tsx` `eventBlocked`；唯讀時不寫；清單失敗時上方既有的警告＋重試照舊 |
 | A7-4 | 畫布：哪件事 | 換進入事件，清掉了其他節點或旅程設定的條件 | （沒有說明） | **已清空 N 項不適用新事件的條件。**「節點名」N 項、旅程設定的退出條件 N 項。請重新填寫；換回原本的事件也不會恢復。 | 事件下拉下方 `<p className="hint" role="status">`（14px），第一句包 `<b className="warn-text">`、其餘一般字重、「N 項」包 `.nw`；留到下一次換事件或關閉面板；0 項不顯示；自己這個節點的事件篩選看得到，不算進來。節點沒有名稱就寫卡片上顯示的名稱（`S/canvas/model.ts` `displayName`）。`S/canvas/retarget.ts` 要回傳清了哪些 |
-| A7-5 | 畫布：試試看 | 還沒有任何可算的條件 | 先加入條件並選好欄位或受眾，就能在這裡試算。 | 先加入條件並填完，就能在這裡試算。 | `S/canvas/TryIt.tsx`。變紅：`WU/canvas/try-incomplete.test.tsx`（53） |
+| A7-5 | 畫布：試試看 | 還沒有任何可算的條件 | 先加入條件並選好欄位或受眾，就能在這裡試算。 | 先加入條件並填完，就能在這裡試算。 | `S/canvas/TryIt.tsx`。變紅：`WU/canvas/try-incomplete.test.tsx`（53）、`WA/canvas-audience-ui/condition.test.tsx`（174） |
 | A9-1 | 送審、核准、審核頁的人數 | 旅程有客戶在等待放行、或不知道有沒有（`publish.hasHold` 或 `publish.holdUnknown`），這個入口不在 `cancelled_holds` 裡，而且人數大於 0 | **已經在受眾裡，不會進入**發佈之後才符合條件的人，才會開始走。 | **已經在受眾裡，不會因為這次發佈進入**其中如果有正在等待放行的人，他們仍然由管理員決定。發佈之後才符合條件的人，才會開始走。 | `S/pages/review/DraftCounts.tsx`，逐個入口判斷（不是用現有的 `kept`，它看的是整個旅程）。只有一個入口寫「受眾」、兩個以上寫「「X」」，照現在。這個入口會被取消、確定沒有等待、面板裡的預覽（不給 `publish`）：原句不變；0 人那句不變。`WA/entry-hold-ui/publish.test.tsx`（19、21、143）、`WA/canvas-audience-ui/` 的 `counts`（18、42、84）、`review`（86）、`audience-flow`（358）不受影響；補單一入口、兩個入口、不知道有沒有等待各一條 |
 | A9-2 | 同上 | 計算中 | 正在算目前有多少人在「X」裡。這些人不會進入。 | 正在算目前有多少人在「X」裡。 | 同上，一律拿掉後一句 |
 | A9-3 | 同上 | 算不出來（`503` 與其他失敗），旅程有客戶在等待放行（或不知道有沒有） | （發佈／核准）時已經在「X」裡的人，一樣不會進入。 | 送審對話框：發佈時已經在「X」裡的人，不會因為這次發佈進入。核准對話框、審核頁：核准時已經在「X」裡的人，不會因為這次發佈進入。後面接的「…他們也不會進入。」不變 | 同上，前兩個字照現有的 `action`。`ApproveCounts.tsx` 讀不到草稿那句（`has_entry_hold` 時）：核准時已經在受眾裡的人，不會因為這次發佈進入。沒有等待的旅程不變。`WA/canvas-message-type-ui/followups.test.tsx`（17、99）不受影響 |
@@ -68,6 +69,21 @@ V-1～V-4、V-7、V-8 的樣式，整段貼到 `S/styles/app.css` 最後（設�
 /* V-8：審核頁讀不到的提示，兩句與按鈕分開 */
 .msg.rv-note p + p { margin-top: var(--space-2); }
 ```
+
+A5-4 差異表的節點怎麼寫：
+
+| 節點 | 寫法 |
+|---|---|
+| 事件入口 | 事件「加入購物車」，條件：「購物車金額」大於 500 且 「需要包裝」是；只限「VIP 名單」（第 2 版） |
+| 等事件 | 最多 1 天，事件「完成訂單」，條件：「訂單金額」大於 5（不逾時寫「不設時限，」） |
+| 受眾入口 | 進入受眾「高價值沉睡客戶」時（第 3 版），1 天內再回來不算重新進入 |
+| 條件 | 「會員等級」等於 gold 且 在「VIP 名單」裡（第 2 版）；任一用「或」、巢狀加（）、「不是（…）」 |
+| A/B 分流 | 2 組：對照組 50%、實驗組 50%（沒有組名寫「第 2 組」） |
+| 訊息 | 行銷訊息，範本 X・管道 Y |
+| 其他 | 不變 |
+
+- 名稱一律加「」，前面不留空白；替代字不加「」：最多 1 天，事件（還沒啟用的事件），條件：（還沒啟用的欄位）大於 5
+- 沒有篩選就不寫「，條件：」；沒有限定受眾就不寫「；只限…」（排除寫「；排除…」）
 
 ### 1.2 `ratify-forms-ui`（26 列）
 
