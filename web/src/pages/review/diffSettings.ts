@@ -1,10 +1,10 @@
 // 審核頁的比對：相同判斷、不同的那一段加粗、旅程設定（docs/ui/review-diff.md 2.3、2.4、3.4、3.6）。純函式
 import type { DraftDefinition, JourneyNode } from '../../api/types'
 import type { Names } from '../../canvas/dictionary'
-import { opValueText } from '../../canvas/eventFilter'
+import { opNoValue, opValueText } from '../../canvas/eventFilter'
 import { entryEventNames } from '../../canvas/model'
 import { durationKey, durationWords } from './duration'
-import { quoted } from './readState'
+import { API_ONLY_FIELD, quoted } from './readState'
 
 export const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const obj = (v: unknown): Record<string, unknown> => (isObj(v) ? v : {})
@@ -42,6 +42,29 @@ export function cleanNode(n: JourneyNode): JourneyNode {
   return { ...n, name: typeof n.name === 'string' ? n.name : null, config, outputs: obj(n.outputs) as JourneyNode['outputs'] }
 }
 export const nodesOf = (nodes: unknown): JourneyNode[] => (Array.isArray(nodes) ? (nodes.filter(isObj) as unknown as JourneyNode[]) : [])
+
+// ---------- 寫不出來的值（review-diff.md 2.4）：只管怎麼寫；比對與先後一律用原本的值 ----------
+const filled = (v: unknown): v is string => typeof v === 'string' && v !== ''
+const scalar = (v: unknown) => filled(v) || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))
+
+/** 屬性條件寫得出來嗎；寫不出來的整個寫（畫面無法編輯的條件） */
+export const readableLeaf = (l: object): l is { field: string; operator: string; value?: unknown } => {
+  const { field, operator, value } = l as Record<string, unknown>
+  if (!filled(field) || !filled(operator)) return false
+  return opNoValue(operator) || scalar(value) || (Array.isArray(value) && value.length > 0 && value.every(scalar))
+}
+
+/** 寫字用的節點：名稱、時間、受眾的形狀不對就當成沒填（出口與比對仍用原本的節點） */
+export function readableNode(n: JourneyNode): JourneyNode {
+  const config = { ...obj(n.config) }
+  for (const k of ['event_name', 'segment_id', 'timeout', 'debounce']) if (!filled(config[k])) delete config[k]
+  if (isObj(config.profile_filter)) config.profile_filter = { ...config.profile_filter, segment_id: text(config.profile_filter.segment_id) }
+  return { ...n, config }
+}
+
+/** A/B 一組的比例；不是數字就明講 */
+export const shareText = (weight: unknown) => (Number.isFinite(weight) ? `${weight}%` : null)
+export const NO_SHARE = '（比例讀不出來）'
 
 // ---------- 段與加粗 ----------
 export interface Seg {
@@ -92,6 +115,8 @@ export interface Line {
   bold: boolean[]
   /** 不是條件的說明行 */
   remark?: boolean
+  /** 這一行是一條退出條件 */
+  condition?: boolean
 }
 export interface SettingRow {
   key: 'name' | 'reentry' | 'goal' | 'global_exit' | 'description'
@@ -240,8 +265,8 @@ export function settingRows(base: Def | null, draft: Def, names: Names) {
       const parts: { text: string; keep?: boolean }[] = [{ text: MODE_TEXT[r.mode] }]
       if (r.path !== null) {
         const key = /^\$\.trigger\.properties\.([^.[\]]+)$/.exec(r.path)?.[1]
-        if (key === undefined) paths.push({ side, path: r.path })
-        const field = key === undefined ? '（只能用 API 設定的欄位）' : quoted(names.condField(`trigger.properties.${key}`, entry(def)))
+        if (key === undefined && r.path !== '') paths.push({ side, path: r.path })
+        const field = key === undefined ? API_ONLY_FIELD : quoted(names.condField(`trigger.properties.${key}`, entry(def)))
         parts.push({ text: `用${field}判斷`, keep: true })
       }
       if (r.cooldown !== null) parts.push({ text: `上一次旅程結束後隔 ${durationWords(r.cooldown)}` })
@@ -267,10 +292,10 @@ export function settingRows(base: Def | null, draft: Def, names: Names) {
       return list.map((e) => {
         const c = e.condition
         const what =
-          e.kind === 'event'
+          e.kind === 'event' && c.event !== ''
             ? `做了${quoted(names.event(c.event as string))}`
-            : e.kind === 'attribute'
-              ? `${quoted(names.condField(c.field as string, events))}${opValueText(c.operator as string, c.value)}`
+            : e.kind === 'attribute' && readableLeaf(c)
+              ? `${quoted(names.condField(c.field, events))}${opValueText(c.operator, c.value)}`
               : '（畫面無法編輯的條件）'
         return `${what}：${e.goal ? '視為達標' : '退出'}`
       })
@@ -279,7 +304,11 @@ export function settingRows(base: Def | null, draft: Def, names: Names) {
     const b = written(now, draft)
     const emptied = !first && (!a.length || !b.length)
     const cell = (list: string[], extra: boolean[]): Line[] =>
-      (list.length ? list : [NONE]).map((t, i) => ({ segs: [{ text: t, sep: '' }], bold: [!first && (emptied || extra[i])] }))
+      (list.length ? list : [NONE]).map((t, i) => ({
+        segs: [{ text: t, sep: '' }],
+        bold: [!first && (emptied || extra[i])],
+        condition: list.length > 0,
+      }))
     const after = cell(b, match.extraAfter)
     // 寫出來一樣、意思不同：第 k 條對第 k 條
     const left = a.filter((_, i) => match.extraBefore[i])

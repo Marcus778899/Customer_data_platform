@@ -5,6 +5,10 @@ import { keyOfRef, lookups, namesFrom, type Names } from '../../canvas/dictionar
 const UNREADABLE = { audience: '（名稱讀不到的受眾）', event: '（名稱讀不到的事件）', field: '（名稱讀不到的欄位）' }
 const DISABLED = { event: '（還沒啟用的事件）', field: '（還沒啟用的欄位）' }
 const PLACEHOLDERS = new Set<string>([...Object.values(UNREADABLE), ...Object.values(DISABLED)])
+/** 判斷欄位只有 API 做得到時寫的字 */
+export const API_ONLY_FIELD = '（只能用 API 設定的欄位）'
+/** 在整句裡找替代字（含編號），排版用 */
+export const PLACEHOLDER_PATTERN = new RegExp([...PLACEHOLDERS, API_ONLY_FIELD].map((p) => p.replace('）', '(?: \\d+)?）')).join('|'), 'g')
 
 /** 同一頁有兩個以上的會編號：（還沒啟用的事件 2） */
 const NUMBERED = /^（還沒啟用的(事件|欄位) \d+）$/

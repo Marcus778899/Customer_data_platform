@@ -7,7 +7,7 @@ import type { Names } from '../../../src/canvas/dictionary'
 import { audienceRepinned, audienceSummarize } from '../../../src/pages/review/audienceSummary'
 import { ChangeCard } from '../../../src/pages/review/ChangeCard'
 import { buildChanges, diffNodes } from '../../../src/pages/review/model'
-import { SEG, add, all, audience, json, leaf, line, msg, nd, open, problem, rowOf, screen, seg, setup, show, waitFor } from '../../acceptance/review-diff-web/fixtures'
+import { SEG, add, all, leaf, line, msg, nd, open, problem, screen, seg, setup, waitFor } from '../../acceptance/review-diff-web/fixtures'
 
 setup()
 
@@ -70,19 +70,4 @@ describe('讀取中', () => {
     expect(screen.getByText('正在讀取變更')).toBeTruthy()
     expect(document.querySelector('table')).toBeNull()
   })
-})
-
-it('受眾改名：上一版那格寫當時的名稱，這次那格寫明細的現名', async () => {
-  const d = (name: string) => add(line(), nd('c', 'ConditionNode', { condition: all(seg(SEG.vip)) }, {}, name))
-  await show({
-    base: d('舊節點'),
-    draft: d('新節點'),
-    audiences: [audience(SEG.vip, '舊名單')],
-    basePins: { [SEG.vip]: 1 },
-    pins: { [SEG.vip]: 1 },
-    routes: { [`GET /api/v1/audiences/${SEG.vip}`]: () => json({ ...audience(SEG.vip, '新名單'), used_by: { journeys: [] } }) },
-  })
-  const row = rowOf('節點', '新節點')
-  expect(row[2].textContent).toContain('「舊名單」')
-  expect(row[3].textContent).toContain('「新名單」')
 })

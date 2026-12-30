@@ -5,6 +5,7 @@ import type { ExitCell, NextStep } from './diffExits'
 import type { Line, Seg, SettingRow } from './diffSettings'
 import { CHANGE_LABEL, type Cell, type Change, type Changes } from './model'
 import { ReadingSkeleton } from './ReadingSkeleton'
+import { PLACEHOLDER_PATTERN } from './readState'
 
 // ---------- 一格裡的字：加粗與不拆開的包法（review-diff.md 3.6、第 6 節），字一個都不變 ----------
 type Range = [from: number, to: number, className: 'rv-keep' | 'nw']
@@ -13,7 +14,7 @@ type Range = [from: number, to: number, className: 'rv-keep' | 'nw']
 const KEEP = [
   /用(?:「[^「」]*」|（[^（）]*）)判斷/g,
   /「[^「」]{1,10}」/g,
-  /（(?:還沒啟用的(?:事件|欄位)(?: \d+)?|名稱讀不到的(?:受眾|事件|欄位)|只能用 API 設定的欄位)）/g,
+  PLACEHOLDER_PATTERN,
 ]
 const NUMBER_UNIT = /(?:第 )?\d[\d,]* (?:天|小時|分鐘|秒|版|組|次|人)/g
 const PUNCTUATION = /[，、：；。・）]/
@@ -112,7 +113,7 @@ const exitCell = ({ say, another, name }: ExitCell) => (
 function settingCell(row: SettingRow, lines: Line[], first: boolean) {
   // 描述是使用者自己寫的，原樣放
   if (row.key === 'description') return lines[0].segs[0].text
-  const list = row.key === 'global_exit' && (lines.length > 1 || (!first && lines[0].segs[0].text.includes('：')))
+  const list = row.key === 'global_exit' && (lines.length > 1 || (!first && lines[0].condition))
   if (!list) return <Rich segs={lines[0].segs} bold={lines[0].bold} />
   return (
     <ul className="rv-lines">

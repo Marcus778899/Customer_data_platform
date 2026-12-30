@@ -5,7 +5,7 @@ import { entryEventNames, isSegLeaf, messageTypeOf, profileFilterOf, summaryOf, 
 import { messageTypeText } from '../../plain'
 import type { Names } from '../../canvas/dictionary'
 import { segmentsOf } from './audienceRefs'
-import { joinSegs, type Seg, type Side } from './diffSettings'
+import { joinSegs, NO_SHARE, readableLeaf, readableNode, shareText, type Seg, type Side } from './diffSettings'
 import { DEFAULT_DEBOUNCE, durationWords } from './duration'
 import { quoted } from './readState'
 import type { Summarize } from './model'
@@ -31,7 +31,7 @@ export const audienceRepinned =
       return old !== undefined && now !== undefined && old !== now
     })
 
-/** 節點直接沒用到、而且上線與這次固定的版本不同的受眾 */
+/** 版本換了、表裡寫不出新舊兩版的受眾 */
 export interface Moved {
   id: string
   name: string
@@ -78,16 +78,11 @@ export function audienceParts(
   const entry = { before: entryEventNames({ nodes: base?.nodes ?? [] }), after: entryEventNames(draft) }
   const mention = (id: string, side: Side): AudienceMention => {
     const old = base?.audiences?.find((a) => a.segment_id === id)
-    // 上一版那格寫上一版當時的名稱（受眾之後可能改名）
-    return mask(
-      id,
-      side === 'before'
-        ? { name: old?.name ?? nameOf(id), version: old?.version }
-        : { name: nameOf(id), version: pinnedVersion(info.get(id), journeyId) },
-    )
+    return mask(id, { name: nameOf(id), version: side === 'before' ? old?.version : pinnedVersion(info.get(id), journeyId) })
   }
 
-  return (n, side) => {
+  return (node, side) => {
+    const n = readableNode(node)
     const c = n.config
     const str = (key: string) => (typeof c[key] === 'string' ? (c[key] as string).trim() : '')
     const audience = (id: string, lead: string, tail = '') => {
@@ -96,9 +91,9 @@ export function audienceParts(
     }
     const tree = (w: unknown, fieldName: (ref: string) => string) =>
       treeSentence(w, (l) => {
-        if (isSegLeaf(l)) return audience(l.segment_id, l.is_member ? '在' : '不在', '裡')
-        if (l.type !== 'attribute' || typeof l.field !== 'string') return undefined
-        return `${quoted(fieldName(l.field))}${opValueText(String(l.operator), l.value)}`
+        if (isSegLeaf(l)) return audience(typeof l.segment_id === 'string' ? l.segment_id : '', l.is_member ? '在' : '不在', '裡')
+        if (l.type !== 'attribute' || !readableLeaf(l)) return undefined
+        return `${quoted(fieldName(l.field))}${opValueText(l.operator, l.value)}`
       })
     const one = (text: string, keep?: boolean): Seg => ({ text, sep: '', keep })
     const list = (sep: string, ...segs: Seg[]): Seg[] => segs.map((s, i) => ({ ...s, sep: i < segs.length - 1 ? sep : '' }))
@@ -138,7 +133,10 @@ export function audienceParts(
       case 'SplitTestNode': {
         const groups = variantsOf(n).map((v, i) => {
           const label = v.label || `第 ${i + 1} 組`
-          return one(v.is_control && !label.includes('對照組') ? `${label}（對照組）${v.weight}%` : `${label} ${v.weight}%`, true)
+          const name = v.is_control && !label.includes('對照組') ? `${label}（對照組）` : label
+          const share = shareText(v.weight)
+          // 設計稿：「（對照組）」後面不空格
+          return one(share === null ? `${name}${NO_SHARE}` : `${name}${name === label ? ' ' : ''}${share}`, true)
         })
         return [{ text: summaryOf(n, names), sep: '：' }, ...list('、', ...groups)]
       }

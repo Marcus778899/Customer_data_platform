@@ -14,6 +14,7 @@ import { useFetch } from '../../useFetch'
 import { ActionDialogs, type OpenDialog } from './ActionDialogs'
 import { audienceEntries, segmentsOf } from './audienceRefs'
 import { ChangeCard } from './ChangeCard'
+import { readableNode } from './diffSettings'
 import { HeaderActions } from './HeaderActions'
 import { buildChanges, headerReason, reviewPageActions, type ActionKey } from './model'
 import { PublishCounts } from './PublishCounts'
@@ -70,7 +71,7 @@ export function ReviewPage({ id }: { id: string }) {
   /** 寫一遍整頁用到名稱的地方：誰會進入 → 這次改了什麼 */
   const write = (prior?: Parameters<typeof reviewNames>[1]) => {
     const { names, used } = reviewNames(dict, prior)
-    const nodes = data?.draft?.definition.nodes ?? []
+    const nodes = (data?.draft?.definition.nodes ?? []).map(readableNode)
     // 「誰會進入」在最上面，它的事件名稱先取
     if (audienceEntries(nodes).length > 0)
       for (const n of nodes) if (n.type === 'EventSourceNode') names.event(String(n.config.event_name ?? ''))
@@ -272,7 +273,7 @@ export function ReviewPage({ id }: { id: string }) {
               {entries.length > 0 && (
                 <WhoEnters
                   journeyId={id}
-                  nodes={draft.definition.nodes}
+                  nodes={draft.definition.nodes.map(readableNode)}
                   names={names}
                   info={info}
                   nameOf={nameOf}
