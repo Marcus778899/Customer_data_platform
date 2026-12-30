@@ -121,9 +121,22 @@ function Loaded({ id, view, data }: { id: string; view: ExportView; data: Return
   // 原本有焦點的按鈕可能已經不在，放到一直都在的標題
   const outbound = useRef<HTMLHeadingElement>(null)
   const dialog = act !== null
+  const expired = e.status === 'EXPIRED'
   useEffect(() => {
     if (!dialog && document.activeElement === document.body) (outbound.current ?? h1.current)?.focus({ preventScroll: true })
-  }, [dialog, doubt, relogged])
+  }, [dialog, doubt, relogged, expired])
+
+  // 讀屏只唸開著頁面時才到期的；名單到期就包含不能下載，只唸名單那句
+  const [openedExpired] = useState(expired)
+  const [hadCsv, setHadCsv] = useState(false)
+  if (!hadCsv && e.status === 'READY' && e.csv_available) setHadCsv(true)
+  const justExpired = expired
+    ? openedExpired
+      ? ''
+      : '這份名單剛剛到期，內容不能再讀。'
+    : hadCsv && e.status === 'READY' && !e.csv_available
+      ? 'CSV 剛剛過期，不能再下載。'
+      : ''
 
   // 重讀到的清單跟提示說的不一樣了，收掉（不是藏起來，之後也不再出現）
   if (flash && !noticeHolds(flash.kind, flash.name, e.readers)) setFlash(null)
@@ -191,6 +204,9 @@ function Loaded({ id, view, data }: { id: string; view: ExportView; data: Return
   return (
     <>
       {crumbs(e.segment_name)}
+      <p className="sr" role="status">
+        {justExpired}
+      </p>
       {earlier && (
         <div className="msg warn ex-notice" role="status">
           <p>這是先前送出的那一份，條件或欄位跟你剛才畫面上的不同。要照剛才的做，請再匯出一次。</p>
