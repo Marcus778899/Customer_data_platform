@@ -188,7 +188,7 @@
 | ratify-journey-ui | frontend | done | 0 | PR #503 |
 | ratify-forms-ui | frontend | done | 0 | PR #500 |
 | ratify-trace-ui | frontend | done | 0 | PR #498 |
-| uat-fix-ui | designer | in-progress | 2 | PR #505（a1b0a75）：qa、視覺評審 PASS、architect APPROVE；等甲方核可（改到引用 D-050 的段落，只換迴圈線怎麼畫，迴圈不限圈數與提醒不變）→ 登記 review → 等 CI → 合併 |
+| uat-fix-ui | designer | done | 2 | PR #505 |
 
 ## 卡住／待甲方決定
 
