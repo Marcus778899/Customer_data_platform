@@ -12,7 +12,7 @@
 
 /* 2 總覽上下的句子 */
 .rv-changes > .msg { margin-bottom: var(--space-4); }
-.rv-changes > .msg p { max-width: 64ch; text-wrap: pretty; }
+.rv-changes > .msg p { text-wrap: pretty; }
 .rv-changes > p { max-width: 64ch; margin: 0 0 var(--space-3); text-wrap: pretty; }
 .rv-changes > .rv-moved { padding-left: var(--space-3); border-left: 3px solid var(--color-text); } /* 不在三格裡的改動，跟總覽同一種粗線 */
 .rv-changes > .rv-part { display: flex; align-items: flex-start; gap: var(--space-2); color: var(--color-warning-fg); font-weight: 600; }

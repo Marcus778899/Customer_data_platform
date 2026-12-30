@@ -50,7 +50,9 @@ const retries = () => screen.queryAllByRole('button', { name: /重試/ })
 const box = () => document.querySelector<HTMLElement>('.msg.warn.rv-note')
 const NAMES_LINE = '有些名稱現在讀不到。'
 const AUD_LINE = '有些受眾現在讀不到，這次有沒有換版本看不出來。'
-const boxLines = () => [NAMES_LINE, AUD_LINE].filter((l) => flat(box()).includes(l))
+/** 第一次送審沒有版本可比，只寫前半句（review-diff.md 第 5 節） */
+const FIRST_AUD_LINE = '有些受眾現在讀不到。'
+const boxLines = () => [...(box()?.querySelectorAll('p') ?? [])].map((p) => p.textContent).filter((t) => t === NAMES_LINE || t!.startsWith('有些受眾'))
 
 /* ---------- A4：受眾換版 × 節點變更 ---------- */
 const audDraft = () => journey(audNode({ segment_id: SEG.value }), all(seg(SEG.active)))
@@ -58,8 +60,15 @@ const longer = (d: Def): Def => ({ ...d, nodes: d.nodes.map((n) => (n.id === 'wa
 type Indirect = '換了版本' | '版本相同' | '讀不到' | '斷線' | '查不到' | '沒有在用了'
 const INDIRECT: Indirect[] = ['換了版本', '版本相同', '讀不到', '斷線', '查不到', '沒有在用了']
 const moved = (name: string, from: number, to: number) => `間接用到的受眾「${name}」從第 ${from} 版換成第 ${to} 版，會影響誰符合條件。`
-const OLD_NONE = '節點沒有變更（可能只改了旅程設定或名稱）。'
-const GRAY = [OLD_NONE, '節點沒有變更。', '節點設定沒有變更；受眾有沒有換版本，重試之後才知道。', '節點設定沒有變更；其他受眾有沒有換版本，重試之後才知道。']
+/* review-diff.md 3.1、3.5：原本四句灰字由總覽與 ② 取代 */
+const NOTHING = '旅程設定、節點、下一步都跟 v3 一樣。'
+const PART = '上面還沒算進讀不到的受眾，重試之後才完整。'
+/** 總覽三格；沒有總覽 = null */
+const overview = () => {
+  const dl = changes().querySelector('dl')
+  return dl ? [...dl.querySelectorAll('dd')].map((d) => d.textContent) : null
+}
+const said = () => [...changes().querySelectorAll('p')].filter((p) => !p.closest('table, details')).map((p) => p.textContent ?? '')
 
 interface A4 { indirect: Indirect; direct: boolean; node: boolean; other: boolean }
 const A4_CASES: A4[] = INDIRECT.flatMap((indirect) =>
@@ -69,13 +78,11 @@ const A4_CASES: A4[] = INDIRECT.flatMap((indirect) =>
 function expectedA4(c: A4) {
   const sentences = [...(c.indirect === '換了版本' ? [moved(NAME.vip, 2, 3)] : []), ...(c.other ? [moved(NAME.birthday, 1, 4)] : [])]
   const failed = c.indirect === '讀不到' || c.indirect === '斷線'
-  const rows = c.direct || c.node
-  const gray = rows
-    ? null
-    : failed
-      ? sentences.length ? GRAY[3] : GRAY[2]
-      : sentences.length ? GRAY[1] : OLD_NONE
-  return { sentences, failed, rows, gray }
+  const modified = Number(c.direct) + Number(c.node)
+  const rows = modified > 0
+  const nothing = !rows && !failed && sentences.length === 0
+  const nodes = rows ? `修改 ${modified} 個` : failed ? '名稱、設定沒有改' : '沒有改'
+  return { sentences, failed, rows, nothing, summary: nothing ? null : ['沒有改', nodes, '沒有改'] }
 }
 function setupA4(c: A4): Setup {
   const pinned: Pins = { [SEG.value]: 3, [SEG.active]: c.direct ? 3 : 2 }
@@ -102,9 +109,9 @@ describe('A4 間接用到的受眾換版本', () => {
       await waitFor(
         () => {
           const card = changes()
-          const said = [...card.querySelectorAll('p')].map((p) => p.textContent ?? '')
-          expect(said.filter((s) => s.startsWith('間接用到的受眾')).sort()).toEqual([...want.sentences].sort())
-          expect(said.filter((s) => GRAY.includes(s))).toEqual(want.gray ? [want.gray] : [])
+          expect(said().filter((s) => s.startsWith('間接用到的受眾')).sort()).toEqual([...want.sentences].sort())
+          expect(said().filter((s) => s === NOTHING || s === PART)).toEqual(want.nothing ? [NOTHING] : want.failed ? [PART] : [])
+          expect(overview()).toEqual(want.summary)
           expect(!!within(card).queryByRole('table')).toBe(want.rows)
           expect(boxLines()).toEqual(want.failed ? [AUD_LINE] : [])
         },
@@ -112,13 +119,20 @@ describe('A4 間接用到的受眾換版本', () => {
       )
       expect(retries()).toHaveLength(want.failed ? 1 : 0)
       const card = changes()
-      // 句子在差異表與灰色小字之前
-      const after = within(card).queryByRole('table') ?? (want.gray ? paragraphs(want.gray, card)[0] : null)
+      // 總覽 → ① → ② → 差異表
+      const order = [
+        card.querySelector('dl'),
+        ...want.sentences.map((s) => paragraphs(s, card)[0]),
+        want.failed ? paragraphs(PART, card)[0] : null,
+        within(card).queryByRole('table'),
+      ].filter((e): e is HTMLElement => !!e)
       for (const s of want.sentences) {
         const p = paragraphs(s, card)[0]
-        if (after) expect(p.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        for (const e of order.filter((e) => !want.sentences.includes(e.textContent ?? ''))) {
+          const following = !!(e.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING)
+          expect(following, `${s} 相對 ${e.tagName}`).toBe(e.tagName === 'DL')
+        }
       }
-      if (want.gray && want.gray !== OLD_NONE) expect(paragraphs(want.gray, card)[0].classList.contains('muted')).toBe(true)
     },
   )
 
@@ -194,7 +208,8 @@ describe('A5-1 讀取中先畫骨架', () => {
     expect(flat(who())).not.toContain('cart_item_added')
     expect(flat(who())).not.toContain('進入受眾')
     expect(screen.queryByRole('table')).toBeNull()
-    expect(flat(main())).not.toContain('節點沒有變更')
+    expect(flat(main())).not.toContain('跟 v3 一樣')
+    expect(main().querySelector('dl.rv-sum')).toBeNull()
   }
   const expectDone = () => waitFor(() => { for (const t of BUSY) expect(screen.queryByText(t)).toBeNull() }, { timeout: 10000 })
 
@@ -259,8 +274,8 @@ describe('A5-2 黃底提示', () => {
         expect(!!box()).toBe(lines.length > 0)
         expect(retries()).toHaveLength(lines.length > 0 ? 1 : 0)
         if (!rows) {
-          const gray = aud === 'down' ? GRAY[2] : OLD_NONE
-          expect([...changes().querySelectorAll('p')].map((p) => p.textContent).filter((s) => GRAY.includes(s!))).toEqual([gray])
+          expect(said().filter((s) => s === NOTHING || s === PART)).toEqual([aud === 'down' ? PART : NOTHING])
+          expect(overview()).toEqual(aud === 'down' ? ['沒有改', '名稱、設定沒有改', '沒有改'] : null)
         }
       },
       { timeout: 10000 },
@@ -311,7 +326,7 @@ describe('A5-2 黃底提示', () => {
   it('限定受眾與事件名稱讀不到', async () => {
     openReview({ draft: bothDraft(), base: null, routes: { [EVENTS]: down, [detailKey(SEG.vip)]: down, [AUDIENCES]: down } })
     await waitFor(() => expect(flat(who())).toContain('做了（名稱讀不到的事件）的客戶。只限受眾（名稱讀不到的受眾）。'), { timeout: 10000 })
-    expect(boxLines()).toEqual([NAMES_LINE, AUD_LINE])
+    expect(boxLines()).toEqual([NAMES_LINE, FIRST_AUD_LINE])
     for (const code of ['cart_item_added', '指定的受眾']) expect(flat(main())).not.toContain(code)
   })
 
@@ -351,9 +366,9 @@ describe('A5-3 還沒啟用的事件、欄位', () => {
     ['一個事件（沒有篩選）', noFilter(eventDraft('P1D', 'checkout_done')), noFilter(eventDraft('P2D', 'checkout_done')), [EV], ['checkout_done']],
     // 事件沒啟用時，它的屬性也查不到：兩個代碼
     ['一個事件，它的屬性也查不到', eventDraft('P1D', 'checkout_done'), eventDraft('P2D', 'checkout_done', 'order_total'), [EV, FD], ['checkout_done', 'order_total']],
-    ['兩個不同的事件', eventDraft('P1D', 'checkout_done'), eventDraft('P1D', 'paid_done'), [EV], ['checkout_done', 'paid_done']],
+    ['兩個不同的事件', eventDraft('P1D', 'checkout_done'), eventDraft('P1D', 'paid_done'), ['（還沒啟用的事件 1）', '（還沒啟用的事件 2）'], ['checkout_done', 'paid_done']],
     ['一個欄位', eventDraft('P1D', 'order_completed', 'ghost_a'), eventDraft('P2D', 'order_completed', 'ghost_a'), [FD], ['ghost_a']],
-    ['兩個欄位', eventDraft('P1D', 'order_completed', 'ghost_a'), eventDraft('P1D', 'order_completed', 'ghost_b'), [FD], ['ghost_a', 'ghost_b']],
+    ['兩個欄位', eventDraft('P1D', 'order_completed', 'ghost_a'), eventDraft('P1D', 'order_completed', 'ghost_b'), ['（還沒啟用的欄位 1）', '（還沒啟用的欄位 2）'], ['ghost_a', 'ghost_b']],
     ['一個事件加一個欄位', eventDraft('P1D', 'checkout_done', 'ghost_a'), eventDraft('P2D', 'checkout_done', 'ghost_a'), [EV], ['checkout_done', 'ghost_a']],
   ]
   it.each(CASES)('%s', async (_t, draft, base, said, codes) => {

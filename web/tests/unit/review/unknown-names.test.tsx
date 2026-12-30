@@ -32,7 +32,8 @@ describe('審核頁差異表的名稱', () => {
   it('兩個查不到的欄位：寫替代字，代碼在進階資訊', async () => {
     openReview(entry('cart_item_added', 'ghost_a'), entry('cart_item_added', 'ghost_b'))
     const table = await screen.findByRole('table')
-    expect(flat(table)).toContain('（還沒啟用的欄位）')
+    expect(flat(table)).toContain('（還沒啟用的欄位 1）')
+    expect(flat(table)).toContain('（還沒啟用的欄位 2）')
     expect(flat(table)).not.toContain('ghost_')
     const adv = document.querySelector('details.adv')!
     expect(adv.textContent).toContain('ghost_a')

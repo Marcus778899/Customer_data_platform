@@ -1614,8 +1614,8 @@ div.ex-wf > .skel { margin: 0; }
 @media (min-width: 641px) {
   table.rv-diff { table-layout: fixed; width: 100%; }
   table.rv-diff th, table.rv-diff td { overflow-wrap: anywhere; }
-  table.rv-diff th:first-child { width: 9em; }
-  table.rv-diff th:nth-child(2) { width: 6em; }
+  table.rv-diff th:first-child { width: 10em; }
+  table.rv-diff th:nth-child(2) { width: 5em; }
   table.rv-diff th:nth-child(2), table.rv-diff td:nth-child(2) { white-space: nowrap; }
 }
 
@@ -1639,3 +1639,69 @@ table:has(.cust-sub) th { white-space: nowrap; }
 .meta2 .status-warn { padding: 0 var(--space-2); }
 /* F-4：給表單類的 UsedBy.tsx 用 */
 .au-usedby { margin-top: var(--space-5); }
+
+/* review-diff：審核頁「這次改了什麼」。前端整份接在 app.css 最後（uat-fix-journey-ui 加的那一段後面）；table.rv-diff 前兩欄的寬度直接改原來那兩行（規格第 6 節） */
+
+/* 1 總覽：三格固定。深色粗線＝這一格有改；琥珀色虛線＝還沒比完 */
+.rv-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5); margin: 0 0 var(--space-4); }
+.rv-sum > div { border-top: 1px solid var(--color-border-strong); padding-top: var(--space-2); }
+.rv-sum > .on { border-top: 3px solid var(--color-text); padding-top: calc(var(--space-2) - 2px); }
+.rv-sum > .part { border-top: 1px dashed var(--color-warning-fg); }
+.rv-sum dt { font-size: var(--text-sm); color: var(--color-text-muted); }
+.rv-sum dd { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); min-height: 28px; margin: 0; color: var(--color-text-muted); }
+.rv-sum > .part dd { color: var(--color-warning-fg); }
+.rv-n { display: inline-flex; align-items: center; min-height: 28px; } /* 色標折成兩行時，第一行仍跟左右兩格同高 */
+
+/* 2 總覽上下的句子 */
+.rv-changes > .msg { margin-bottom: var(--space-4); }
+.rv-changes > .msg p { text-wrap: pretty; }
+.rv-changes > p { max-width: 64ch; margin: 0 0 var(--space-3); text-wrap: pretty; }
+.rv-changes > .rv-moved { padding-left: var(--space-3); border-left: 3px solid var(--color-text); } /* 不在三格裡的改動，跟總覽同一種粗線 */
+.rv-changes > .rv-part { display: flex; align-items: flex-start; gap: var(--space-2); color: var(--color-warning-fg); font-weight: 600; }
+.rv-part .lucide { flex: none; width: 1.25em; height: 1.25em; margin-top: calc((var(--line-height) * 1em - 1.25em) / 2); }
+.rv-changes > .adv { margin-top: var(--space-4); }
+.rv-changes > :last-child { margin-bottom: 0; }
+
+/* 3 三張表：同一組欄寬，v3、v4 兩欄上下對齊 */
+.rv-changes > .scroll { margin-top: var(--space-5); }
+.rv-changes > .scroll ~ .scroll { margin-top: var(--space-6); }
+table.rv-diff caption { font-weight: 600; }
+table.rv-diff th { white-space: nowrap; }
+/* 長句子照欄寬排滿，不平均分行（平均分行會把詞切斷）；「」裡的名稱、「範本 X」、A/B 的一組各是一個單位，放不下才在裡面折 */
+table.rv-diff td { text-wrap: pretty; }
+.rv-keep { display: inline-block; max-width: 100%; }
+.rv-say { color: var(--color-text-muted); }
+.rv-next { margin: var(--space-2) 0 0; }
+.rv-next p { margin: 0; }
+.rv-k { color: var(--color-text-muted); font-size: var(--text-sm); }
+.rv-next ul, .rv-lines { margin: 0; padding-left: 1.25em; }
+.rv-lines li + li, .rv-next li + li { margin-top: var(--space-1); }
+.rv-lines .rv-remark { list-style: none; margin-left: -1.25em; }
+/* em 照表頭的 14px 算；每一組的前兩欄加起來一樣寬（15、22），v3、v4 才對得齊 */
+@media (min-width: 641px) {
+  table.rv-diff.rv-exit th:is(:first-child, :nth-child(2)) { width: 7.5em; }
+  table.rv-diff:is(.rv-set, .rv-first) th:first-child { width: 15em; }
+  table.rv-diff:is(.rv-set, .rv-first) th:nth-child(2) { width: auto; }
+  table.rv-diff:is(.rv-set, .rv-first, .rv-exit) td:nth-child(2) { white-space: normal; }
+}
+table.rv-diff.rv-set .rv-desc td:nth-child(n + 2) { white-space: pre-line; } /* 描述保留換行；要壓過上面那一條 */
+/* 側欄在 1025 出現，內容反而變窄，所以到 1101 才放寬 */
+@media (min-width: 1101px) {
+  table.rv-diff th:first-child { width: 17em; }
+  table.rv-diff.rv-exit th:first-child { width: 9em; }
+  table.rv-diff.rv-exit th:nth-child(2) { width: 13em; }
+  table.rv-diff:is(.rv-set, .rv-first) th:first-child { width: 22em; }
+}
+
+/* 4 窄螢幕：總覽一行一格，標籤在左；卡片裡的值也對齊同一條直線 */
+@media (max-width: 640px) {
+  .rv-sum { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .rv-sum > div { display: grid; grid-template-columns: 5em minmax(0, 1fr); gap: var(--space-3); align-items: baseline; padding: var(--space-2) 0; }
+  .rv-sum > .on { border-top: 1px solid var(--color-border-strong); padding-top: var(--space-2); }
+  .rv-sum > .on dt { color: var(--color-text); font-weight: 600; }
+  table.rv-diff.stack td[data-label] { padding-left: calc(var(--space-2) + 5rem); }
+  table.rv-diff.stack td[data-label]::before { float: left; width: 5rem; margin-left: -5rem; line-height: calc(var(--text-md) * var(--line-height)); }
+}
+
+/* 5 畫面是兩欄時，這一塊放在兩欄下面、整個寬度 */
+.au-ed + .rv-changes { margin-top: var(--space-4); }

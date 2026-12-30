@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Dictionary } from '../../../src/audience/useDictionary'
 import { entryLine, uncountedLine } from '../../../src/pages/review/entryLine'
-import { noChangeText, quoted, repinnedIndirect, reviewNames } from '../../../src/pages/review/readState'
+import { repinnedIndirect } from '../../../src/pages/review/audienceSummary'
+import { quoted, reviewNames } from '../../../src/pages/review/readState'
 
 describe('entryLine', () => {
   const base = { count: 3, cancelled: false, name: '受眾' }
@@ -26,23 +27,26 @@ describe('entryLine', () => {
 
 describe('repinnedIndirect', () => {
   const base = { audiences: [{ segment_id: 'a', name: '甲', version: 1 }] }
-  const run = (direct: string[], to: number | undefined) =>
-    repinnedIndirect(base, { direct: new Set(direct), versionOf: () => to, nameOf: () => undefined })
-  it('版本不同才列，名稱沿用上一版', () => expect(run([], 2)).toEqual([{ id: 'a', name: '甲', from: 1, to: 2 }]))
+  const run = (direct: string[], both: string[], to: number | undefined) =>
+    repinnedIndirect(base, { direct: new Set(direct), both: new Set(both), versionOf: () => to, nameOf: () => undefined })
+  const moved = { id: 'a', name: '甲', from: 1, to: 2 }
+  it('版本不同才列，名稱沿用上一版', () => expect(run([], [], 2)).toEqual([{ ...moved, indirect: true }]))
+  it('這次有節點直接用到、但沒有一列寫出新舊兩版：照列，不寫「間接用到的」', () =>
+    expect(run(['a'], [], 2)).toEqual([{ ...moved, indirect: false }]))
   it.each([
-    ['直接用到', ['a'], 2],
+    ['同一個節點前後兩版都直接用到', ['a'], 2],
     ['版本相同', [], 1],
     ['現在的版本不明', [], undefined],
-  ])('%s：不列', (_t, direct, to) => expect(run(direct, to)).toEqual([]))
-  it('沒有上一版', () => expect(repinnedIndirect(null, { direct: new Set(), versionOf: () => 2, nameOf: () => undefined })).toEqual([]))
+  ])('%s：不列', (_t, both, to) => expect(run(both, both, to)).toEqual([]))
+  it('沒有上一版', () =>
+    expect(repinnedIndirect(null, { direct: new Set(), both: new Set(), versionOf: () => 2, nameOf: () => undefined })).toEqual([]))
 })
 
-describe('noChangeText、quoted', () => {
-  it('四種灰字互不相同', () => {
-    expect(new Set([false, true].flatMap((f) => [false, true].map((m) => noChangeText(f, m)))).size).toBe(4)
-  })
-  it('替代字不加引號', () => {
-    expect([quoted('甲'), quoted('（名稱讀不到的受眾）')]).toEqual(['「甲」', '（名稱讀不到的受眾）'])
+describe('quoted', () => {
+  it('替代字不加引號，編號過的也認得', () => {
+    expect(['甲', '（名稱讀不到的受眾）', '（還沒啟用的事件 2）', '（還沒啟用的欄位 1）'].map(quoted)).toEqual([
+      '「甲」', '（名稱讀不到的受眾）', '（還沒啟用的事件 2）', '（還沒啟用的欄位 1）',
+    ])
   })
 })
 
@@ -58,4 +62,16 @@ describe('reviewNames', () => {
     expect([names.event('e'), names.condField('k', [])]).toEqual(['（名稱讀不到的事件）', '（名稱讀不到的欄位）'])
     expect([used.unreadable, used.events.size + used.fields.size]).toEqual([true, 0])
   })
+})
+
+describe('reviewNames 編號', () => {
+  const dict = { fields: [], events: [], fieldsError: false, eventsError: false } as unknown as Dictionary
+  const prior = (events: string[], fields: string[] = []) => ({ events: new Set(events), fields: new Set(fields) })
+  it('兩個以上才編號，照第一次出現的順序；事件與欄位分開編', () => {
+    const { names } = reviewNames(dict, prior(['b', 'a'], ['k']))
+    expect([names.event('a'), names.event('b'), names.condField('k', [])]).toEqual([
+      '（還沒啟用的事件 2）', '（還沒啟用的事件 1）', '（還沒啟用的欄位）',
+    ])
+  })
+  it('只有一個不編號', () => expect(reviewNames(dict, prior(['a'])).names.event('a')).toBe('（還沒啟用的事件）'))
 })
