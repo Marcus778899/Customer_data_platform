@@ -113,7 +113,7 @@ describe('面板增減組數（跨過 4／5）', () => {
     await open(splitDef(gs, 4))
     expect(box('split_1').h).toBe(212)
     await selectNode('分流測試')
-    await userEvent.click(screen.getAllByRole('button', { name: '移除' })[4])
+    await userEvent.click(screen.getAllByRole('button', { name: /^移除/ })[4])
     const four = gs.slice(0, 4)
     await waitFor(() => expect(box('split_1').h).toBe(120))
     for (const [i, g] of four.entries()) {

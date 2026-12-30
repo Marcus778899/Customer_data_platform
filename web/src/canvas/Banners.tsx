@@ -102,7 +102,7 @@ export function BannerBar({
               <strong>這個旅程已停止，不能再修改或發佈</strong>
             </p>
             <p>
-              {j?.stopped_at ? `停止者：${j.stopped_by?.display_name ?? '管理金鑰'}，${friendlyTime(j.stopped_at)}。` : ''}你的未儲存修改無法送出。
+              {j?.stopped_at ? `${j.stopped_by?.display_name ?? '管理金鑰'} ${friendlyTime(j.stopped_at)} 停止。` : ''}你的未儲存修改無法送出。
             </p>
           </div>
           <div className="acts">
