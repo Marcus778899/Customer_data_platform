@@ -118,6 +118,7 @@ describe('往右回頭的字：來源上緣不到 24 就放下面', () => {
   it.each([[7, 'below'], [8, 'above']] as const)('另一張卡高出 %i px', async (up, where) => {
     // b 在 a 右邊、高 up；圖的上緣留 16，a 的上緣就是 16＋up
     const g = await draw(pair(672, 400 - up, true))
+    expect(g.labels).toHaveLength(1)
     expect(g.labels[0].y).toBeCloseTo(where === 'above' ? 392 : 540, 0)
   })
 })
@@ -256,6 +257,7 @@ describe('往左的迴圈，隔壁在下一排：線不從任何卡片底下過'
     it.each([32, 48, 72])('右邊，欄距 %i', async (n) => {
       const g = await draw(loopLeft({ id: 'n', x: 1000 + n, y: 520 + gap }))
       const e = g.edges['a:yes']
+      expect(e.pts, `往左的折線：${e.d}`).toHaveLength(6)
       expect(e.dotted).toBe(true)
       expect(e.pts[1].x - 1000).toBeCloseTo(RIGHT[`${gap}/${n}`], 0)
       expect(e.pts[2].y).toBeCloseTo(556, 0)
@@ -266,6 +268,7 @@ describe('往左的迴圈，隔壁在下一排：線不從任何卡片底下過'
     it.each([32, 48, 72])('左邊，欄距 %i', async (n) => {
       const g = await draw(loopLeft({ id: 'n', x: 200 - n, y: 520 + gap }))
       const e = g.edges['a:yes']
+      expect(e.pts, `往左的折線：${e.d}`).toHaveLength(6)
       expect(400 - e.pts[3].x).toBeCloseTo(LEFT[`${gap}/${n}`], 0)
       expect(e.pts[2].y).toBeCloseTo(556, 0)
       expectInside(g)
