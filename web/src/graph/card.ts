@@ -63,6 +63,10 @@ export function pickZoom(fitW: number, contentW: number, rightAt: (z: number) =>
 export const HANDLE_R = 8
 /** 編輯畫布連線繞到欄外的距離 */
 export const ROUTE_OUT = 24
+/** 會回到前面的線（docs/ui/uat-fix-v0.5.0.md 2.1）：底下離卡片多遠、右側與左側最多離卡片多遠 */
+export const LOOP_OUT = 36
+export const LOOP_RIGHT = 44
+export const LOOP_LEFT = 32
 
 /** 右緣第 index 個出口（共 count 個）的 y（相對卡片上緣）：單一出口在中點，多個出口等距分布，5 個以上對齊各組那一列；CSS 位置與連線端點共用 */
 export function outletY(index: number, count: number): number {
