@@ -1,5 +1,5 @@
 // 對話框外殼：焦點進第一個欄位、Esc 取消、Tab 不出框、關閉後焦點回到觸發的按鈕
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 
 const FOCUSABLE = 'button:not([aria-disabled="true"]):not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href], [tabindex="0"]'
 
@@ -9,6 +9,7 @@ export function Dialog({
   danger = false,
   alert = false,
   describedBy,
+  onEnter,
   children,
 }: {
   title: string
@@ -17,8 +18,26 @@ export function Dialog({
   /** true = role="alertdialog"（刪除等不可復原的確認） */
   alert?: boolean
   describedBy?: string
+  /** 有給才收：單行文字格按 Enter 等於按主要按鈕。回傳 Promise 的話，做完之前不再呼叫 */
+  onEnter?: () => unknown
   children: ReactNode
 }) {
+  const running = useRef(false)
+  function enter(e: ReactKeyboardEvent) {
+    if (!onEnter || e.key !== 'Enter' || e.defaultPrevented) return
+    if (!(e.target instanceof HTMLInputElement) || e.target.type !== 'text') return
+    // 長按、輸入法選字（Safari 按下去時 isComposing 已是 false，看 keyCode）不算
+    if (e.repeat || e.nativeEvent.isComposing || e.keyCode === 229) return
+    e.preventDefault()
+    if (running.current) return
+    const result = onEnter()
+    if (result instanceof Promise) {
+      running.current = true
+      void result.finally(() => {
+        running.current = false
+      })
+    }
+  }
   const titleId = useId()
   const box = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
@@ -64,6 +83,7 @@ export function Dialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={describedBy}
+        onKeyDown={enter}
         ref={box}
       >
         <h2 id={titleId} className="dlg-title">

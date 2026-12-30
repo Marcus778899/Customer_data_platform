@@ -29,6 +29,7 @@ import { describe, sentenceText } from '../../audience/say'
 import { serverErrors, type ServerErrors } from '../../audience/serverErrors'
 import { namesOf, useDictionary } from '../../audience/useDictionary'
 import { useEstimate } from '../../audience/useEstimate'
+import { usesRestricted } from '../../audience/why'
 import { useAuth } from '../../auth'
 import { AppLink } from '../../components/AppLink'
 import { showFlash } from '../../components/Flash'
@@ -281,6 +282,16 @@ export function AudienceForm({ audience, onReload }: { audience: Audience | null
           ? { tone: 'ok', text: '已儲存' }
           : { tone: 'new', text: '還沒儲存' }
   const cannotSave = saving || cards === 0
+  // 新增時標題下那一行：缺什麼才能儲存。人數還在算不影響儲存，所以不寫
+  const todo =
+    cards === 0
+      ? '加入至少一個條件才能儲存'
+      : notReady.length || !definition
+        ? '條件都填好才能儲存'
+        : !form.name.trim()
+          ? '再填名稱就能儲存'
+          : '條件都填好了'
+  const locked = user.role !== 'ADMIN' && !!definition && usesRestricted(definition, names.field)
   const back = audience ? `/audience/${encodeURIComponent(audience.segment_id)}` : '/audience'
   const retryAll = () => {
     estimate.retry()
@@ -315,7 +326,7 @@ export function AudienceForm({ audience, onReload }: { audience: Audience | null
             <h1 tabIndex={-1} ref={h1}>
               {audience ? audience.name : '新的受眾'}
             </h1>
-            <p className="muted">{audience ? `第 ${audience.version} 版` : '加入至少一個條件才能儲存'}</p>
+            <p className="muted">{audience ? `第 ${audience.version} 版` : todo}</p>
           </div>
           <div className="acts2">
             <span className={`sv ${state.tone}`} role="status">
@@ -398,6 +409,7 @@ export function AudienceForm({ audience, onReload }: { audience: Audience | null
             note={note}
             onRetry={retryAll}
             canSave
+            locked={locked ? { savedId: gone ? undefined : audience?.segment_id } : undefined}
           />
           {definition && (
             <SamplePanel
@@ -408,6 +420,8 @@ export function AudienceForm({ audience, onReload }: { audience: Audience | null
               total={estimate.data?.count}
               onRetry={sample.retry}
               onShuffle={sample.retry}
+              editing
+              locked={locked}
             />
           )}
         </div>

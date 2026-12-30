@@ -156,7 +156,7 @@ function Basic({ p }: { p: ProfileDetail }) {
       )}
       {anyMask && (
         <p className="mask-note">
-          只有白名單的欄位顯示明文；遮罩值無法解除，也不提供複製。屬性 name 未遮罩時當頁面標題，否則以識別碼為標題。
+          標「已遮罩」的值，在這個平台上看不到完整內容，也不能複製。
         </p>
       )}
     </section>
