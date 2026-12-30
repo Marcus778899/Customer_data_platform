@@ -133,14 +133,14 @@ function attributeParts(d: AttributeDraft, names: Names, event?: string): Part[]
       return [t(`${name}${mid('在', '', date)}`), fill(date, '還沒選開始日'), t(mid('到', date, to)), fill(to, '還沒選結束日'), t(mid('之間', to, ''))]
     }
     case 'WITHIN_LAST':
-      return [t(`${name}${mid('在最近', '', period)}`), fill(period, '還沒填多久'), t('內')]
+      return [t(`${name}在`), b(mid('最近', '', period)), fill(period, '還沒填多久'), t('內')]
     case 'MORE_THAN_AGO':
       return [t(name), b(mid('超過', '', period)), fill(period, '還沒填多久'), b('前')]
     case 'WITHIN_NEXT':
-      return [t(`${name}${mid('在未來', '', period)}`), fill(period, '還沒填多久'), t('內')]
+      return [t(`${name}在`), b(mid('未來', '', period)), fill(period, '還沒填多久'), t('內')]
     case 'ANNIVERSARY_WITHIN_NEXT': {
       const days = d.n && `${d.n} 天`
-      return [t(`每年的${name}${mid('在未來', '', days)}`), fill(days, '還沒填幾天'), t('內')]
+      return [t(`每年的${name}在`), b(mid('未來', '', days)), fill(days, '還沒填幾天'), t('內')]
     }
     default:
       return [t(name), gap('還沒選比較方式')]
@@ -163,7 +163,7 @@ function windowParts(d: BehaviorDraft, names: Names, seen: Seen): Part[] {
   if (w.kind === 'ALL') return seen.window ? [t('從以前到現在')] : []
   if (w.kind === 'RELATIVE') {
     const last = periodText(w)
-    return [t(mid('最近', '', last)), fill(last, '還沒填多久'), t('內')]
+    return [b(mid('最近', '', last)), fill(last, '還沒填多久'), t('內')]
   }
   if (w.kind === 'ABSOLUTE') {
     const r = names.zone ? rangeText(w.from, w.to, names.zone) : { from: w.from.slice(0, 10), to: w.to.slice(0, 10) }
@@ -254,8 +254,11 @@ function groupParts(g: GroupDraft, names: Names, event?: string, seen: Seen = { 
     if (i) out.push(t(g.op === 'OR' ? '，或' : '，而且'))
     // 跟前一個同一個期間就不重複寫
     // 事件沒選的那一條不寫期間，也不影響下一條
-    const window = c.kind === 'behavior' && c.event ? plain(windowParts(c, names, seen)) : ''
-    out.push(...leafParts(c, names, window !== '' && window === previous, event, seen))
+    const parts = c.kind === 'behavior' && c.event ? windowParts(c, names, seen) : []
+    const window = plain(parts)
+    // 期間還沒填完的每一條都要寫，不然看起來像這一條不用填
+    const same = window !== '' && window === previous && !parts.some((p) => p.gap)
+    out.push(...leafParts(c, names, same, event, seen))
     if (window) seen.window = true
     previous = window
   })
