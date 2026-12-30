@@ -187,10 +187,26 @@ describe('缺哪一格寫哪一格：兩格以上一起缺', () => {
     expect(sentence(group('AND', behavior('a', KINDS[0], { kind: 'ABSOLUTE', from, to })))).toBe(want)
   })
 
-  it('兩個期間都沒填完：不影響「相同期間省略」的規則', () => {
-    const empty = { kind: 'RELATIVE', last: '' }
-    expect(sentence(group('AND', behavior('a', KINDS[0], empty), behavior('b', KINDS[0], empty)))).toBe(
-      '最近【還沒填多久】內做過「完成訂單」，而且做過「退貨」。',
-    )
+  const empty = { kind: 'RELATIVE', last: '' }
+  const month = { kind: 'RELATIVE', last: 'P30D' }
+  it.each<[string, Window, Window, string]>([
+    ['兩條都沒填', empty, empty, '最近【還沒填多久】內做過「完成訂單」，而且最近【還沒填多久】內做過「退貨」。'],
+    ['只有第一條沒填', empty, month, '最近【還沒填多久】內做過「完成訂單」，而且最近 30 天內做過「退貨」。'],
+    ['只有第二條沒填', month, empty, '最近 30 天內做過「完成訂單」，而且最近【還沒填多久】內做過「退貨」。'],
+    ['都填好', month, month, '最近 30 天內做過「完成訂單」，而且做過「退貨」。'],
+  ])('連續兩條的期間：%s', (_name, first, second, want) => {
+    expect(sentence(group('AND', behavior('a', KINDS[0], first), behavior('b', KINDS[0], second)))).toBe(want)
+  })
+
+  const bold = (tree: AudienceNode) =>
+    say(fromDefinition({ tree, exclusions: [] } as Definition), names).main.filter((p) => p.b).map((p) => p.t).join('|')
+  const attribute = (operator: string, value: string) => ({ type: 'attribute', field: 'birthday', operator, value }) as AudienceNode
+  it.each<[string, AudienceNode, string]>([
+    ['事件的期間', behavior('a', KINDS[0], month), '最近 |30 天'],
+    ['在最近', attribute('WITHIN_LAST', 'P7D'), '最近 |7 天'],
+    ['在未來', attribute('WITHIN_NEXT', 'P7D'), '未來 |7 天'],
+    ['每年這天', attribute('ANNIVERSARY_WITHIN_NEXT', 'P7D'), '未來 |7 天'],
+  ])('粗體：%s', (_name, leaf, want) => {
+    expect(bold(group('AND', leaf))).toBe(want)
   })
 })
