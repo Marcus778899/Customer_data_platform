@@ -189,9 +189,9 @@
 | ratify-forms-ui | frontend | done | 0 | PR #500 |
 | ratify-trace-ui | frontend | done | 0 | PR #498 |
 | uat-fix-ui | designer | done | 2 | PR #505 |
-| uat-fix-journey-ui | frontend | in-progress | 0 | Issue #510；驗收測試鎖定 d81f518（830 條，527 條等實作），frontend 實作中 |
-| uat-fix-forms-ui | frontend | in-progress | 0 | Issue #511；驗收測試鎖定 1fe2156（369 條，227 條等實作），frontend 實作中 |
-| review-diff-ui | designer | todo | 0 |  |
+| uat-fix-journey-ui | frontend | in-progress | 0 | PR #514（f3b1bde）：本機整套 8007 條全過；qa、architect 同時檢查中 |
+| uat-fix-forms-ui | frontend | in-progress | 0 | PR #515（e7ca7f3）：本機整套 7695 條全過；qa、architect 同時檢查中 |
+| review-diff-ui | designer | qa-fail | 1 | PR #513 第 1 輪（bc985c6）：qa 8 項、視覺評審 3 項、architect 1 項，合成一次退回 |
 
 ## 卡住／待甲方決定
 
@@ -382,6 +382,7 @@
 - 做 #508 時一起（uat-fix-ui 第 3 次審查建議 5）：findLoops 改成照出口順序走（targetsInOrder），否則存檔再載入後點狀線可能換到另一條。下一張 designer 單順手：docs/ui/canvas-interaction/index.html 423 行的註解指到新規格。工具誤判（2026-12-30）：guard_bash.py 把 architect 用 Bash 讀 task.py 當成執行流程指令擋下
 - 2026-12-30 甲方同意 #502 放進 v0.5.0（範圍已更新）：拆兩張依序做。設計單 review-diff-ui（designer）草稿在 .agent/reports/drafts/review-diff-ui.md、項目清單在同目錄 review-diff-items.md，跟 uat-fix-ui 都改 docs/ui/，等 PR #505 合併後開；前端單等設計合併，而且跟 uat-fix-journey-ui 都改 ReviewPage.tsx，要排在它後面
 - 下一張 designer 單（uat-fix-journey-ui qa）：docs/ui/uat-fix-v0.5.0.md 1.2 說不管哪種按鈕停用都同一種樣子，但樣式沒涵蓋原生 disabled 的 .danger-solid、.link、錯誤框裡的次要按鈕、.hold-bar 裡的按鈕，也沒寫 aria-disabled 的選中分段按鈕、disabled 同時 btn-busy。manager 2026-12-30 核對程式目前沒有這些用法，這張照規格的樣式做，qa 驗證時不算問題；以後要用到再補。注意：$TMPDIR 是所有 agent 共用的，派工時要求各自用專屬子目錄
+- 開 #502 前端單（review-diff-ui 的下一張）時：接點照 .agent/tasks/review-diff-ui.md 檔尾第 1 次 architect 審查第 7 節（下一輪若有更新以新的為準），一張做完、排在 uat-fix-journey-ui 合併之後。uat 要看：送審期間用管理金鑰建立新版本，審核頁有沒有說比的不是線上那一版。下張 architect 單：docs/domain/rules.md 165 行寫 goal.window 存而不用已過時，契約 journeys.md 174 行的設定清單補 goal.window
 
 ## 注意事項（踩過的坑）
 
