@@ -24,7 +24,8 @@ export function FieldTable({
   if (shown.length === 0) return <FilteredEmpty filter={filter} what={what} />
   return (
     <div className="scroll">
-      <table className="stack fm-list">
+      {/* 有退訂欄位的表「用在」欄寬固定，讀完不跳動 */}
+      <table className={`stack fm-list${optOut ? ' with-optout' : ''}`}>
         <caption className="muted">
           使用中與已停用的{what}，共 {listed.length} 個
         </caption>

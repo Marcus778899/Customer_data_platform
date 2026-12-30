@@ -58,6 +58,8 @@ interface PortView {
   connected: boolean
   optional: boolean
   label: string
+  /** 滑過去看的完整出口名 */
+  title: string
   /** 多個出口才顯示出口名 */
   multi: boolean
   aria: string
@@ -85,8 +87,10 @@ type CardNode = Node<CardData, 'card'>
 
 /** 出口標籤用字：欄距只放得下約 3 字。等事件用領域用語（docs/domain/glossary.md）；A/B 組名是使用者取的，括號也是名字的一部分 */
 const EVENT_TAG: Record<string, string> = { occurred: '發生', timeout: '逾時' }
+const SEND_TAG: Record<string, string> = { sent: '送出後', skipped: '被略過' }
 const tagText = (type: string, s: OutputSpec) =>
-  type === 'SplitTestNode' ? s.label : type === 'WaitForEventNode' ? EVENT_TAG[s.port] : portName(s)
+  type === 'SplitTestNode' ? s.label : type === 'WaitForEventNode' ? EVENT_TAG[s.port] : type === 'SendMessageNode' ? SEND_TAG[s.port] : portName(s)
+const tagTitle = (type: string, s: OutputSpec) => (type === 'SendMessageNode' ? portName(s) : tagText(type, s))
 
 const CardView = memo(function CardView({ data }: NodeProps<CardNode>) {
   // 拉線中：來源自己與不能被連的節點（進入條件）變淡，其他節點游標移上綠框
@@ -135,7 +139,7 @@ const CardView = memo(function CardView({ data }: NodeProps<CardNode>) {
             }}
           />
           {p.multi && (
-            <span className="port-tag" title={p.label} aria-hidden="true">
+            <span className="port-tag" title={p.title} aria-hidden="true">
               {p.label}
             </span>
           )}
@@ -527,6 +531,8 @@ interface CanvasProps {
   panelOpen?: boolean
   /** 送審中：不能連線、移動、刪線 */
   locked?: boolean
+  /** 旅程已停止：改了也存不進去，不教怎麼連線 */
+  stopped?: boolean
   onSelect: (id: string) => void
   onSelectEdge: (id: string | null) => void
   onMove: (id: string, pos: { x: number; y: number }) => void
@@ -547,6 +553,7 @@ function CanvasBody({
   errorIds,
   panelOpen = false,
   locked = false,
+  stopped = false,
   onSelect,
   onSelectEdge,
   onMove,
@@ -610,6 +617,7 @@ function CanvasBody({
           connected: used.has(s.port),
           optional: !!s.optional,
           label: tagText(n.type, s),
+        title: tagTitle(n.type, s),
           multi: specs.length > 1 && !many,
           aria: specs.length > 1 ? `從『${name}』的『${portName(s)}』出口拉線到下一步` : `從『${name}』的出口拉線到下一步`,
         }))
@@ -811,7 +819,7 @@ function CanvasBody({
         )}
         {over && <div className="dropmsg">放開就新增在這裡</div>}
         {/* 首次提示：放在畫布容器內、viewport 之外，不跟著平移縮放 */}
-        {hint && hasEntry(def) && !menu && (
+        {hint && !locked && !stopped && hasEntry(def) && !menu && (
           <div className="coach">
             <span>從節點右邊的圓點按住、拉到下一個節點就連好了。連錯了？點那條線，按「移除連線」。</span>
             <button type="button" onClick={dismissHint}>

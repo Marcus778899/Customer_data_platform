@@ -385,7 +385,7 @@ export function JourneyPage({ id, loc }: { id: string; loc: Loc }) {
       {detail.description && (
         <div className="card">
           <h2 className="sec">說明</h2>
-          <p style={{ margin: 0 }}>{detail.description}</p>
+          <p className="j-desc">{detail.description}</p>
         </div>
       )}
       {detail.versions.length === 0 ? (
