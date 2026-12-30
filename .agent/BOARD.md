@@ -194,7 +194,7 @@
 | review-diff-ui | designer | done | 1 | PR #513 |
 | deps-minimatch-vuln-fix | frontend | done | 0 | PR #518 |
 | uat-fix-export-expiry-ui | frontend | done | 0 | PR #522 |
-| review-diff-web | frontend | in-progress | 0 | PR #526（a45cf6f）：architect APPROVE（必修 0）；qa 驗證中，四種寬度截圖等 uat 重測一結束後補 |
+| review-diff-web | frontend | in-progress | 1 | 第 2 輪：驗收測試重新鎖定 427fa7e（補怪資料 113 條），frontend 修改中；截圖等 uat 補測結束 |
 | uat-fix-followups | frontend | done | 0 | PR #525 |
 
 ## 卡住／待甲方決定
@@ -397,6 +397,7 @@
 - uat 重測清單在 .agent/reports/drafts/uat-v0.5.0-retest.md，取代布告欄各處「uat 重測要看」的備註。重測一（旅程、表單、匯出）等 PR #522 合併就做；重測二（審核頁、版面、甲方驗收清單）等 review-diff-web、uat-fix-followups 合併後做
 - 下一張 designer 單（review-diff-web 審查建議 2、7、8，.agent/reports/review-diff-web.review.md 第 5 節）：只有 API 做得到的三種舊資料在審核頁的寫法（退出條件用 attribute 包一組、必填出口沒接、讀不懂的時間）。下一張動到審核頁的前端單：同檔建議 1、3～6。發版前請 security 一起看：審核頁會寫出隨時退出條件的值與描述全文，值可能來自高度敏感欄位（同檔第 6 節）
 - uat v0.5.0 重測一（docs/uat/v0.5.0.md 檔尾）：F-1～F-23 沒有仍在的；新發現 blocker 0、major 3（F-25 再等一輪被線劃過、F-27 被略過時被截斷、F-29 鎖住的畫布已選那格仍藍底）、minor 5（F-24、F-26、F-28、F-30、F-31）。九個舊問題 #351 #354 #355 #356 #361～#365 判可以關，請甲方關。等剩下的 R5、R3 第 1、2、7 項、R7 測完，合成一張前端單修；另看 F-29 那張截圖：畫布教學提示捲動後蓋在上方選單列上
+- uat v0.5.0 重測一續（docs/uat/v0.5.0.md 檔尾）：後端斷線時送審、匯出、放行不會重複送出；新發現 F-32 major（768 畫布提示蓋在選單列上）。PR #525 三點沒驗到（網頁服務還是舊內容），併入重測二並先重啟網頁服務。F-24～F-32 合成一張 uat-fix-round2-ui（草稿在 .agent/reports/drafts/），等 PR #526 合併後開。重測二另補：黃、藍訊息框、六位數人數、手機名單真的送出、RabbitMQ 停住時的送審與放行、欄位管理長欄名
 
 ## 注意事項（踩過的坑）
 
