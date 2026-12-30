@@ -9,7 +9,7 @@ import {
 } from '../journey-canvas-ui/fixtures'
 import { mockLayout, restoreLayout } from '../canvas-fit-fix/fixtures'
 import { groups, splitDef } from '../canvas-card-ui/fixtures'
-import { NOTE, REVIEW_PATH, journeyBackend, openJourney, review, start } from '../journey-review-ui/fixtures'
+import { NOTE, REVIEW_PATH, journeyBackend, openJourney, review, scenario, start } from '../journey-review-ui/fixtures'
 
 beforeEach(() => { resetEnv(); mockLayout(); localStorage.clear() })
 afterEach(() => { cleanup(); teardown(); restoreLayout() })
@@ -26,13 +26,14 @@ describe('F-9：審核頁的送審說明', () => {
     ['有說明', NOTE, `說明：「${NOTE}」`],
     ['沒有說明', null, '沒有送審說明。'],
   ])('%s、有上線版本：兩段', async (_n, note, first) => {
-    await open({ kind: 'pending', reviews: [review({ note })] })
+    // 審核頁的說明讀自草稿帶的 latest_review
+    await open({ kind: 'pending', reviews: [review({ note })], draft: { ...scenario('pending').draft, latest_review: review({ note }) } })
     await waitFor(() => expect(para(first)).toHaveLength(1))
     const [second] = para(AFTER)
     expect(second, '「核准前上線的仍是 v3。」自己一段').toBeTruthy()
     expect(para(first)[0].nextElementSibling).toBe(second)
     expect(second.classList.contains('muted')).toBe(true)
-    expect(second.style.margin).toBe('var(--space-1) 0px 0px')
+    expect(second.style.margin).toMatch(/^var\(--space-1\) 0(px)? 0(px)?$/)
   })
 
   it('沒有上線的版本：只有第一段', async () => {

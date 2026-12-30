@@ -279,7 +279,8 @@ describe('兩個「再等一輪」太近只寫一次（比字的中心）', () =
   /** 兩張卡各有一條往右的回頭線到 t；字在來源卡右上方，兩個字的差就是兩張卡的差 */
   const two = (dx: number, dy: number) =>
     defOf('t', [
-      { id: 't', x: 600, y: 300, out: { yes: 'p', no: 'q' } },
+      // t 比兩張來源卡高：來源上緣不小於 24，兩個字都寫在上方
+      { id: 't', x: 600, y: 200, out: { yes: 'p', no: 'q' } },
       { id: 'p', x: 0, y: 300, out: { yes: 't' } },
       { id: 'q', x: dx, y: 300 + dy, out: { yes: 't' } },
     ])
@@ -320,8 +321,8 @@ describe('圖的邊距', () => {
   it('全部往右：照舊 16', () => {
     expect(margins(pair(672, 400, false))).toEqual({ left: 16, top: 16, right: 16, bottom: 32 })
   })
-  it('往右的回頭線不加邊距', () => {
-    expect(margins(pair(672, 400, true))).toEqual({ left: 16, top: 16, right: 16, bottom: 32 })
+  it('往右的回頭線（去程往左）：照去程加邊距，沒有往左的迴圈就不加底部', () => {
+    expect(margins(pair(672, 400, true))).toEqual({ left: 40, top: 16, right: 52, bottom: 32 })
   })
   it.each([false, true])('有上下排的線（繞回去=%s）：左 40、右 52、底 32', (loop) => {
     expect(margins(pair(400, 600, loop))).toEqual({ left: 40, top: 16, right: 52, bottom: 32 })

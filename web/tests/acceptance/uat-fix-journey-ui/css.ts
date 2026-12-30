@@ -86,6 +86,15 @@ function expand(prop: string, value: string): [string, string][] {
   return [[prop, value]]
 }
 
+/** jsdom 不認得的選擇器當作不符合 */
+function matches(el: Element, sel: string): boolean {
+  try {
+    return el.matches(sel)
+  } catch {
+    return false
+  }
+}
+
 /**
  * @param width 視窗寬
  * @param hover 要假裝成立的互動虛擬類別（例 ['hover']）
@@ -96,13 +105,7 @@ export function styleOf(el: Element, width: number, hover: string[] = []): Recor
     if (!applies(r.media, width) || r.selector.includes('::')) return
     let sel = r.selector
     for (const state of hover) sel = sel.replace(new RegExp(`(?<!\\()(?<!not\\()\\:${state}\\b`, 'g'), '')
-    let ok = false
-    try {
-      ok = el.matches(sel)
-    } catch {
-      ok = false
-    }
-    if (ok) hits.push({ score: specificity(r.selector), order, body: r.body })
+    if (matches(el, sel)) hits.push({ score: specificity(r.selector), order, body: r.body })
   })
   hits.sort((a, b) => cmp(a.score, b.score) || a.order - b.order)
   const out: Record<string, string> = {}

@@ -10,7 +10,7 @@ const NOW = new Date('2026-10-18T10:00:00Z')
 type Detail = Parameters<typeof buildSummary>[0]
 const at = (n: number) => `2026-10-18T0${n}:00:00Z`
 const row = (d: unknown, q: string) => {
-  const r = buildSummary(d as Detail, null, 'error', NOW).rows.find((x) => x.q === q)!
+  const r = buildSummary(d as Detail, null, 'failed', NOW).rows.find((x) => x.q === q)!
   return { strong: r.strong, rest: r.rest ?? '' }
 }
 
