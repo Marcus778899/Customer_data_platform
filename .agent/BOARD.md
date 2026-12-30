@@ -191,8 +191,9 @@
 | uat-fix-ui | designer | done | 2 | PR #505 |
 | uat-fix-journey-ui | frontend | in-progress | 1 | PR #514（da06398）：qa PASS、architect APPROVE；等 #518 合併後同步、CI 綠就合併 |
 | uat-fix-forms-ui | frontend | in-progress | 0 | PR #515（e7ca7f3）：本機整套 7695 條全過；qa、architect 同時檢查中 |
-| review-diff-ui | designer | qa-fail | 1 | PR #513 第 1 輪（bc985c6）：qa 8 項、視覺評審 3 項、architect 1 項，合成一次退回 |
-| deps-minimatch-vuln-fix | frontend | in-progress | 0 | PR #518（e948cb0）：qa、architect 同時檢查中；合併後 #513、#514、#515 同步 |
+| review-diff-ui | designer | in-progress | 1 | PR #513（08ff355）：qa、視覺評審 PASS，architect APPROVE；等 #518 合併後同步、CI 綠就合併 |
+| deps-minimatch-vuln-fix | frontend | done | 0 | PR #518 |
+| uat-fix-export-expiry-ui | frontend | in-progress | 0 | 驗收測試 96 條鎖定 1bfaf00，8 個規格缺口已裁定；frontend 實作中 |
 
 ## 卡住／待甲方決定
 
@@ -385,6 +386,9 @@
 - 下一張 designer 單（uat-fix-journey-ui qa）：docs/ui/uat-fix-v0.5.0.md 1.2 說不管哪種按鈕停用都同一種樣子，但樣式沒涵蓋原生 disabled 的 .danger-solid、.link、錯誤框裡的次要按鈕、.hold-bar 裡的按鈕，也沒寫 aria-disabled 的選中分段按鈕、disabled 同時 btn-busy。manager 2026-12-30 核對程式目前沒有這些用法，這張照規格的樣式做，qa 驗證時不算問題；以後要用到再補。注意：$TMPDIR 是所有 agent 共用的，派工時要求各自用專屬子目錄
 - 開 #502 前端單（review-diff-ui 的下一張）時：接點照 .agent/tasks/review-diff-ui.md 檔尾第 1 次 architect 審查第 7 節（下一輪若有更新以新的為準），一張做完、排在 uat-fix-journey-ui 合併之後。uat 要看：送審期間用管理金鑰建立新版本，審核頁有沒有說比的不是線上那一版。下張 architect 單：docs/domain/rules.md 165 行寫 goal.window 存而不用已過時，契約 journeys.md 174 行的設定清單補 goal.window
 - 做 #508 時一起（uat-fix-journey-ui 第 1 次 architect 審查建議 2、3、4、8，.agent/tasks/uat-fix-journey-ui.md 檔尾）：三張卡以上的某些排法點狀線會被蓋超過三成，先由 designer 決定改走法還是寫進「不處理」；12 跟 24 在 card.ts 取名；有存位置的判斷抽成一份；兩個迴圈進不同目標又走同一段時點對不齊。更正：app.css 的 .eh .nm p 還有人用（AudienceForm.tsx 的標頭），不要刪
+- v0.5.0 發版前再開一張小單把 minimatch 升到 11.0.31 以上（GHSA-j45f-28x4-x885，低度，上游 2026-12-29 公布，OSV 還沒收；收進去後所有 PR 的 Security 會再變紅）。11.0.31 發佈不到一天，2027-01-01 之後開；同屬 D-009，不用問甲方。之後修相依漏洞的單，除了 OSV 也要查套件自己的公告頁（.agent/reports/deps-minimatch-vuln-fix.review.md）
+- 下一張 designer 單順手：docs/ui/uat-fix-v0.5.0.md 2.3 補上匯出到期的 8 項裁定（.agent/tasks/uat-fix-export-expiry-ui.md 檔尾追加），規格與程式才一致
+- #502 前端單草稿在 .agent/reports/drafts/review-diff-web.md（取代前面兩則開 #502 前端單的備註），等 PR #513、#514 合併後開；接點照 .agent/reports/review-diff-ui.review.md 第 6 節。uat 要看：退回再送審後「送審之後又上線」的提示要消失、退出條件對調看得出順序有影響。下一張 designer 單：同檔第 5 節 4 項補進規格、設計稿 e-order 加粗
 
 ## 注意事項（踩過的坑）
 
