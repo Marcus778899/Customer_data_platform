@@ -377,6 +377,7 @@
 - uat 重測要看（uat-fix-ui 第 2 次審查）：手動排成上下兩排的迴圈，其中一張再接到右邊別排的卡，在旅程頁與旅程進度頁各看一次；CDP_EXPORT_CSV_RETENTION 調短等它真的到期，切到別的分頁再回來；受眾頁 1024 的標頭；五組以上高卡片、兩個出口接同一目標的流程圖
 - 開 uat-fix-journey-ui、uat-fix-forms-ui、uat-fix-export-expiry-ui 時：接點照 uat-fix-ui 第 2 次 architect 審查「開單接點（完整版）」（.agent/tasks/uat-fix-ui.md 檔尾追加），另照仲裁檔第 6 節改三處：旅程類要窮舉的欄距加 48、數字對規格「算好的數字」；點狀線跟實線的檢查排除規格「不處理」列的；「容易漏」加一條「隔壁的距離是連續算的，不是 52 以內就 24」
 - 做 #508 時一起（uat-fix-ui 第 3 次審查建議 5）：findLoops 改成照出口順序走（targetsInOrder），否則存檔再載入後點狀線可能換到另一條。下一張 designer 單順手：docs/ui/canvas-interaction/index.html 423 行的註解指到新規格。工具誤判（2026-12-30）：guard_bash.py 把 architect 用 Bash 讀 task.py 當成執行流程指令擋下
+- 2026-12-30 甲方同意 #502 放進 v0.5.0（範圍已更新）：拆兩張依序做。設計單 review-diff-ui（designer）草稿在 .agent/reports/drafts/review-diff-ui.md、項目清單在同目錄 review-diff-items.md，跟 uat-fix-ui 都改 docs/ui/，等 PR #505 合併後開；前端單等設計合併，而且跟 uat-fix-journey-ui 都改 ReviewPage.tsx，要排在它後面
 
 ## 注意事項（踩過的坑）
 
