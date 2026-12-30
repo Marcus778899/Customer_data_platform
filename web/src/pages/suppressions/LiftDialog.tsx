@@ -160,7 +160,7 @@ export function LiftDialog({
       <>
         <Note tone="warn">
           <b>已經解除了。</b>
-          {s.lifted_at && `${s.lifted_by?.display_name ?? '管理金鑰'}，${shortTime(s.lifted_at)}：「${s.lift_reason}」`}
+          {s.lifted_at && `${s.lifted_by?.display_name ?? '管理金鑰'} ${shortTime(s.lifted_at)} 解除，原因「${s.lift_reason}」。`}
         </Note>
         {only('關閉並更新')}
       </>

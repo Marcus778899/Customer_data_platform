@@ -30,7 +30,7 @@ export function SaveBanner({
           <p>
             <strong>
               {problem.by ?? '其他人'}
-              {problem.at ? ` 在 ${shortTime(problem.at)}` : ''} 改過這個受眾
+              {problem.at ? ` ${shortTime(problem.at)}` : ''} 改過這個受眾
             </strong>
           </p>
           <p>你的修改還沒儲存。載入最新內容後，再把你的修改加回去。</p>

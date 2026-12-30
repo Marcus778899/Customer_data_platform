@@ -82,7 +82,7 @@ describe('摘要卡「訊息有送出嗎」的組合表', () => {
   })
 
   it('沒有封鎖的說法，紀錄不齊時接同一個補句', () => {
-    expect(q3(detail(['sent', 'sent', 'unseen'], { delivery_history_next_cursor: 'c1' }))[1]).toContain(`共 2 則已送出。${NOT_LOADED}`)
+    expect(q3(detail(['sent', 'sent', 'unseen'], { delivery_history_next_cursor: 'c1' }))[1]).toContain(`已知 2 則已送出。${NOT_LOADED}`)
   })
 
   it('一筆紀錄都沒有、卻排入過：不寫「還沒走到」「不會送出」', () => {

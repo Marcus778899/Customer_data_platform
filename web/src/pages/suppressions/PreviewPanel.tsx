@@ -60,7 +60,7 @@ export function PreviewPanel({
           <div className="ct-top">
             <h2>{b.file_name ?? '（沒有檔名）'}</h2>
             <p className="muted">
-              {shortTime(b.created_at)}，{addedBy(b)}
+              {addedBy(b)} {shortTime(b.created_at)} 上傳
               {b.note && (
                 <>
                   <br />

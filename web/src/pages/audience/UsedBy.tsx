@@ -4,7 +4,7 @@ import { AppLink } from '../../components/AppLink'
 export function UsedBy({ usedBy }: { usedBy: Audience['used_by'] }) {
   const empty = !usedBy.audiences.length && !usedBy.journeys.length
   return (
-    <section>
+    <section className="au-usedby">
       <div className="au-h">
         <h2>用在哪裡</h2>
       </div>

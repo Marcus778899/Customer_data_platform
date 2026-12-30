@@ -121,7 +121,7 @@ describe('旅程頁：右邊還有 N 個節點', () => {
     openJourney()
     await ready()
     expect(fadeVisible(), '放不下時右緣要有漸層').toBe(true)
-    const max = Math.max(...readBoxes().map((b) => b.x + b.w)) + 16
+    const max = Math.max(...readBoxes().map((b) => b.x + b.w)) + 52
     scrollGraphTo(Math.ceil(max * (readPercent()! / 100)) - GRAPH_W)
     await waitFor(() => expect(fadeVisible(), '捲到底漸層要消失').toBe(false))
     expect(hintText()).not.toMatch(/右邊還有/)

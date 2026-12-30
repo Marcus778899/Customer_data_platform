@@ -398,7 +398,7 @@ function messageRow(d: EnrollmentDetail, now: Date): SummaryRow {
     return { q, strong: '查不到發送結果。', rest: `${note.replace(/^另有/, '有')}${d.status === 'ABORTED' ? '之後不會再有新的訊息。' : ''}` }
   }
   if (sent.length > 0) {
-    const extra = sent.length > 1 ? `共 ${sent.length} 則已送出。` : ''
+    const extra = sent.length > 1 ? `${note ? '已知' : '共'} ${sent.length} 則已送出。` : ''
     const after = d.status === 'ABORTED' ? '之後不會再有新的訊息。' : ''
     const cut = cancelled.length > 0 ? `另有 ${cancelled.length} 則${cancelNote(cancelled) ? `因${cancelNote(cancelled)}而` : ''}取消、沒有送出。` : ''
     return { q, strong: '有。', rest: `「${nameOf(sent[0])}」已於 ${plainAt(sent[0].attempted_at, now)} 送出。${extra}${cut}${note}${after}` }
@@ -513,7 +513,16 @@ export function buildSummary(d: EnrollmentDetail, def: JourneyVersion | null, de
       const row2: SummaryRow =
         pending > 0
           ? { q: q2, strong: '不會再有新的步驟。', rest: `還有 ${pending} 則訊息在排隊，送出後這裡會更新。` }
-          : { q: q2, strong: '沒有後續步驟。', rest: '旅程已經完整走完。' }
+          : {
+              q: q2,
+              strong: '沒有後續步驟。',
+              rest:
+                d.status === 'GOAL_MET'
+                  ? '達成目標後，就不會再走後面的步驟。'
+                  : d.status === 'EXITED'
+                    ? '提前離開後，就不會再走後面的步驟。'
+                    : '旅程已經完整走完。',
+            }
       return {
         tone: pending > 0 ? 'warning' : 'success',
         rows: [{ q: q1, ...first, rest: ended ? `${ended} 結束。` : undefined }, row2, msg],

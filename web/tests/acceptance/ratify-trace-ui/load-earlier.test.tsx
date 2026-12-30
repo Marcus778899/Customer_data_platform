@@ -40,7 +40,7 @@ describe('重複的紀錄', () => {
     await more()
     await rows(4)
     for (const n of [4, 5, 6, 7]) expect(table().split(NAME(n)), NAME(n)).toHaveLength(2)
-    expect(document.body.textContent).toContain('共 4 則已送出。')
+    expect(document.body.textContent).toContain('已知 4 則已送出。')
     expect(cursors(api)).toEqual(['c1', 'c2'])
   })
 })

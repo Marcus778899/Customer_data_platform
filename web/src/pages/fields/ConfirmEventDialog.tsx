@@ -68,7 +68,7 @@ export function ConfirmEventDialog({
     if (!trimmed || next.some((r) => r.optionsError)) return
 
     let current = trimmed
-    void submit(
+    return submit(
       async () => {
         if (!eventDone) {
           await updateEventDefinition(event.event_name, { display_name: trimmed, status: 'ACTIVE' })
@@ -104,7 +104,7 @@ export function ConfirmEventDialog({
   }
 
   return (
-    <Dialog title="確認事件並啟用" onClose={() => onClose(eventDone)}>
+    <Dialog title="確認事件並啟用" onClose={() => onClose(eventDone)} onEnter={() => !busy && save()}>
       <p className={rows.length ? 'fm-wide' : undefined}>
         <span className="fm-code">
           <Code value={event.event_name} />
@@ -118,7 +118,10 @@ export function ConfirmEventDialog({
         maxLength={50}
         disabled={eventDone}
         value={name}
-        onChange={setName}
+        onChange={(v) => {
+          setName(v)
+          setNameError(null)
+        }}
         error={nameError}
       />
       {rows.length > 0 ? (
@@ -162,7 +165,7 @@ export function ConfirmEventDialog({
                           maxLength={50}
                           disabled={r.done}
                           value={r.name}
-                          onChange={(e) => patch(i, { name: e.target.value })}
+                          onChange={(e) => patch(i, { name: e.target.value, nameError: null })}
                         />
                         <FieldError id={errId} message={r.nameError} />
                       </td>
@@ -195,7 +198,7 @@ export function ConfirmEventDialog({
                             hint="一行一個，最多 100 個。要跟資料裡的寫法完全一樣"
                             disabled={r.done}
                             value={r.options}
-                            onChange={(v) => patch(i, { options: v })}
+                            onChange={(v) => patch(i, { options: v, optionsError: null })}
                             error={r.optionsError}
                           />
                         </td>

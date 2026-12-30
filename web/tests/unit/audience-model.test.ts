@@ -4,6 +4,7 @@ import type { DataType, Definition, FieldDefinition } from '../../src/api/types'
 import { build, duration, emptyAttribute, fromDefinition, keyForPath, listValue, nodeAt, numbering, patchNode, stable, switchOperator, writableAsText } from '../../src/audience/draft'
 import { rangeText, summaryText } from '../../src/audience/say'
 import { serverErrors } from '../../src/audience/serverErrors'
+import { anyOf, usesRestricted } from '../../src/audience/why'
 import { addDays, toIso, toLocal, zoneLabel } from '../../src/audience/zone'
 
 const look = {
@@ -196,5 +197,37 @@ describe('換比較方式：來源 × 目標', () => {
     expect(writableAsText(listValue([]))).toBe(true)
     expect(writableAsText(listValue(['台北,市']))).toBe(false)
     expect(writableAsText(listValue([' 甲 ']))).toBe(false)
+  })
+})
+
+describe('不用全部符合、用到高度敏感', () => {
+  const def = (tree: unknown) => ({ tree, exclusions: [] }) as Definition
+  const g = (op: string, ...children: unknown[]) => ({ op, children })
+
+  it.each<[string, unknown, boolean]>([
+    ['不可以是裡面的不可以是裡面的任一', g('NOT', g('AND', g('NOT', g('OR', attr('a'), attr('b'))))), true],
+    ['不可以是裡面深一層的全部', g('NOT', g('AND', g('AND', attr('a'), attr('b')))), true],
+    ['任一裡只有一組全部', g('OR', g('AND', attr('a'), attr('b'))), false],
+    ['全部包任一', g('AND', g('AND', g('OR', attr('a'), attr('b')))), true],
+  ])('%s', (_name, tree, want) => {
+    expect(anyOf(def(tree))).toBe(want)
+  })
+
+  const field = (ref: string, event?: string) =>
+    ({ sensitivity: ref === 'secret' || (ref === 'properties.secret' && event === 'paid') ? 'RESTRICTED' : 'PII' }) as FieldDefinition
+  const paid = (over: object) => ({ type: 'behavior', event: 'paid', occurrence: 'ANY', ...over })
+
+  it.each<[string, unknown, boolean]>([
+    ['很深的群組裡', g('AND', attr('a'), g('NOT', g('OR', attr('secret')))), true],
+    ['事件屬性要對事件：同名屬性在別的事件不算', paid({ event: 'other', aggregation: { function: 'SUM', field: 'properties.secret' } }), false],
+    ['篩選裡的群組', paid({ event_filter: g('AND', attr('properties.a'), g('OR', attr('properties.secret'))) }), true],
+    ['受眾引用不看', { type: 'segment', segment_id: 'secret', is_member: true }, false],
+    ['期間不是某個日期', paid({ time_window: { kind: 'RELATIVE', last: 'P30D' } }), false],
+  ])('%s', (_name, tree, want) => {
+    expect(usesRestricted(def(tree), field)).toBe(want)
+  })
+
+  it('字典還沒回來（查不到欄位）不算', () => {
+    expect(usesRestricted(def(attr('secret')), () => undefined)).toBe(false)
   })
 })

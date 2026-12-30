@@ -32,7 +32,7 @@ function Row({ s, lifted }: { s: Suppression; lifted?: boolean }) {
       </div>
       {lifted && s.lifted_at ? (
         <div className="by">
-          {s.lifted_by?.display_name ?? '管理金鑰'}在 {shortTime(s.lifted_at)} 解除
+          {s.lifted_by?.display_name ?? '管理金鑰'} {shortTime(s.lifted_at)} 解除
           <p className="note">「{s.lift_reason}」</p>
         </div>
       ) : (
