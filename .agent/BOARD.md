@@ -182,7 +182,7 @@
 | export-integration-ui | frontend | done | 0 | PR #481 |
 | ui-ratify | designer | done | 2 | PR #482 |
 | submit-check-contract | architect | done | 1 | PR #484 |
-| audience-perf-release | backend | in-progress | 1 | PR #542；qa 通過、architect 退回 1 項（腳本要記每次的狀態碼），修正中 |
+| audience-perf-release | backend | qa | 1 | PR #542（89ae4f2）；架構審查的必修已改，最後一次驗證中 |
 | submit-check-api | backend | done | 1 | PR #488 |
 | member-check-jit-fix | backend | done | 1 | PR #492 |
 | ratify-journey-ui | frontend | done | 0 | PR #503 |
