@@ -196,7 +196,7 @@
 | uat-fix-export-expiry-ui | frontend | done | 0 | PR #522 |
 | review-diff-web | frontend | done | 1 | PR #526 |
 | uat-fix-followups | frontend | done | 0 | PR #525 |
-| uat-fix-round2-ui | frontend | in-progress | 0 | 驗收測試鎖定 f6fbe5b（172 條，81 條待轉綠）；frontend 實作中，截圖等 uat 用完瀏覽器 |
+| uat-fix-round2-ui | frontend | in-progress | 1 | PR #530 第 2 輪：驗收測試重新鎖定 70ac0ae（224 條，20 條待轉綠）；frontend 修欄寬等 5 處 |
 
 ## 卡住／待甲方決定
 
@@ -402,6 +402,9 @@
 - 下一張 designer 單：review-diff-web 第 2 輪審查新建議 9、10（.agent/reports/review-diff-web.review.md 第 3 節，規格 2.4 補三種寫法、空的群組與只有空白的值）；下一張動到審核頁的前端單：同檔新建議 11、第 4 節沒做的 3、5，與 .agent/reports/review-diff-web.qa.md 的建議。工具摩擦（2026-12-30）：ae pr merge 在 git pull 時網路斷線，合併其實成功、本機分支先被 hook 清掉，再跑一次會報 unknown revision，但 develop 已更新、狀態已記成合併，不用再處理。另：ae task amend 只有放在 drafts/ 的檔能改負責檔案範圍
 - uat v0.5.0 重測二前段（docs/uat/v0.5.0.md 檔尾）：審核頁 S1～S3 全部 PASS。F-33 併入 uat-fix-round2-ui；F-34（major，v0.3.0 就有：旅程頁與旅程進度頁的流程圖沒標是／否，規格 journey-platform.md 43 行有寫）等甲方決定放 v0.5.0 或 v0.6.0。uat-fix-round2-ui 另加：旅程進度頁「接下來」只列確定會走到的步驟（#301 F-53）、停在等事件時的摘要句。最後一輪 uat 還要補：匯出單筆頁到期、黃藍訊息框、六位數人數、手機名單真的送出、RabbitMQ 停住時的送審與放行、長欄名、受眾換版本那一句
 - uat v0.5.0 重測二中段（docs/uat/v0.5.0.md 檔尾）：手機名單真的送出（驗收條件 4）、受眾換版本那一句、RabbitMQ 停住時的送審與放行、匯出單筆頁到期自己換，都 PASS；F-35（電腦反覆睡眠時匯出頁到期沒馬上換）uat 報 major，manager 降為 minor 進 backlog #529。最後一輪 uat 還要補：黃藍訊息框、六位數人數、欄位管理與「已處理」清單長欄名、RabbitMQ 恢復後再送一筆新訊息；測時間相關的項目前先讓電腦不休眠。uat 的前後端服務已停，uatcdp 容器留著；等事件期限欄位跟契約不一致開 #528
+- 最後一輪 uat 清單在 .agent/reports/drafts/uat-v0.5.0-final.md（取代 uat-v0.5.0-retest.md 的 S4～S6），等 PR #530 合併後做。PR #530 第 2 輪只改 5 處（.agent/tasks/uat-fix-round2-ui.md 檔尾），審查留下的少見情況開 #531。v0.6.0 第一批建議帶上 #407（在條件面板按鈕上按 Delete 會刪掉整個節點，v0.3.0 就有，不在 v0.5.0 範圍）
+- 2026-12-31 F-34（流程圖分支線旁標「是／否」）排到 v0.6.0，已開 backlog。效能量測不能跟甲方驗收或 uat 同時跑（Docker 記憶體 7.65 GiB，量測要用約 7.3 GB，而且數字會失真）；順序建議：最後一輪 uat → 晚上量測 → 甲方驗收。這台電腦接電源時不會自動休眠，用電池時 1 分鐘就休眠
+- 2026-12-31 甲方同意：今晚效能量測時可以暫停他的 cdp 開發環境容器（用 stop，資料保留，量完開回來）。開始前確認：最後一輪 uat 已停、uatcdp 也先停、沒有其他 agent 在跑、電腦接著電源、螢幕沒闔上
 
 ## 注意事項（踩過的坑）
 
