@@ -201,7 +201,7 @@
 | mobile-menu-fix | frontend | done | 0 | PR #539 |
 | deps-minimatch-advisory-fix | frontend | done | 0 | PR #544 |
 | audience-count-timeout-contract | architect | review | 0 | PR #546；qa、architect 都通過；程式判定要甲方核可（改到引用 D-038、D-106、D-108 的行，內容沒變） |
-| landing-retry-flaky-fix | backend | in-progress | 0 |  |
+| landing-retry-flaky-fix | backend | done | 0 | PR #548 |
 
 ## 卡住／待甲方決定
 
