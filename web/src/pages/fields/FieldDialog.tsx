@@ -1,5 +1,5 @@
 // 欄位／事件屬性的對話框：新增、修改、確認啟用
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { ApiError, createField, listFields, updateField } from '../../api/client'
 import type { DataType, FieldDefinition, FieldPatch, Sensitivity } from '../../api/types'
 import { Dialog } from '../review/Dialog'
@@ -57,6 +57,12 @@ export function FieldDialog({
   const [description, setDescription] = useState(field?.description ?? '')
   const [errors, setErrors] = useState<Errors>({})
   const { busy, submit } = useSubmit()
+  const typeErrorId = useId()
+  /** 改了哪一格，哪一格的紅字就消失；整張表單的錯誤留到下一次送出 */
+  const edit = <T,>(key: Exclude<keyof Errors, 'form'>, set: (v: T) => void) => (value: T) => {
+    set(value)
+    setErrors((e) => ({ ...e, [key]: null }))
+  }
 
   function save() {
     const trimmed = name.trim()
@@ -69,7 +75,7 @@ export function FieldDialog({
     setErrors(found)
     if (found.code || found.name || found.options) return
 
-    void submit(
+    return submit(
       async () => {
         if (target.mode === 'new') {
           await createField({
@@ -130,7 +136,7 @@ export function FieldDialog({
             : '啟用欄位'
 
   return (
-    <Dialog title={title} onClose={onClose}>
+    <Dialog title={title} onClose={onClose} onEnter={() => !busy && save()}>
       {target.mode === 'new' && (
         <p>
           資料還沒送來也可以先建好{scope === 'PROFILE' ? '，讓同事先組受眾' : ''}。資料要用同一個代碼送進來才會對上。
@@ -149,7 +155,7 @@ export function FieldDialog({
       )}
       <div className="two">
         {target.mode === 'new' && (
-          <TextInput label={`${kind}代碼`} hint="跟送資料的人確認" code value={code} onChange={setCode} error={errors.code} />
+          <TextInput label={`${kind}代碼`} hint="跟送資料的人確認" code value={code} onChange={edit('code', setCode)} error={errors.code} />
         )}
         <TextInput
           label="顯示名稱"
@@ -159,21 +165,24 @@ export function FieldDialog({
           placeholder={target.mode === 'confirm' && field?.status === 'DISABLED' ? '例：匯入批次' : undefined}
           maxLength={50}
           value={name}
-          onChange={setName}
+          onChange={edit('name', setName)}
           error={errors.name}
         />
         {target.mode !== 'new' && (
           <TypeSelect
             value={type}
-            onChange={setType}
+            onChange={edit('type', setType)}
             error={errors.type}
+            errorId={typeErrorId}
             hint={target.mode === 'confirm' ? '依收到的資料猜的，請確認' : undefined}
           />
         )}
       </div>
-      {target.mode === 'new' && <TypeSelect value={type} onChange={setType} />}
+      {/* 型別不能改的說明很長：放在那一排下面、佔滿對話框寬 */}
+      <FieldError id={typeErrorId} message={errors.type} />
+      {target.mode === 'new' && <TypeSelect value={type} onChange={edit('type', setType)} />}
       {type === 'ENUM' && (
-        <OptionsInput label="選項" hint={OPTIONS_HINT} value={options} onChange={setOptions} error={errors.options} />
+        <OptionsInput label="選項" hint={OPTIONS_HINT} value={options} onChange={edit('options', setOptions)} error={errors.options} />
       )}
       <SensitivityRadios value={sensitivity} onChange={setSensitivity} />
       {target.mode !== 'new' && (

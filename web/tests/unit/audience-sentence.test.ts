@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { AudienceNode, Definition, FieldDefinition, SampleColumn } from '../../src/api/types'
 import { fromDefinition } from '../../src/audience/draft'
 import { describe as say, summaryText, type Names } from '../../src/audience/say'
-import { daysText, reasons } from '../../src/audience/why'
+import { anniversaryText, daysText, reasons } from '../../src/audience/why'
 import { rangeText } from '../../src/audience/say'
 import { toIso, toLocal } from '../../src/audience/zone'
 
@@ -140,5 +140,73 @@ describe('年份打到一半的換算', () => {
       const from = toIso(day, zone)
       expect(rangeText(from, from, zone).from, day).toBe(day)
     }
+  })
+})
+
+describe('每年這天：月日＋距離下一次幾天', () => {
+  const at = (iso: string) => Date.parse(iso)
+  it.each([
+    ['今天', '1990-12-29', '2026-12-29T02:00:00Z', '12-29，今天'],
+    ['明天', '1990-12-30', '2026-12-29T02:00:00Z', '12-30，1 天後'],
+    ['昨天：下一次是明年', '2001-12-28', '2026-12-29T02:00:00Z', '12-28，364 天後'],
+    ['跨年', '1985-01-03', '2026-12-29T02:00:00Z', '01-03，5 天後'],
+    ['2/29 在平年算 2/28', '2000-02-29', '2027-02-28T02:00:00Z', '02-29，今天'],
+    ['2/29 在閏年算 2/29', '2000-02-29', '2028-02-28T02:00:00Z', '02-29，1 天後'],
+    ['2/29 過了平年的 2/28：等到閏年', '2000-02-29', '2027-03-01T02:00:00Z', '02-29，365 天後'],
+  ])('%s', (_n, value, now, want) => {
+    expect(anniversaryText(value, at(now), 'Asia/Taipei', true)).toBe(want)
+  })
+
+  it('日期時間照平台時區取月日', () => {
+    expect(anniversaryText('1990-12-28T17:00:00Z', at('2026-12-29T02:00:00Z'), 'Asia/Taipei', false)).toBe('12-29，今天')
+  })
+
+  it('時區不知道只寫月日；不是日期照原樣', () => {
+    expect(anniversaryText('1985-01-03', 0, undefined, true)).toBe('01-03')
+    expect(anniversaryText('不是日期', 0, 'Asia/Taipei', true)).toBe('不是日期')
+  })
+})
+
+describe('缺哪一格寫哪一格：兩格以上一起缺', () => {
+  const behaviorOf = (over: object) => sentence(group('AND', behavior('a', over, undefined)))
+  it.each<[string, object, string]>([
+    ['次數：沒有比較方式、沒有次數', { occurrence: 'COUNT' }, '「完成訂單」【還沒選比較方式】【還沒填次數】次。'],
+    ['次數：沒有比較方式、有次數', { occurrence: 'COUNT', value: 3 }, '「完成訂單」【還沒選比較方式】3 次。'],
+    ['加總：數字欄位沒選、比較與數值照寫', { occurrence: 'AGGREGATE', aggregation: { function: 'AVG', field: '' }, operator: 'GTE', value: 3 }, '「完成訂單」的【還沒選哪個數字】平均至少 3。'],
+    ['加總：數字欄位沒選、介於缺一邊', { occurrence: 'AGGREGATE', aggregation: { function: 'SUM', field: '' }, operator: 'BETWEEN', value: [1, ''] }, '「完成訂單」的【還沒選哪個數字】加總介於 1 到【還沒填最大】。'],
+    ['幾種：屬性沒選、比較與種數照寫', { occurrence: 'AGGREGATE', aggregation: { function: 'DISTINCT_COUNT', field: '' }, operator: 'GTE' }, '「完成訂單」的【還沒選哪個屬性】至少【還沒填種數】種。'],
+    ['最後一次：不到', { occurrence: 'LAST_OCCURRED', operator: 'WITHIN_LAST' }, '最後一次「完成訂單」不到【還沒填多久】前。'],
+  ])('%s', (_name, over, want) => {
+    expect(behaviorOf(over)).toBe(want)
+  })
+
+  it.each([
+    ['只缺開始', '', '2026-02-01T00:00:00+08:00', '【還沒選開始日】到 2026-01-31 之間做過「完成訂單」。'],
+    ['只缺結束', '2026-01-01T00:00:00+08:00', '', '2026-01-01 到【還沒選結束日】之間做過「完成訂單」。'],
+  ])('指定日期區間%s', (_name, from, to, want) => {
+    expect(sentence(group('AND', behavior('a', KINDS[0], { kind: 'ABSOLUTE', from, to })))).toBe(want)
+  })
+
+  const empty = { kind: 'RELATIVE', last: '' }
+  const month = { kind: 'RELATIVE', last: 'P30D' }
+  it.each<[string, Window, Window, string]>([
+    ['兩條都沒填', empty, empty, '最近【還沒填多久】內做過「完成訂單」，而且最近【還沒填多久】內做過「退貨」。'],
+    ['只有第一條沒填', empty, month, '最近【還沒填多久】內做過「完成訂單」，而且最近 30 天內做過「退貨」。'],
+    ['只有第二條沒填', month, empty, '最近 30 天內做過「完成訂單」，而且最近【還沒填多久】內做過「退貨」。'],
+    ['都填好', month, month, '最近 30 天內做過「完成訂單」，而且做過「退貨」。'],
+  ])('連續兩條的期間：%s', (_name, first, second, want) => {
+    expect(sentence(group('AND', behavior('a', KINDS[0], first), behavior('b', KINDS[0], second)))).toBe(want)
+  })
+
+  const bold = (tree: AudienceNode) =>
+    say(fromDefinition({ tree, exclusions: [] } as Definition), names).main.filter((p) => p.b).map((p) => p.t).join('|')
+  const attribute = (operator: string, value: string) => ({ type: 'attribute', field: 'birthday', operator, value }) as AudienceNode
+  it.each<[string, AudienceNode, string]>([
+    ['事件的期間', behavior('a', KINDS[0], month), '最近 |30 天'],
+    ['在最近', attribute('WITHIN_LAST', 'P7D'), '最近 |7 天'],
+    ['在未來', attribute('WITHIN_NEXT', 'P7D'), '未來 |7 天'],
+    ['每年這天', attribute('ANNIVERSARY_WITHIN_NEXT', 'P7D'), '未來 |7 天'],
+  ])('粗體：%s', (_name, leaf, want) => {
+    expect(bold(group('AND', leaf))).toBe(want)
   })
 })

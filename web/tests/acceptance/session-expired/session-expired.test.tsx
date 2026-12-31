@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * FIX-06 驗收測試（qa 撰寫，worker 不可改）。攔截全域 fetch，寫法同 integration 測試。
- * 文案依 docs/ui/enrollment-trace.md：逾時「登入已逾時，請重新登入」；401「Email 或密碼不正確。」。
+ * 文案依 docs/ui/enrollment-trace.md：逾時「登入已經過期，請重新登入」；401「Email 或密碼不正確。」。
  *
  * 對 worker 的假設：
  *   - 進入點為 `web/src/App.tsx` 具名匯出 `App`；請求路徑與契約同 integration 測試。
@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../../../src/App'
 import { AMY, logoutControl } from '../shell/helpers'
 
-const EXPIRED = '登入已逾時，請重新登入'
+const EXPIRED = '登入已經過期，請重新登入'
 const BAD_CRED = 'Email 或密碼不正確。'
 const PID = '01JCXYZPROFILE00000000001'
 const EID = '01JCXYZENROLL000000000001'
@@ -115,7 +115,7 @@ afterEach(() => {
 })
 
 describe('session 逾時提示', () => {
-  it('已登入後列表 401：導向 /login 並顯示「登入已逾時，請重新登入」', async () => {
+  it('已登入後列表 401：導向 /login 並顯示「登入已經過期，請重新登入」', async () => {
     const state = { me: true, list: true, loginOk: true }
     install(state)
     await expireSession(state)

@@ -275,7 +275,7 @@ export function JourneyPage({ id, loc }: { id: string; loc: Loc }) {
         <div className="jh-top">
           <div className="ttl">
             <h1 tabIndex={-1} ref={h1}>
-              {detail.name} <Badge tone={st.tone}>{st.label}</Badge>
+              <span className="h1-nm">{detail.name}</span> <Badge tone={st.tone}>{st.label}</Badge>
               {hasHold && (
                 <>
                   {' '}
@@ -366,7 +366,8 @@ export function JourneyPage({ id, loc }: { id: string; loc: Loc }) {
           onDone={(r) => {
             // 換頁後才回來的結果，不可關掉別的對話框
             setAsking((a) => (a?.hold.hold_id === r.hold.hold_id ? null : a))
-            setResult(r)
+            // A 旅程晚到的成功不可蓋掉 B 旅程頁的提示
+            setResult((cur) => (cur && cur.hold.journey_id !== r.hold.journey_id ? cur : r))
             reloadHolds()
           }}
         />
@@ -384,7 +385,7 @@ export function JourneyPage({ id, loc }: { id: string; loc: Loc }) {
       {detail.description && (
         <div className="card">
           <h2 className="sec">說明</h2>
-          <p style={{ margin: 0 }}>{detail.description}</p>
+          <p className="j-desc">{detail.description}</p>
         </div>
       )}
       {detail.versions.length === 0 ? (

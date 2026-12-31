@@ -253,7 +253,7 @@ describe('送出', () => {
     expect(hasButton(/^再送一次$/)).toBe(false)
     for (const b of screen.queryAllByRole('button', { name: add() })) expect(off(b)).toBe(true)
     await press('查結果')
-    await sees('剛才沒有加入')
+    await sees('上傳紀錄裡還沒有剛才那一批')
     w.off()
     await press('再送一次')
     await screen.findByRole('heading', { name: /已加入 2 個 email/ })
@@ -276,7 +276,7 @@ describe('送出', () => {
     await press(add(2))
     await press('查結果')
     await sees(/已(經)?加入/)
-    expect(main()).not.toMatch(/剛才沒有加入|不確定有沒有加入/)
+    expect(main()).not.toMatch(/上傳紀錄裡還沒有剛才那一批|不確定有沒有加入/)
     expect(hasButton(/^再送一次$/)).toBe(false)
   })
 
@@ -293,7 +293,7 @@ describe('送出', () => {
     const before = w.calls('GET', IMPORTS).length
     await press('查結果')
     await waitFor(() => expect(w.calls('GET', IMPORTS).length).toBeGreaterThan(before))
-    expect(main()).not.toContain('剛才沒有加入')
+    expect(main()).not.toContain('上傳紀錄裡還沒有剛才那一批')
     expect(hasButton(/^再送一次$/)).toBe(false)
   })
 

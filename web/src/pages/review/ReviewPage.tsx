@@ -1,11 +1,11 @@
 // 管理員審核頁（rv-review）：送審資訊、跟前一版比的變更摘要、核准或退回
-import { useCallback, useId, useState } from 'react'
+import { useCallback, useId, useRef, useState } from 'react'
 import { ApiError, getDraft, getJourney, getJourneyVersion } from '../../api/client'
 import { useAuth } from '../../auth'
 import type { Draft, JourneyDetail, JourneyVersion, Review } from '../../api/types'
 import { useDictionary } from '../../audience/useDictionary'
-import { namesFrom } from '../../canvas/dictionary'
 import { AppLink } from '../../components/AppLink'
+import { LucideIcon } from '../../components/LucideIcon'
 import { Crumbs } from '../../components/Shell'
 import { Badge, ErrorBox, Time } from '../../components/ui'
 import { JOURNEY_STATUS } from '../../format'
@@ -13,10 +13,12 @@ import { navigate } from '../../router'
 import { useFetch } from '../../useFetch'
 import { ActionDialogs, type OpenDialog } from './ActionDialogs'
 import { audienceEntries, segmentsOf } from './audienceRefs'
-import { audienceRepinned, audienceSummarize } from './audienceSummary'
+import { ChangeCard } from './ChangeCard'
+import { readableNode } from './diffSettings'
 import { HeaderActions } from './HeaderActions'
-import { CHANGE_LABEL, diffNodes, headerReason, reviewPageActions, type ActionKey } from './model'
+import { buildChanges, headerReason, reviewPageActions, type ActionKey } from './model'
 import { PublishCounts } from './PublishCounts'
+import { audienceName, reviewNames, unreadableLines } from './readState'
 import { TransactionalList } from './Transactional'
 import { useAudienceInfo } from './useAudienceInfo'
 import { WhoEnters } from './WhoEnters'
@@ -51,12 +53,42 @@ export function ReviewPage({ id }: { id: string }) {
   const [open, setOpen] = useState<OpenDialog>(null)
   const reasonId = useId()
 
-  const info = useAudienceInfo(data?.draft ? data.draft.definition.nodes.flatMap(segmentsOf) : [])
+  // 上一版用到的也要讀：間接用到的受眾換版本只能從這裡比出來
+  const direct = new Set(data?.draft?.definition.nodes.flatMap(segmentsOf))
+  const { info, failed, loading: readingAudiences, reload: reloadAudiences } = useAudienceInfo([
+    ...direct,
+    ...(data?.draft ? (data.base?.audiences ?? []).map((a) => a.segment_id) : []),
+  ])
   const dict = useDictionary()
-  const names = namesFrom(dict)
-  const changes = data?.draft
-    ? diffNodes(data.base, data.draft.definition, audienceSummarize(id, data.base, info, names), audienceRepinned(id, data.base, info))
-    : []
+  // 明細讀不到時名稱改從受眾清單找，清單也有了結果才寫字
+  const reading = readingAudiences || !dict.ready || (failed.size > 0 && !dict.audiences && !dict.audiencesError)
+  // 「誰會進入」與差異表共用：明細 → 上一版 → 受眾清單 → 替代字
+  const nameOf = (segmentId: string) =>
+    audienceName(
+      [info.get(segmentId), ...(data?.base?.audiences ?? []), ...(dict.audiences ?? [])].find((a) => a?.segment_id === segmentId)?.name,
+      failed.has(segmentId),
+    )
+  /** 寫一遍整頁用到名稱的地方：誰會進入 → 這次改了什麼 */
+  const write = (prior?: Parameters<typeof reviewNames>[1]) => {
+    const { names, used } = reviewNames(dict, prior)
+    const nodes = (data?.draft?.definition.nodes ?? []).map(readableNode)
+    // 「誰會進入」在最上面，它的事件名稱先取
+    if (audienceEntries(nodes).length > 0)
+      for (const n of nodes) if (n.type === 'EventSourceNode') names.event(String(n.config.event_name ?? ''))
+    const view = data?.draft
+      ? buildChanges({ journeyId: id, base: data.base, draft: data.draft.definition, info, names, nameOf })
+      : null
+    return { names, used, view }
+  }
+  // 先寫一遍收集代碼，第二遍才編得出號碼
+  const { names, used, view } = write(write().used)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const retry = () => {
+    reloadAudiences()
+    dict.reload()
+    // 提示收掉後焦點放到下面那一塊的標題
+    heading.current?.focus()
+  }
 
   const crumbs = (last: string) => <Crumbs items={[{ label: '旅程', to: '/journeys' }, { label: last }]} />
   const back = (
@@ -121,7 +153,6 @@ export function ReviewPage({ id }: { id: string }) {
   const st = JOURNEY_STATUS[detail.status] ?? { label: detail.status, tone: 'neutral' as const }
   const specs = reviewPageActions(review, user)
   const reason = headerReason(specs)
-  const count = (c: 'added' | 'modified' | 'removed') => changes.filter((x) => x.change === c).length
   const by = review.submitted_by?.display_name ?? '管理金鑰'
   const base = review.base_version
   const act = (k: ActionKey) => setOpen(k === 'approve' ? 'approve' : 'reject')
@@ -135,6 +166,20 @@ export function ReviewPage({ id }: { id: string }) {
   }
 
   const entries = audienceEntries(draft.definition.nodes)
+  const lines = reading ? [] : unreadableLines(used.unreadable, failed.size > 0, base === null)
+  const problem = lines.length > 0 && (
+    <div className="msg warn rv-note" role="alert">
+      {lines.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+      <p>
+        <button type="button" className="btn secondary sm" onClick={retry}>
+          <LucideIcon name="rotate-cw" />
+          重試
+        </button>
+      </p>
+    </div>
+  )
   const transactional = (
     <TransactionalList
       nodes={review.transactional_nodes}
@@ -148,8 +193,12 @@ export function ReviewPage({ id }: { id: string }) {
     <div className="card">
       <p style={{ margin: 0 }}>
         {review.note ? <>說明：「{review.note}」</> : '沒有送審說明。'}
-        {detail.latest_version !== null ? `核准前上線的仍是 v${detail.latest_version}。` : ''}
       </p>
+      {detail.latest_version !== null && (
+        <p className="muted" style={{ margin: 'var(--space-1) 0 0' }}>
+          核准前上線的仍是 v{detail.latest_version}。
+        </p>
+      )}
     </div>
   )
   const roleNotice = user.role !== 'ADMIN' && (
@@ -158,41 +207,16 @@ export function ReviewPage({ id }: { id: string }) {
     </div>
   )
   const diff = (
-    <div className="card">
-      <h2 className="sec">{base !== null ? `跟 v${base} 比，這次改了什麼` : '這次送審的內容'}</h2>
-      <p>
-        新增 {count('added')} 個節點・修改 {count('modified')} 個節點・刪除 {count('removed')} 個節點
-      </p>
-      {changes.length > 0 ? (
-        <div className="scroll">
-          <table className="stack">
-            <caption>節點變更明細</caption>
-            <thead>
-              <tr>
-                <th scope="col">節點</th>
-                <th scope="col">變更</th>
-                <th scope="col">{base !== null ? `v${base}` : '之前'}</th>
-                <th scope="col">v{next}（這次送審）</th>
-              </tr>
-            </thead>
-            <tbody>
-              {changes.map((c) => (
-                <tr key={c.id}>
-                  <td data-label="節點">{c.name}</td>
-                  <td data-label="變更">
-                    <span className={`chg chg-${c.change}`}>{CHANGE_LABEL[c.change]}</span>
-                  </td>
-                  <td data-label="之前">{c.before ?? '—'}</td>
-                  <td data-label="這次送審">{c.after ?? '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p className="muted">節點沒有變更（可能只改了旅程設定或名稱）。</p>
-      )}
-    </div>
+    <ChangeCard
+      view={view}
+      base={base}
+      next={next}
+      latest={detail.latest_version}
+      failed={failed.size > 0}
+      reading={reading}
+      codes={used}
+      headingRef={entries.length > 0 ? undefined : heading}
+    />
   )
 
   return (
@@ -236,6 +260,7 @@ export function ReviewPage({ id }: { id: string }) {
         <>
           {noteCard}
           {roleNotice}
+          {problem && <div style={{ margin: 'var(--space-4) 0' }}>{problem}</div>}
           <div style={{ margin: 'var(--space-4) 0' }}>{transactional}</div>
           {diff}
         </>
@@ -244,11 +269,20 @@ export function ReviewPage({ id }: { id: string }) {
           {roleNotice}
           <div className="au-ed">
             <div className="rv-main">
+              {problem}
               {entries.length > 0 && (
-                <WhoEnters journeyId={id} nodes={draft.definition.nodes} names={names} info={info} dict={dict} />
+                <WhoEnters
+                  journeyId={id}
+                  nodes={draft.definition.nodes.map(readableNode)}
+                  names={names}
+                  info={info}
+                  nameOf={nameOf}
+                  dict={dict}
+                  reading={reading}
+                  headingRef={heading}
+                />
               )}
               {transactional}
-              {diff}
             </div>
             <div className="au-side rv-side">
               <PublishCounts
@@ -261,6 +295,7 @@ export function ReviewPage({ id }: { id: string }) {
               {noteCard}
             </div>
           </div>
+          {diff}
         </>
       )}
       <ActionDialogs open={open} detail={detail} review={review} onClose={() => setOpen(null)} onDone={done} onReload={reloadAll} />

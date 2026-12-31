@@ -7,6 +7,7 @@ import { FieldSelect } from './FieldSelect'
 import { inferType, pickField, pickOperator, readValue, setValue, viewOf, writeLeaf, type LeafView } from './leaf'
 import { useLocked } from './lock'
 import { OperatorSelect } from './OperatorSelect'
+import type { TriggerContext } from './triggerNote'
 import { ValueControl } from './ValueControl'
 
 interface Leaf {
@@ -20,6 +21,7 @@ const kindLabel = (value: unknown) => (typeof value === 'number' || (Array.isArr
 export function CondLeafFields<T extends Leaf>({
   leaf,
   entry,
+  trigger,
   labels,
   onChange,
   action,
@@ -27,6 +29,8 @@ export function CondLeafFields<T extends Leaf>({
   leaf: T
   /** 進入事件（可用的觸發事件屬性） */
   entry: readonly string[]
+  /** 查不到事件屬性時說明原因用 */
+  trigger?: TriggerContext
   labels: { field: string; operator: string; value: string }
   onChange: (leaf: T) => void
   action?: ReactNode
@@ -80,7 +84,7 @@ export function CondLeafFields<T extends Leaf>({
         </p>
       )}
       {!error && !read.ok && <p className="hint">還沒填</p>}
-      <FieldStatusNote field={field} def={def} />
+      <FieldStatusNote field={field} def={def} trigger={trigger} />
       {field && (
         <details className="adv">
           <summary>進階資訊</summary>

@@ -1,6 +1,7 @@
 import type { Delivery, EnrollmentDetail, JourneyNode, JourneyVersion, ProfileDetail, TraceEntry } from '../../api/types'
 import { formatDuration, formatPlainTime, TERMINAL } from '../../format'
 import { blockedAt, cancelWhy, foldStopped, channelText, isoDurationText, nodeTypeText, skipReasonText, stepTitle } from '../../plain'
+import { isVariant } from '../../canvas/model'
 
 /** 旅程定義的可用程度：ok = 可列「接下來」；其餘一律降級為只列已走過的步驟 */
 export type DefState = 'ok' | 'loading' | 'failed' | 'mismatch'
@@ -79,7 +80,22 @@ const firstOut = (n: JourneyNode): string | undefined => {
   return o.next ?? o.sent ?? Object.values(o)[0]
 }
 
-/** 從某節點之後沿著出口往下走（直線旅程；有迴圈就停） */
+/** 確定會走到的下一步；要看客戶或條件才知道走哪一條回 undefined */
+function sureNext(n: JourneyNode): string | undefined {
+  let ports: string[]
+  if (n.type === 'ConditionNode') ports = ['yes', 'no']
+  else if (n.type === 'WaitForEventNode') ports = n.config.timeout ? ['occurred', 'timeout'] : ['occurred']
+  else if (n.type === 'SplitTestNode') {
+    const v = n.config.variants
+    // 有讀不懂的分組就當作不知道走哪一條
+    if (Array.isArray(v) && !v.every(isVariant)) return undefined
+    ports = Array.isArray(v) ? v.map((x) => x.port) : Object.keys(n.outputs ?? {})
+  } else return firstOut(n)
+  const targets = new Set(ports.map((p) => n.outputs?.[p]))
+  return targets.size === 1 ? [...targets][0] : undefined
+}
+
+/** 從某節點之後沿著出口往下走（有迴圈、或走哪一條還不知道就停） */
 function chainAfter(def: JourneyVersion, fromId: string, includeFrom: boolean): JourneyNode[] {
   const byId = new Map(def.nodes.map((n) => [n.id, n]))
   const out: JourneyNode[] = []
@@ -91,7 +107,7 @@ function chainAfter(def: JourneyVersion, fromId: string, includeFrom: boolean): 
     seen.add(cur.id)
   }
   for (;;) {
-    const nextId = firstOut(cur)
+    const nextId = sureNext(cur)
     const next = nextId ? byId.get(nextId) : undefined
     if (!next || seen.has(next.id)) break
     seen.add(next.id)
@@ -128,7 +144,39 @@ function cancelNote(list: Delivery[]): string {
 
 const deliveriesOf = (d: EnrollmentDetail, seq: number): Delivery[] => d.delivery_history.filter((x) => x.trace_seq === seq)
 
-function doneDesc(t: TraceEntry, d: EnrollmentDetail, def: JourneyVersion | null): string | null {
+/**
+ * 已排入發送、手上卻沒有對應發送紀錄的步驟。步驟說明、摘要卡、紀錄區都依這一份分類。
+ * earlier：還有下一頁，且進入時間沒有比手上最舊一筆晚（手上一筆都沒有也算），紀錄可能還沒載入到；
+ * noResult：紀錄若有就一定已經載入，所以是查不到（還沒有結果）。
+ */
+export function unseenSteps(d: EnrollmentDetail): { earlier: TraceEntry[]; noResult: TraceEntry[] } {
+  const oldest = d.delivery_history.reduce((min, x) => Math.min(min, Date.parse(x.attempted_at)), Infinity)
+  const earlier: TraceEntry[] = []
+  const noResult: TraceEntry[] = []
+  for (const t of d.trace) {
+    if (t.node_type !== 'SendMessageNode' || t.out_port !== 'sent' || deliveriesOf(d, t.seq).length > 0 || blockedAt(t)) continue
+    if (d.delivery_history_next_cursor && Date.parse(t.entered_at) <= oldest) earlier.push(t)
+    else noResult.push(t)
+  }
+  return { earlier, noResult }
+}
+
+/** 條件步驟用到受眾時的說明；沒有用到受眾回 null */
+function membershipText(t: TraceEntry, def: JourneyVersion | null): string | null {
+  const all = membershipsOf(t)
+  if (all.length === 0) return null
+  const facts = all.flatMap(([id, member]) => {
+    const name = audienceOf(def, id)?.name
+    return name ? [`${member ? '在' : '不在'}「${name}」裡`] : []
+  })
+  const way = t.out_port === 'yes' ? '是' : t.out_port === 'no' ? '否' : null
+  const result = way ? `整個條件的結果是走「${way}」。` : ''
+  if (facts.length === 0) return result || null
+  const missing = facts.length < all.length ? '另外有受眾的名稱讀不到。' : ''
+  return `判斷時他${facts.join('、')}。${result}${missing}`
+}
+
+function doneDesc(t: TraceEntry, d: EnrollmentDetail, def: JourneyVersion | null, earlier: Set<number>): string | null {
   switch (t.node_type) {
     case 'EventSourceNode':
       return t.node_name ? `客戶完成了「${t.node_name}」，因此進入這個旅程。` : '客戶符合進入條件，因此進入這個旅程。'
@@ -142,7 +190,11 @@ function doneDesc(t: TraceEntry, d: EnrollmentDetail, def: JourneyVersion | null
       const blocked = blockedAt(t, ds[0])
       if (blocked === 'atNode') return '客戶在封鎖名單上，這則行銷訊息沒有發。旅程照常往下走，之後解除封鎖也不會補送。'
       if (blocked === 'beforeSend') return '訊息已經排好，但送出前客戶被加入封鎖名單，所以沒有發。之後解除封鎖也不會補送。'
-      if (ds.length === 0) return '這一步查不到訊息的發送紀錄，無法確認訊息有沒有送出。'
+      if (ds.length === 0) {
+        return earlier.has(t.seq)
+          ? '這一步的發送紀錄還沒有載入到。請在下方的「訊息發送紀錄」載入更早紀錄，才知道有沒有送出。'
+          : '這一步查不到訊息的發送紀錄，無法確認訊息有沒有送出。'
+      }
       const s = ds[0].status
       if (s === 'SENT') return ds[0].message_type === 'TRANSACTIONAL' ? '訊息已送出。這是交易通知，封鎖名單上的人也會收到。' : '訊息已送出。'
       if (s === 'PENDING') return '訊息已排入發送，還沒有送達。'
@@ -159,18 +211,15 @@ function doneDesc(t: TraceEntry, d: EnrollmentDetail, def: JourneyVersion | null
       const version = audienceOf(def, t.evaluated.segment_id)?.version
       return `平台檢查時發現他開始符合這個受眾${version === undefined ? '' : `（第 ${version} 版）`}。`
     }
-    case 'ConditionNode': {
-      const way = t.out_port === 'yes' ? '，走「是」' : t.out_port === 'no' ? '，走「否」' : ''
-      const lines = membershipsOf(t).map(([id, member]) => {
-        const name = audienceOf(def, id)?.name
-        return name ? `他${member ? '在' : '不在'}「${name}」裡${way}。` : `他${member ? '在' : '不在'}條件指定的受眾裡${way}。`
-      })
-      return lines.length ? [...new Set(lines)].join('') : null
-    }
+    case 'ConditionNode':
+      return membershipText(t, def)
     default:
       return null
   }
 }
+
+/** 等事件最晚等到什麼時候（後端放在 wake_at，契約寫 timeout_at） */
+const eventDeadline = (d: EnrollmentDetail) => d.wake_condition?.timeout_at ?? d.wake_condition?.wake_at
 
 /** 走過的步驟＋接下來的步驟（依 seq 由舊到新） */
 export function buildSteps(d: EnrollmentDetail, def: JourneyVersion | null, now: Date): StepVM[] {
@@ -178,6 +227,7 @@ export function buildSteps(d: EnrollmentDetail, def: JourneyVersion | null, now:
   const { trace, stopAt, folded } = foldStopped(d.trace, d.status)
   const open = [...trace].reverse().find((t) => t.exited_at === null)
   const out: StepVM[] = []
+  const earlier = new Set(unseenSteps(d).earlier.map((t) => t.seq))
   const total = new Map<string, number>()
   for (const t of trace) total.set(t.node_id, (total.get(t.node_id) ?? 0) + 1)
   for (const t of trace) {
@@ -201,7 +251,16 @@ export function buildSteps(d: EnrollmentDetail, def: JourneyVersion | null, now:
       out.push({ ...base, kind: 'stopped', label: '已中止', desc, time: `${entered}${end}` })
     } else if (!terminal && t === open) {
       const wake = d.wake_condition?.wake_at
-      if (t.node_type === 'WaitDelayNode') {
+      if (t.node_type === 'WaitForEventNode' && d.status === 'WAITING') {
+        const until = eventDeadline(d)
+        out.push({
+          ...base,
+          kind: 'now',
+          label: '目前在這裡',
+          desc: `正在等客戶的下一個動作，已等 ${formatDuration(now.getTime() - new Date(t.entered_at).getTime())}。`,
+          time: `${entered} 開始${until ? ` · 最晚等到 ${plainAt(until, now)}` : ''}`,
+        })
+      } else if (t.node_type === 'WaitDelayNode') {
         const waited = formatDuration(now.getTime() - new Date(t.entered_at).getTime())
         out.push({
           ...base,
@@ -215,14 +274,15 @@ export function buildSteps(d: EnrollmentDetail, def: JourneyVersion | null, now:
       }
     } else if (t.node_type === 'SendMessageNode' && deliveriesOf(d, t.seq)[0]?.status === 'CANCELLED') {
       const at = deliveriesOf(d, t.seq)[0].attempted_at
-      out.push({ ...base, kind: 'cancel', label: '已取消', desc: doneDesc(t, d, def), time: `${entered} → ${plainAt(at, now)} 取消` })
+      out.push({ ...base, kind: 'cancel', label: '已取消', desc: doneDesc(t, d, def, earlier), time: `${entered} → ${plainAt(at, now)} 取消` })
     } else if (blockedAt(t, deliveriesOf(d, t.seq)[0])) {
-      out.push({ ...base, kind: 'unsent', label: '未發送', desc: doneDesc(t, d, def), time: entered })
+      out.push({ ...base, kind: 'unsent', label: '未發送', desc: doneDesc(t, d, def, earlier), time: entered })
     } else {
-      out.push({ ...base, kind: 'done', label: '已完成', desc: doneDesc(t, d, def), time: entered })
+      out.push({ ...base, kind: 'done', label: '已完成', desc: doneDesc(t, d, def, earlier), time: entered })
     }
   }
-  const wake = d.wake_condition?.wake_at
+  // 等事件的期限不是「到了才走」：客戶可能提早做
+  const wake = d.wake_condition?.type === 'EVENT' ? null : d.wake_condition?.wake_at
   upcomingSteps(d, def).forEach((u, i) => {
     const desc = u.type === 'SendMessageNode' ? '等待結束後，會發送這則訊息給客戶。' : u.type === 'WaitDelayNode' ? '會先等待一段時間，時間到才繼續。' : null
     out.push({
@@ -284,20 +344,13 @@ function blockedCount(d: EnrollmentDetail): number {
   return inHistory + d.trace.filter((t) => deliveriesOf(d, t.seq).length === 0 && blockedAt(t)).length
 }
 
-/** 已排入發送、手上卻沒有對應發送紀錄的步驟數（紀錄只帶最新一批，或還沒處理到） */
-function unseenCount(d: EnrollmentDetail): number {
-  return d.trace.filter(
-    (t) => t.node_type === 'SendMessageNode' && t.out_port === 'sent' && deliveriesOf(d, t.seq).length === 0 && !blockedAt(t),
-  ).length
-}
-
-/** 紀錄不齊時接在摘要卡後面的補句 */
+/** 紀錄不齊時接在摘要卡後面的補句；沒有不齊回空字串 */
 function unseenNote(d: EnrollmentDetail): string {
-  const n = unseenCount(d)
-  if (n === 0) return ''
-  return d.delivery_history_next_cursor
-    ? `另有 ${n} 則的結果沒有載入到，請在下方按「載入更早紀錄」查看。`
-    : `另有 ${n} 則查不到發送紀錄，無法確認有沒有送出。`
+  const { earlier, noResult } = unseenSteps(d)
+  return [
+    earlier.length > 0 ? `另有 ${earlier.length} 則的結果沒有載入到，請在下方的「訊息發送紀錄」載入更早紀錄。` : '',
+    noResult.length > 0 ? `另有 ${noResult.length} 則查不到發送紀錄，無法確認有沒有送出。` : '',
+  ].join('')
 }
 
 /** 有訊息因封鎖沒發（沒有排隊中的）：封鎖與其他原因分開算；紀錄不齊時只說「已知」 */
@@ -311,7 +364,7 @@ function blockedRow(d: EnrollmentDetail, blocked: number, now: Date): SummaryRow
   const by = (r: string) => cancelled.filter((x) => x.cancel_reason === r).length
   const plainCancel = cancelled.length - by('JOURNEY_STOPPED') - by('ENROLLMENT_ENDED')
   const parts: [number, (n: number) => string][] = [
-    [blocked, (n) => `${n} 則因為客戶在封鎖名單上沒有發`],
+    [blocked, (n) => `${n} 則因為當時客戶在封鎖名單上沒有發`],
     [by('JOURNEY_STOPPED'), (n) => `${n} 則因為旅程被停止而取消`],
     [by('ENROLLMENT_ENDED'), (n) => `${n} 則因為客戶中途結束而取消`],
     [plainCancel, (n) => `${n} 則已取消`],
@@ -325,15 +378,16 @@ function blockedRow(d: EnrollmentDetail, blocked: number, now: Date): SummaryRow
   const total = reasons.reduce((sum, [n]) => sum + n, 0)
   const only = total === blocked
   const list = `${reasons.map(([n, text]) => text(n)).join('，')}。`
-  const unseen = unseenCount(d) > 0
-  const after = `${unseenNote(d)}${d.status === 'ABORTED' ? '之後不會再有新的訊息。' : ''}`
+  const note = unseenNote(d)
+  const unseen = note !== ''
+  const after = `${note}${d.status === 'ABORTED' ? '之後不會再有新的訊息。' : ''}`
 
   if (sent.length === 0) {
     if (!only) return { q, strong: unseen ? `已知 ${total} 則沒有送出。` : '沒有送出。', rest: `${list}${after}` }
     const going =
       d.status === 'COMPLETED' ? '旅程照常走完。' : d.status === 'WAITING' || d.status === 'ACTIVE' || d.status === 'PENDING' ? '旅程照常往下走。' : ''
-    if (unseen) return { q, strong: `已知 ${blocked} 則沒有發。`, rest: `因為客戶在封鎖名單上。${going}${after}` }
-    return { q, strong: '沒有，客戶在封鎖名單上。', rest: `${blocked} 則行銷訊息${blocked > 1 ? '都' : ''}沒有發。${going}${after}` }
+    if (unseen) return { q, strong: `已知 ${blocked} 則沒有發。`, rest: `因為當時客戶在封鎖名單上。${going}${after}` }
+    return { q, strong: '沒有，當時客戶在封鎖名單上。', rest: `${blocked} 則行銷訊息${blocked > 1 ? '都' : ''}沒有發。${going}${after}` }
   }
   const latest = sent[0]
   const name = latest.node_name ?? '發送訊息'
@@ -341,8 +395,8 @@ function blockedRow(d: EnrollmentDetail, blocked: number, now: Date): SummaryRow
   const strong = `${unseen ? '已知' : ''}送出 ${sent.length} 則，${total} 則沒有發。`
   if (!only) return { q, strong, rest: `${list}最近一則送出的是「${name}」，${at}。${after}` }
   const rest = sent.every((x) => x.message_type === 'TRANSACTIONAL')
-    ? `客戶在封鎖名單上，行銷訊息不會發給他；「${name}」是交易通知，${at}。`
-    : `沒有發的是因為客戶在封鎖名單上；最近一則送出的是「${name}」，${at}。`
+    ? `沒有發的是因為當時客戶在封鎖名單上；「${name}」是交易通知，${at}。`
+    : `沒有發的是因為當時客戶在封鎖名單上；最近一則送出的是「${name}」，${at}。`
   return { q, strong, rest: `${rest}${after}` }
 }
 
@@ -361,7 +415,7 @@ function messageRow(d: EnrollmentDetail, now: Date): SummaryRow {
       q,
       strong: waiting ? '還在排隊。' : '還沒有送達。',
       rest: `「${nameOf(pending[0])}」已排入發送、尚未送出。若超過 10 分鐘仍沒送出，請聯絡技術人員。${
-        blocked > 0 ? `另有 ${blocked} 則因為客戶在封鎖名單上沒有發。` : ''
+        blocked > 0 ? `另有 ${blocked} 則因為當時客戶在封鎖名單上沒有發。` : ''
       }`,
     }
   }
@@ -370,27 +424,37 @@ function messageRow(d: EnrollmentDetail, now: Date): SummaryRow {
   // 一筆紀錄都沒有、卻有排入過的步驟：不可說「沒有」「還沒走到」
   const ended = TERMINAL.has(d.status) && d.status !== 'ABORTED' && d.status !== 'FAILED' && !d.delivery_history_next_cursor
   if (del.length === 0 && note && !ended) {
-    return { q, strong: '查不到發送結果。', rest: `${note}${d.status === 'ABORTED' ? '之後不會再有新的訊息。' : ''}` }
+    return { q, strong: '查不到發送結果。', rest: `${note.replace(/^另有/, '有')}${d.status === 'ABORTED' ? '之後不會再有新的訊息。' : ''}` }
   }
   if (sent.length > 0) {
-    const extra = sent.length > 1 ? `共 ${sent.length} 則已送出。` : ''
+    const extra = sent.length > 1 ? `${note ? '已知' : '共'} ${sent.length} 則已送出。` : ''
     const after = d.status === 'ABORTED' ? '之後不會再有新的訊息。' : ''
     const cut = cancelled.length > 0 ? `另有 ${cancelled.length} 則${cancelNote(cancelled) ? `因${cancelNote(cancelled)}而` : ''}取消、沒有送出。` : ''
     return { q, strong: '有。', rest: `「${nameOf(sent[0])}」已於 ${plainAt(sent[0].attempted_at, now)} 送出。${extra}${cut}${note}${after}` }
   }
-  if (failed.length > 0) return { q, strong: '沒有。', rest: `發送失敗，結果記在下方的訊息發送紀錄。${note}` }
+  if (failed.length > 0) {
+    return note
+      ? { q, strong: `已知 ${failed.length} 則發送失敗。`, rest: `結果記在下方的訊息發送紀錄。${note}` }
+      : { q, strong: '沒有。', rest: '發送失敗，結果記在下方的訊息發送紀錄。' }
+  }
   if (cancelled.length === del.length && del.length > 0) {
     const one = cancelNote(cancelled)
     const by = (r: string) => cancelled.filter((x) => x.cancel_reason === r).length
     const split = !one && by('JOURNEY_STOPPED') > 0 && by('ENROLLMENT_ENDED') > 0
-    const rest = one
-      ? `因為${one}，${cancelled.length} 則訊息已取消、沒有送出。`
-      : split
-        ? `${cancelled.length} 則訊息已取消、沒有送出（旅程被停止 ${by('JOURNEY_STOPPED')} 則、客戶中途結束 ${by('ENROLLMENT_ENDED')} 則）。`
-        : `${cancelled.length} 則訊息已取消、沒有送出。`
-    return { q, strong: '沒有送出。', rest: `${rest}${note}` }
+    const reasons = split ? `（旅程被停止 ${by('JOURNEY_STOPPED')} 則、客戶中途結束 ${by('ENROLLMENT_ENDED')} 則）` : ''
+    const why = one ? `因為${one}，` : ''
+    if (note) {
+      return { q, strong: `已知 ${cancelled.length} 則沒有送出。`, rest: `${why}已經取消${reasons}。${note}` }
+    }
+    return { q, strong: '沒有送出。', rest: `${why}${cancelled.length} 則訊息已取消、沒有送出${reasons}。` }
   }
-  if (del.length > 0) return { q, strong: '沒有。', rest: `有 ${del.length} 則訊息未發送，原因見下方的訊息發送紀錄。${note}` }
+  if (del.length > 0) {
+    // 走到這裡：沒有送出、失敗、排隊中的，且不全是取消，所以一定有略過的
+    const skipped = del.filter((x) => x.status === 'SKIPPED').length
+    return note
+      ? { q, strong: `已知 ${skipped} 則沒有發。`, rest: `原因見下方的訊息發送紀錄。${note}` }
+      : { q, strong: '沒有。', rest: `有 ${del.length} 則訊息未發送，原因見下方的訊息發送紀錄。` }
+  }
   if (d.status === 'ABORTED') return { q, strong: '沒有，之後也不會送出。' }
   if (d.status === 'FAILED') return { q, strong: '沒有。', rest: '發生錯誤前沒有送出任何訊息。' }
   if (TERMINAL.has(d.status) && walkedSend(d)) {
@@ -418,7 +482,7 @@ export function buildSummary(d: EnrollmentDetail, def: JourneyVersion | null, de
       const waited = open ? `已等 ${formatDuration(now.getTime() - new Date(open.entered_at).getTime())}。` : undefined
       const nextText = next ? `，下一步是「${next.title}」` : ''
       let row2: SummaryRow
-      if (wc?.wake_at) {
+      if (wc?.wake_at && wc.type !== 'EVENT') {
         const at = plainAt(wc.wake_at, now)
         row2 = defState === 'ok'
           ? { q: q2, strong: `${at} 之後`, rest: `自動繼續${nextText}。`, hint: '實際時間可能晚幾分鐘。' }
@@ -427,7 +491,7 @@ export function buildSummary(d: EnrollmentDetail, def: JourneyVersion | null, de
         row2 = {
           q: q2,
           strong: '在等客戶的下一個動作。',
-          rest: wc.timeout_at ? `${plainAt(wc.timeout_at, now)} 之後還沒等到，會改走「沒等到」的路線。` : undefined,
+          rest: eventDeadline(d) ? `${plainAt(eventDeadline(d)!, now)} 之後還沒等到，會改走「沒等到」的路線。` : undefined,
           hint: noDef,
         }
       } else {
@@ -478,7 +542,16 @@ export function buildSummary(d: EnrollmentDetail, def: JourneyVersion | null, de
       const row2: SummaryRow =
         pending > 0
           ? { q: q2, strong: '不會再有新的步驟。', rest: `還有 ${pending} 則訊息在排隊，送出後這裡會更新。` }
-          : { q: q2, strong: '沒有後續步驟。', rest: '旅程已經完整走完。' }
+          : {
+              q: q2,
+              strong: '沒有後續步驟。',
+              rest:
+                d.status === 'GOAL_MET'
+                  ? '達成目標後，就不會再走後面的步驟。'
+                  : d.status === 'EXITED'
+                    ? '提前離開後，就不會再走後面的步驟。'
+                    : '旅程已經完整走完。',
+            }
       return {
         tone: pending > 0 ? 'warning' : 'success',
         rows: [{ q: q1, ...first, rest: ended ? `${ended} 結束。` : undefined }, row2, msg],

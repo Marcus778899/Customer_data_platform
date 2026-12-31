@@ -440,6 +440,13 @@ public class JourneyGraphValidator {
                 err(field + ".type", "本版條件只支援屬性比較（attribute）。", null, nodeId);
                 return;
             }
+            if (m.containsKey("children")) {
+                err(
+                        field + ".children",
+                        "這是單一比較條件，不能再帶子條件（children），請移除；要組合多個條件請用 AND、OR、NOT。",
+                        null,
+                        nodeId);
+            }
             Object f = m.get("field");
             if (!(f instanceof String fs) || !validConditionField(fs, eventFilter)) {
                 err(

@@ -11,8 +11,8 @@ import { navigate } from '../../router'
 import { useFetch } from '../../useFetch'
 import { AdminOnly } from './AdminOnly'
 import {
-  canResend, changedBy, consentText, contentKey, droppedText, fieldName, flowText, IDENTIFIER_HEADERS, inOrder, isAuto, judgeRail, NOT_SENT, noticeText, runOf,
-  type Content, type Said, type TextContext, type Why,
+  canResend, consentText, contentKey, fieldName, flowText, IDENTIFIER_HEADERS, inOrder, judgeRail, NOT_SENT, runOf, topNotice,
+  type Content, type TextContext, type TopInput, type Why,
 } from './create'
 import { CreateDialog } from './CreateDialog'
 import { LoadError } from './LoadError'
@@ -21,7 +21,7 @@ import { isForbidden, num, uncheckedText } from './model'
 import { PickAttributes } from './PickAttributes'
 import { PickIdentifiers } from './PickIdentifiers'
 import { Rail } from './Rail'
-import { SaidBox } from './SaidBox'
+import { TopBox } from './SaidBox'
 import { LoginTrouble, Trouble } from './Trouble'
 import { Unconfirmed } from './Unconfirmed'
 import { useAttributes } from './useAttributes'
@@ -85,14 +85,14 @@ function Create({ id }: { id: string }) {
     useCallback(() => listExports({ segment_id: id, limit: 100 }, { redirectOn401: stay.redirectOn401, pageOn403: false }), [id, stay]),
   )
   const rules = useFetch(useCallback(() => listSuppressionRules('ACTIVE', stay), [stay]))
-  /** 頁面上方的說明，只留最新的一則 */
-  const [notice, setNotice] = useState<Why | { kind: 'version' } | null>(null)
+  /** 頁面上方的說明看這兩個，打開對話框時一起清掉：被哪一種擋、條件有沒有換版 */
+  const [block, setBlock] = useState<TopInput['block']>(null)
+  const [changed, setChanged] = useState(false)
   const [missing, setMissing] = useState(false)
   const [again] = useState(() => lastColumns(window.history.state))
 
   const onAuto = (why: Why) => {
-    setNotice(why)
-    attributes.clearDropped()
+    setBlock(why as TopInput['block'])
     if (why.kind === 'conflict') {
       void source.reread()
       preview.reset()
@@ -102,7 +102,6 @@ function Create({ id }: { id: string }) {
   const create = useCreate(id, user.user_id, page, onAuto)
   const { flow, dialog } = create
   const run = runOf(flow)
-  const blockedAuto = flow.step === 'blocked' && isAuto(flow.why)
 
   const data = preview.current?.data
   const { follow } = source
@@ -111,14 +110,11 @@ function Create({ id }: { id: string }) {
     if (follow(data)) recompute(300)
   }, [data, follow, recompute])
 
-  // 條件句換版了：寫誰改的（409 的那一句已經包含這件事）
+  // 條件句換版了
   const [seen, setSeen] = useState(0)
   if (source.changes !== seen) {
     setSeen(source.changes)
-    if (notice?.kind !== 'conflict') {
-      setNotice({ kind: 'version' })
-      attributes.clearDropped()
-    }
+    setChanged(true)
   }
 
   const exportsPath = `/exports?segment_id=${encodeURIComponent(id)}`
@@ -200,7 +196,8 @@ function Create({ id }: { id: string }) {
       headers: columns.map((c) => c.header),
       pii: columns.filter((c) => c.pii).map((c) => c.header),
     }
-    setNotice(null)
+    setBlock(null)
+    setChanged(false)
     attributes.clearDropped()
     create.open(content)
   }
@@ -212,26 +209,16 @@ function Create({ id }: { id: string }) {
     }
   }
 
-  // ---------- 頁面上方：換版、409、欄位被取消 ----------
-  let top: Said | null = null
-  /** 右欄要寫的就是同一件事：放上方，右欄不重複 */
-  const same = (kind: Why['kind']) => flow.step === 'blocked' && flow.why.kind === kind
-  if (attributes.dropped && notice?.kind !== 'invalid') {
-    // 409 那一次還沒開始的事，不因為後來點名欄位就不說
-    const changed = notice?.kind === 'conflict' && !blockedAuto ? noticeText(notice, ctx) : null
-    top = same('invalid')
-      ? said
-      : { tone: 'warn', lead: '', rest: droppedText(attributes.dropped) + (changed ? changed.lead + changed.rest : '') }
-  } else if (notice?.kind === 'version') {
-    top = same('conflict')
-      ? said
-      : {
-          tone: 'warn',
-          lead: `「${audience.name}」${changedBy(ctx.audience.who)}，`,
-          rest: `現在是第 ${version} 版。條件已經換成新的，請先看過再匯出。勾選都還在。`,
-        }
-  } else if (notice) top = blockedAuto && notice === flow.why ? said : noticeText(notice, ctx)
-  const conflictShown = top !== null && notice?.kind === 'conflict'
+  const top = topNotice({
+    block,
+    changed,
+    unconfirmed: run !== null,
+    name: audience.name,
+    audience: ctx.audience,
+    fields: ctx.fields,
+  })
+  /** 上方已經說了「剛被改過」 */
+  const conflictShown = changed || block?.kind === 'conflict'
 
   const { rereadError } = source
   let reread = null
@@ -261,7 +248,7 @@ function Create({ id }: { id: string }) {
     const lookup = flow.step === 'unsure' && !login
     unconfirmedBox = (
       <Unconfirmed
-        said={blockedAuto && top === said ? null : said}
+        said={said}
         loginText={create.loginError && uncheckedText(create.loginError)}
         label={login ? '重新登入' : lookup ? '查結果' : '再送一次'}
         enabled={login || lookup || canResend(verdict)}
@@ -289,9 +276,9 @@ function Create({ id }: { id: string }) {
           </h1>
         </div>
       </div>
-      {top && (
+      {top.length > 0 && (
         <div className="ex-notice">
-          <SaidBox said={top} where="page" />
+          <TopBox paragraphs={top} />
         </div>
       )}
       {reread}
@@ -317,8 +304,7 @@ function Create({ id }: { id: string }) {
           </div>
         )}
         <p>
-          第 {version} 版，{audience.updated_by?.display_name ?? '管理金鑰'}
-          {shortTime(audience.updated_at)} 修改。
+          第 {version} 版，{audience.updated_by?.display_name ?? '管理金鑰'} {shortTime(audience.updated_at)} 修改。
           {pastCount && (
             <>
               這個受眾匯出過 {pastCount}，<AppLink to={exportsPath}>看紀錄</AppLink>

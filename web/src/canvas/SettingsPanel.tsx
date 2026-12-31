@@ -10,6 +10,7 @@ import { removeAndFocus } from './rowFocus'
 import { useRowIds } from './useRowIds'
 import { useLocked } from './lock'
 import { TextField } from './NodePanel'
+import { triggerContext } from './triggerNote'
 import { PanelActions } from './ValueControls'
 
 const PREFIX = '$.trigger.properties.'
@@ -58,6 +59,7 @@ export function SettingsPanel({ def, onChange, onClose, onCollapse }: { def: Def
   const [days, setDays] = useState(cooldown)
   const { dict, isAdmin, condField, triggerProps } = useCanvasDict()
   const entry = entryEventNames(def)
+  const trigger = triggerContext(def)
   const keyRef = key && !key.startsWith('$') ? `trigger.properties.${key}` : key
   const keyDef = keyRef ? condField(keyRef, entry) : undefined
 
@@ -120,8 +122,10 @@ export function SettingsPanel({ def, onChange, onClose, onCollapse }: { def: Def
             onChange={(ref) => setReentry({ dedup_key_path: ref ? `$.${ref}` : undefined })}
           />
           <span className="hint">同一個值只進入一次</span>
-          <FieldStatusNote field={keyRef} def={keyDef} />
-          {dict?.fields && dict.events && triggerProps(entry).length === 0 && <p className="ef-warn">這個事件沒有可選的屬性。請管理員到「欄位管理」啟用。</p>}
+          <FieldStatusNote field={keyRef} def={keyDef} trigger={trigger} />
+          {dict?.fields && dict.events && triggerProps(entry).length === 0 && (
+            <p className="ef-warn">{entry.length ? '這個事件沒有可選的屬性。請管理員到「欄位管理」啟用。' : '先在進入條件選好事件，才有欄位可以選。'}</p>
+          )}
         </div>
       )}
       {mode.includes('COOLDOWN') && (
@@ -181,6 +185,7 @@ export function SettingsPanel({ def, onChange, onClose, onCollapse }: { def: Def
               <CondLeafFields
                 leaf={c}
                 entry={entry}
+                trigger={trigger}
                 labels={{ field: `退出屬性 ${i + 1}`, operator: `退出比較 ${i + 1}`, value: `退出值 ${i + 1}` }}
                 onChange={(leaf) => setConds(conds.map((x, j) => (j === i ? leaf : x)))}
               />

@@ -43,18 +43,22 @@ function openReview(o: { draft: Def; base?: Def; pinned?: Pins; basePins?: Pins;
   return b
 }
 
+/** 三張表裡的節點表（用 caption 找） */
+const nodeTable = () => screen.getByRole('table', { name: /^節點/ })
 const rowNow = (node: string) => {
-  const table = screen.getByRole('table')
+  const table = nodeTable()
   const hit = within(table).getAllByRole('row').find((r) => r.textContent!.includes(node))
   expect(hit, `差異表沒有「${node}」`).toBeTruthy()
   return hit!
 }
 const row = async (node: string) => {
-  await screen.findByRole('table')
+  await screen.findByRole('table', { name: /^節點/ })
   return rowNow(node)
 }
 const cell = (r: HTMLElement, i: number) => within(r).getAllByRole('cell')[i].textContent ?? ''
-const summaryLine = () => screen.findByText(/修改 \d+ 個節點/)
+/** 總覽「節點」那一格（docs/ui/review-diff.md 3.1）；還沒有總覽 = undefined */
+const nodeSummary = () => [...document.querySelectorAll('dt')].find((dt) => dt.textContent === '節點')?.nextElementSibling?.textContent
+const nothingShown = () => waitFor(() => expect(bodyText()).toContain('旅程設定、節點、下一步都跟 v3 一樣。'))
 
 const CASES: { title: string; node: string; def: () => Def; pinned: Pins; before: Pins }[] = [
   {
@@ -74,7 +78,7 @@ const CASES: { title: string; node: string; def: () => Def; pinned: Pins; before
 describe('只換受眾版本（節點設定沒變）', () => {
   it.each(CASES)('$title：第 1 版 → 第 3 版，列為「修改」且前後版本都看得到', async (c) => {
     openReview({ draft: c.def(), pinned: c.pinned, basePins: c.before })
-    await waitFor(() => expect(bodyText()).toMatch(/新增 0 個節點.*修改 1 個節點.*刪除 0 個節點/))
+    await waitFor(() => expect(nodeSummary()).toBe('修改 1 個'))
     await waitFor(() => {
       const r = rowNow(c.node)
       expect(cell(r, 1)).toContain('修改')
@@ -84,13 +88,13 @@ describe('只換受眾版本（節點設定沒變）', () => {
     expectNoSegmentId()
   })
 
-  it('版本相同：仍是「節點沒有變更」', async () => {
+  it('版本相同：三格都沒改，只寫一句', async () => {
     const pins = { [SEG.value]: 3, [SEG.active]: 2 }
     openReview({ draft: journey(audNode(), all(seg(SEG.active))), pinned: pins, basePins: pins })
     // 受眾明細到了（「誰會進入」寫得出版本）才判斷
     await waitFor(() => expect(bodyText()).toContain('第 3 版'))
-    expect((await summaryLine()).textContent).toContain('修改 0 個節點')
-    expect(bodyText()).toContain('節點沒有變更')
+    await nothingShown()
+    expect(screen.queryByRole('table')).toBeNull()
   })
 
   it('受眾明細查不到：不誤列為修改', async () => {
@@ -100,7 +104,7 @@ describe('只換受眾版本（節點設定沒變）', () => {
     })
     await waitFor(() => expect(callsTo(b.api, 'GET', `/api/v1/audiences/${SEG.active}`).length).toBeGreaterThan(0))
     await sleep(200)
-    expect((await summaryLine()).textContent).toContain('修改 0 個節點')
+    expect(nodeSummary()).toBe('名稱、設定沒有改')
     expect(screen.queryByRole('table')).toBeNull()
   })
 })
@@ -121,7 +125,7 @@ describe('差異表寫事件顯示名稱', () => {
 
   it('限定受眾的事件入口與沒用到受眾的節點：前後都寫顯示名稱，不出現事件代碼', async () => {
     openReview({ draft: draft(), base: base(), pinned: pins, basePins: pins })
-    await screen.findByRole('table')
+    await screen.findByRole('table', { name: /^節點/ })
     await waitFor(() => {
       const entry = rowNow('進入點')
       expect(cell(entry, 2)).toContain('瀏覽商品')
@@ -131,7 +135,7 @@ describe('差異表寫事件顯示名稱', () => {
       expect(cell(other, 2)).toContain('瀏覽商品')
       expect(cell(other, 3)).toContain('完成訂單')
     })
-    expect(screen.getByRole('table').textContent).not.toMatch(CODES)
+    expect(nodeTable().textContent).not.toMatch(CODES)
     expectNoSegmentId()
   })
 
@@ -192,7 +196,7 @@ describe('誰會進入', () => {
 
   it('只有事件入口（有限定受眾）：不加「誰會進入」', async () => {
     openReview({ draft: journey(eventNode({ profile_filter: seg(SEG.vip) })), pinned: pins, basePins: pins })
-    await summaryLine()
+    await nothingShown()
     expect(screen.queryByRole('heading', { name: '誰會進入' })).toBeNull()
   })
 })

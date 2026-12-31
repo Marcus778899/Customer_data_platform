@@ -1,8 +1,11 @@
 // 清單裡共用的儲存格
+import type { ReactNode } from 'react'
 import type { DefinitionStatus, UsedByCount } from '../../api/types'
+import { AppLink } from '../../components/AppLink'
 import { Badge } from '../../components/ui'
 import { Code } from './Code'
 import { usageParts } from './model'
+import { listPath } from './paths'
 
 export function NameCell({ name, code }: { name: string | null; code: string }) {
   if (name === null) return <strong className="fm-code fm-raw">{code}</strong>
@@ -18,14 +21,26 @@ export function NameCell({ name, code }: { name: string | null; code: string }) 
   )
 }
 
-export function Usage({ used }: { used: UsedByCount }) {
-  const parts = usageParts(used)
-  if (parts.length === 0) return <>還沒用到</>
+/** 是不是退訂欄位：還在讀、讀不到、是、不是 */
+export type OptOut = 'loading' | 'unknown' | boolean
+
+/** optOut 不傳 = 這一列沒有退訂這件事（事件、事件屬性） */
+export function Usage({ used, optOut }: { used: UsedByCount; optOut?: OptOut }) {
+  if (optOut === 'loading')
+    return (
+      <>
+        <span className="sr">載入中</span>
+        <span className="skel" />
+      </>
+    )
+  const parts: { key: string; node: ReactNode }[] = usageParts(used).map((p) => ({ key: p, node: p }))
+  if (optOut === true) parts.push({ key: 'opt-out', node: <AppLink to={listPath('opt-out')}>退訂欄位</AppLink> })
+  if (parts.length === 0) return <>{optOut === 'unknown' ? '沒有受眾和旅程用到' : '還沒用到'}</>
   return (
     <>
       {parts.map((p, i) => (
-        <span className="nw" key={p}>
-          {p}
+        <span className="nw" key={p.key}>
+          {p.node}
           {i < parts.length - 1 ? '、' : ''}
         </span>
       ))}

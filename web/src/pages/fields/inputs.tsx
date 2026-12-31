@@ -8,16 +8,18 @@ interface FieldProps {
   label: string
   hint?: ReactNode
   error?: string | null
+  /** 錯誤說明放在外面時，它的 id；欄位只標紅、指過去 */
+  errorId?: string
 }
 
-function Frame({ label, hint, error, children }: FieldProps & { children: (a11y: Record<string, unknown>) => ReactNode }) {
+function Frame({ label, hint, error, errorId, children }: FieldProps & { children: (a11y: Record<string, unknown>) => ReactNode }) {
   const id = useId()
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      {children({ id, 'aria-invalid': error ? true : undefined, 'aria-describedby': error ? `${id}-err` : undefined })}
+      {children({ id, 'aria-invalid': error ? true : undefined, 'aria-describedby': error ? (errorId ?? `${id}-err`) : undefined })}
       {hint && <span className="hint">{hint}</span>}
-      <FieldError id={`${id}-err`} message={error} />
+      {!errorId && <FieldError id={`${id}-err`} message={error} />}
     </div>
   )
 }

@@ -84,8 +84,8 @@ export function OptOutTab({ tabs }: { tabs: ReactNode }) {
               rule={r}
               field={fieldOf(r)}
               meta={[
-                r.created_by?.display_name ?? '管理金鑰',
                 `${shortTime(r.created_at)} 指定`,
+                r.created_by?.display_name ?? '管理金鑰',
                 ...(fieldOf(r)?.status === 'DISABLED' ? ['欄位已停用，這裡照常作用'] : []),
               ]}
               action={
@@ -113,9 +113,10 @@ export function OptOutTab({ tabs }: { tabs: ReactNode }) {
                 key={r.rule_id}
                 rule={r}
                 field={fieldOf(r)}
-                meta={
-                  r.removed_at ? [r.removed_by?.display_name ?? '管理金鑰', `${shortTime(r.removed_at)} 移除`] : []
-                }
+                meta={[
+                  ...(r.removed_at ? [`${shortTime(r.removed_at)} 移除`] : []),
+                  r.removed_by?.display_name ?? '管理金鑰',
+                ]}
                 action={
                   <button
                     type="button"

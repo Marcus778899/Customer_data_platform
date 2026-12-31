@@ -16,10 +16,16 @@ export const VAR_ROW_H = 28
 export const STATUS_H = CARD_H_STAT - CARD_H
 export const isMany = (outputs: number) => outputs >= MANY_FROM
 
-/** 卡片高：5 組以上 72＋28×組數（有人數或狀態列再加一列）；其他照舊 */
-export function cardHeight(outputs: number, status = false): number {
-  const extra = status ? STATUS_H : 0
-  return isMany(outputs) ? 72 + VAR_ROW_H * outputs + extra : CARD_H + extra
+/** 多組卡片的人數列放不下會換成兩行 */
+const STAT_H = 44
+
+/** 卡片下方多的一列：true = 人數；'note' = 軌跡的次數或原因 */
+export type CardStatus = boolean | 'note'
+
+/** 卡片高：5 組以上 72＋28×組數（人數列再加 44、次數或原因列加 24）；其他有任一列就是 144 */
+export function cardHeight(outputs: number, status: CardStatus = false): number {
+  if (!isMany(outputs)) return status ? CARD_H_STAT : CARD_H
+  return 72 + VAR_ROW_H * outputs + (status === true ? STAT_H : status ? STATUS_H : 0)
 }
 
 /** 自動縮放的下限、上限；手機找不到不切字的值時可放大到 PHONE_MAX */
@@ -57,6 +63,10 @@ export function pickZoom(fitW: number, contentW: number, rightAt: (z: number) =>
 export const HANDLE_R = 8
 /** 編輯畫布連線繞到欄外的距離 */
 export const ROUTE_OUT = 24
+/** 會回到前面的線（docs/ui/uat-fix-v0.5.0.md 2.1）：底下離卡片多遠、右側與左側最多離卡片多遠 */
+export const LOOP_OUT = 36
+export const LOOP_RIGHT = 44
+export const LOOP_LEFT = 32
 
 /** 右緣第 index 個出口（共 count 個）的 y（相對卡片上緣）：單一出口在中點，多個出口等距分布，5 個以上對齊各組那一列；CSS 位置與連線端點共用 */
 export function outletY(index: number, count: number): number {

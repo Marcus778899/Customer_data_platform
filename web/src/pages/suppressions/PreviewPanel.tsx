@@ -7,6 +7,7 @@ import { AppLink } from '../../components/AppLink'
 import { RequestId } from '../../components/ui'
 import { addedBy } from '../../plain'
 import { num } from '../entry-holds/model'
+import { unsureLead } from './unsure'
 import type { Done, useUpload } from './useUpload'
 
 function Ledger({ total, duplicated, invalid, added, label }: { total: number; duplicated: number; invalid: number; added: number; label: string }) {
@@ -59,7 +60,7 @@ export function PreviewPanel({
           <div className="ct-top">
             <h2>{b.file_name ?? '（沒有檔名）'}</h2>
             <p className="muted">
-              {shortTime(b.created_at)}，{addedBy(b)}
+              {addedBy(b)} {shortTime(b.created_at)} 上傳
               {b.note && (
                 <>
                   <br />
@@ -187,7 +188,7 @@ export function PreviewPanel({
           {state.kind === 'unknown' && (
             <div className="msg error" role="alert">
               <p>
-                <strong>連線中斷，不確定有沒有加入</strong>
+                <strong>{unsureLead(state.error.status)}不確定有沒有加入</strong>
               </p>
               <p>
                 {state.before === undefined
@@ -210,9 +211,9 @@ export function PreviewPanel({
           )}
           {state.kind === 'notAdded' && (
             <div className="sup-again">
-              <div className="msg warn" role="alert">
+              <div className="msg info ex-info" role="status">
                 <p>
-                  <b>剛才沒有加入。</b>檔案和欄位都還在，可以再送一次。
+                  <b>查過了，上傳紀錄裡還沒有剛才那一批。</b>檔案和欄位都還在，可以再送一次：會先再查一遍，有就直接顯示結果。
                 </p>
               </div>
               <button type="button" className="btn" aria-disabled={busy || undefined} onClick={() => !busy && onSubmit()}>
@@ -220,7 +221,15 @@ export function PreviewPanel({
               </button>
             </div>
           )}
-          {state.kind === 'forbidden' && (
+          {state.kind === 'forbidden' && state.prior && (
+            <div className="msg warn" role="alert">
+              <p>
+                <b>這次沒有加入，你的角色不能上傳名單。</b>先前送出的那一次，請到
+                <AppLink to="/suppressions?tab=imports">上傳紀錄</AppLink>看。
+              </p>
+            </div>
+          )}
+          {state.kind === 'forbidden' && !state.prior && (
             <div className="msg error" role="alert">
               <p>
                 <strong>沒有加入，你的角色不能上傳名單</strong>
@@ -228,7 +237,14 @@ export function PreviewPanel({
               <p>請編輯者或管理員來做。</p>
             </div>
           )}
-          {state.kind === 'rejected' && (
+          {state.kind === 'rejected' && state.prior && (
+            <div className="msg warn" role="alert">
+              <p>
+                <b>這次沒有送出。</b>先前送出的那一次還沒看到，再按一次會先查一遍。 <RequestId error={state.error} />
+              </p>
+            </div>
+          )}
+          {state.kind === 'rejected' && !state.prior && (
             <div className="msg error" role="alert">
               <p>
                 沒有送出，請重新整理再試一次。 <RequestId error={state.error} />

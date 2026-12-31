@@ -32,7 +32,7 @@ export function RenameDialog({
     setError(trimmed ? null : NAME_REQUIRED)
     setFormError(null)
     if (!trimmed) return
-    void submit(
+    return submit(
       () => onEnable(trimmed),
       (e) => {
         if (e instanceof ApiError && e.code === 'DISPLAY_NAME_TAKEN') setError(reactivateTakenMessage(kind, trimmed))
@@ -42,13 +42,18 @@ export function RenameDialog({
   }
 
   return (
-    <Dialog title={`啟用「${current}」`} onClose={onClose}>
+    <Dialog title={`啟用「${current}」`} onClose={onClose} onEnter={() => !busy && save()}>
       <p>
         <span className="fm-code">
           <Code value={code} />
         </span>
       </p>
-      <TextInput label="顯示名稱" maxLength={50} value={name} onChange={setName} error={error} />
+      <TextInput label="顯示名稱" maxLength={50} value={name}
+        onChange={(v) => {
+          setName(v)
+          setError(null)
+        }}
+        error={error} />
       <FieldError message={formError} />
       <DialogActions label={kind === '事件' ? '啟用事件' : '啟用欄位'} busy={busy} onClose={onClose} onConfirm={save} />
     </Dialog>

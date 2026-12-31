@@ -175,6 +175,10 @@ class JourneyGraphValidatorTest {
         }
         assertThat(conditionErrors(five)).isEmpty();
         assertThat(conditionErrors("text")).isNotEmpty();
+        assertThat(conditionErrors(Map.of(
+                        "type", "attribute", "field", "a", "operator", "EQ", "value", 1, "children", List.of())))
+                .extracting(Issue::field)
+                .containsExactly("definition.nodes[2].config.condition.children");
     }
 
     private List<Issue> conditionErrors(Object condition) {

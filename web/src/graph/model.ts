@@ -2,8 +2,9 @@ import { Graph, layout } from '@dagrejs/dagre'
 import type { Delivery, EnrollmentStatus, JourneyVersion, NodeStat, TraceEntry } from '../api/types'
 import { TERMINAL } from '../format'
 import { blockedAt, cancelWhy, foldStopped, nodeTypeText } from '../plain'
-import { arrange, isTransactional, outputSpecs, TRANSACTIONAL_LABEL, variantsOf } from '../canvas/model'
-import { CARD_H, CARD_H_STAT, CARD_W, cardHeight, isMany, outletY } from './card'
+import { arrange, findLoops, isTransactional, outputSpecs, TRANSACTIONAL_LABEL, variantsOf } from '../canvas/model'
+import { CARD_H, CARD_H_STAT, CARD_W, cardHeight, isMany, LOOP_OUT, LOOP_RIGHT, outletY } from './card'
+import { laneOf, routeKind, type Lane } from './route'
 
 export const RANK_SEP = 32
 export const NODE_SEP = 32
@@ -69,7 +70,9 @@ export interface PlacedEdge {
   taken: boolean
   /** 有軌跡且這條線沒走過 */
   skipped: boolean
+  /** 真的會回到前面（不是「目標在左邊」） */
   back: boolean
+  lane: Lane
 }
 export interface GraphModel {
   nodes: PlacedNode[]
@@ -191,8 +194,9 @@ export function buildModel(def: JourneyVersion, overlay: TraceOverlay | null, st
   const heightOf = (id: string) => {
     const rows = rowsById.get(id)
     if (!rows) return cardH
-    const extra = statById.has(id) || (overlay?.passes?.get(id) ?? 0) >= 2 || !!overlay?.ends?.get(id)?.note
-    return cardHeight(rows.length, extra)
+    if (statById.has(id)) return cardHeight(rows.length, true)
+    const note = (overlay?.passes?.get(id) ?? 0) >= 2 || !!overlay?.ends?.get(id)?.note
+    return cardHeight(rows.length, note && 'note')
   }
   for (const n of def.nodes) g.setNode(n.id, { width: CARD_W, height: heightOf(n.id) })
   const rawEdges: { id: string; source: string; port: string; target: string }[] = []
@@ -222,11 +226,26 @@ export function buildModel(def: JourneyVersion, overlay: TraceOverlay | null, st
   // 已存版面遇到高卡片：同編輯畫布的規則調整
   for (const [id, p] of Object.entries(arrange(def, Object.fromEntries(pos), heightOf, cardH))) pos.set(id, p)
 
+  // 畫布存的位置是照 120 高的卡片排的：卡片較高時照比例上下拉開（先減、再乘、再取整數），左右不變
+  const hasSaved = def.nodes.some((n) => Number.isFinite(saved[n.id]?.x) && Number.isFinite(saved[n.id]?.y))
+  if (hasSaved) {
+    const top = Math.min(...[...pos.values()].map((p) => p.y))
+    for (const [id, p] of pos) pos.set(id, { x: p.x, y: Math.round(((p.y - top) * (cardH + NODE_SEP)) / (CARD_H + NODE_SEP)) })
+  }
+
+  // 有不是往右的線就要留邊讓線走到卡片外面；往左的迴圈另外加底部
+  const lane = laneOf(findLoops(def))
+  const kinds = rawEdges.map((e) => ({ kind: routeKind(pos.get(e.source)!, pos.get(e.target)!), lane: lane(e.source, e.target) }))
+  const detour = kinds.some((k) => k.kind !== 'forward')
+  const marginLeft = detour ? LOOP_OUT + 4 : MARGIN
+  const marginRight = detour ? LOOP_RIGHT + 8 : MARGIN
+  const marginBottom = kinds.some((k) => k.kind === 'back' && k.lane === 'loop') ? LOOP_OUT + 24 : MARGIN * 2
+
   // 正規化：畫布存的位置可能是負座標或離原點很遠，整體平移到左上角留邊距（只平移不變形）
   if (pos.size > 0) {
     const minX = Math.min(...[...pos.values()].map((p) => p.x))
     const minY = Math.min(...[...pos.values()].map((p) => p.y))
-    for (const [id, p] of pos) pos.set(id, { x: p.x - minX + MARGIN, y: p.y - minY + MARGIN })
+    for (const [id, p] of pos) pos.set(id, { x: p.x - minX + marginLeft, y: p.y - minY + MARGIN })
   }
 
   const nodes: PlacedNode[] = def.nodes.map((n) => {
@@ -249,14 +268,15 @@ export function buildModel(def: JourneyVersion, overlay: TraceOverlay | null, st
     data.rows = rowsById.get(n.id)
     return { id: n.id, ...pos.get(n.id)!, h: heightOf(n.id), data }
   })
-  const edges: PlacedEdge[] = rawEdges.map((e) => ({
+  const edges: PlacedEdge[] = rawEdges.map((e, i) => ({
     ...e,
     taken: overlay?.taken.has(e.id) ?? false,
     skipped: overlay !== null && !overlay.taken.has(e.id),
-    back: pos.get(e.target)!.x <= pos.get(e.source)!.x,
+    back: kinds[i].lane === 'loop',
+    lane: kinds[i].lane,
   }))
-  const width = Math.max(...nodes.map((n) => n.x + CARD_W), 0) + MARGIN
-  const height = Math.max(...nodes.map((n) => n.y + n.h), 0) + MARGIN * 2
+  const width = Math.max(...nodes.map((n) => n.x + CARD_W), 0) + marginRight
+  const height = Math.max(...nodes.map((n) => n.y + n.h), 0) + marginBottom
   return { nodes, edges, width, height, cardH, textOrder: textOrder(def) }
 }
 

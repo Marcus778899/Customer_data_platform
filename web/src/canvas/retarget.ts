@@ -2,7 +2,7 @@
 import type { FieldDefinition, DataType } from '../api/types'
 import { TRIGGER_PREFIX, type lookups } from './dictionary'
 import { inferType } from './leaf'
-import { entryEventNames, isGroup, type Cond, type Def } from './model'
+import { displayName, entryEventNames, isGroup, type Cond, type Def } from './model'
 
 /** 新事件的屬性容不容得下原本的內容：使用中、同型別、固定選項裡有原值 */
 export function fits(values: readonly string[], type: DataType, after: FieldDefinition | undefined) {
@@ -17,8 +17,15 @@ interface Leaf {
   value?: unknown
 }
 
+/** 換事件清掉了哪些：各條件節點幾項、旅程設定的退出條件幾項 */
+export interface Cleared {
+  nodes: { id: string; name: string; count: number }[]
+  exit: number
+}
+
 /** 進入事件從 before 換成 after 之後，引用觸發事件屬性的條件節點與退出屬性，不適用的清成還沒填 */
-export function retargetTrigger(before: Def, after: Def, condField: ReturnType<typeof lookups>['condField']): Def {
+export function retargetTrigger(before: Def, after: Def, condField: ReturnType<typeof lookups>['condField']): { def: Def; cleared: Cleared } {
+  let count = 0
   const oldEntry = entryEventNames(before)
   const newEntry = entryEventNames(after)
   const leaf = <T extends Leaf>(l: T): T => {
@@ -33,12 +40,22 @@ export function retargetTrigger(before: Def, after: Def, condField: ReturnType<t
     if (fits(values, was?.data_type ?? inferType(l.value), now)) return l
     const rest = { ...l, operator: '' }
     delete rest.value
+    count++
     return rest
   }
   const cond = (c: Cond): Cond => (isGroup(c) ? { ...c, children: c.children.map(cond) } : (leaf(c as Leaf) as Cond))
 
-  const nodes = after.nodes.map((n) => (n.type === 'ConditionNode' && n.config.condition ? { ...n, config: { ...n.config, condition: cond(n.config.condition as Cond) } } : n))
+  const cleared: Cleared = { nodes: [], exit: 0 }
+  const nodes = after.nodes.map((n) => {
+    if (n.type !== 'ConditionNode' || !n.config.condition) return n
+    count = 0
+    const condition = cond(n.config.condition as Cond)
+    if (count) cleared.nodes.push({ id: n.id, name: displayName(n), count })
+    return { ...n, config: { ...n.config, condition } }
+  })
+  count = 0
   const exit = after.settings.global_exit as { conditions?: Leaf[] } | undefined
   const settings = exit?.conditions ? { ...after.settings, global_exit: { ...exit, conditions: exit.conditions.map(leaf) } } : after.settings
-  return { ...after, nodes, settings }
+  cleared.exit = count
+  return { def: { ...after, nodes, settings }, cleared }
 }

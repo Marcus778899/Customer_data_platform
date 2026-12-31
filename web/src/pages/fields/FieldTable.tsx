@@ -10,18 +10,22 @@ export function FieldTable({
   what,
   filter,
   actions,
+  optOut,
 }: {
   fields: FieldDefinition[]
   what: '欄位' | '屬性'
   filter: Filter
   actions: Actions
+  /** 退訂欄位的 field_id；事件屬性不傳 */
+  optOut?: ReadonlySet<string> | 'loading' | 'unknown'
 }) {
   const listed = fields.filter((f) => f.status !== 'PENDING')
   const shown = listed.filter((f) => matchesFilter(f, filter))
   if (shown.length === 0) return <FilteredEmpty filter={filter} what={what} />
   return (
     <div className="scroll">
-      <table className="stack fm-list">
+      {/* 有退訂欄位的表「用在」欄寬固定，讀完不跳動 */}
+      <table className={`stack fm-list${optOut ? ' with-optout' : ''}`}>
         <caption className="muted">
           使用中與已停用的{what}，共 {listed.length} 個
         </caption>
@@ -53,7 +57,10 @@ export function FieldTable({
                 </span>
               </td>
               <td data-label="用在">
-                <Usage used={f.used_by_count} />
+                <Usage
+                  used={f.used_by_count}
+                  optOut={typeof optOut === 'object' ? optOut.has(f.field_id) : optOut}
+                />
               </td>
               <td data-label="狀態">
                 <StatusCell status={f.status} review={f.needs_review} unnamed={f.display_name === null} />

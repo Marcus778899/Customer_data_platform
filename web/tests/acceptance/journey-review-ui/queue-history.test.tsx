@@ -278,6 +278,10 @@ describe('審核紀錄', () => {
 
 // ---------------------------------------------------------------- 管理員審核頁
 
+/** 總覽「節點」那一格（docs/ui/review-diff.md 3.1） */
+const nodeSummary = () => [...document.querySelectorAll('dt')].find((dt) => dt.textContent === '節點')?.nextElementSibling?.textContent
+const nodeTable = () => [...document.querySelectorAll('table')].find((t) => t.querySelector('caption')?.textContent === '節點')!
+
 function reviewBackend(me = WANG, over: Parameters<typeof journeyBackend>[0] = {}) {
   return journeyBackend({ me, kind: 'pending', submitter: REF_AMY, ...over })
 }
@@ -299,14 +303,11 @@ describe('審核頁', () => {
     expect(bodyText()).toContain('核准前上線的仍是 v3')
   })
 
-  it('變更摘要「跟 v3 比，這次改了什麼」：新增 2 個節點、修改 1 個節點、刪除 0 個；明細表標新增／修改', async () => {
+  it('變更摘要「跟 v3 比，這次改了什麼」：節點新增 2 個、修改 1 個（刪除 0 個不寫）；節點表標新增／修改', async () => {
     await openReview()
     expect(await screen.findByText(/跟 v3 比，這次改了什麼/)).toBeTruthy()
-    expect(bodyText()).toContain('新增 2 個節點')
-    expect(bodyText()).toContain('修改 1 個節點')
-    expect(bodyText()).toContain('刪除 0 個')
-    const table = document.querySelector('table')!
-    expect(table.querySelector('caption')?.textContent).toContain('節點變更明細')
+    await waitFor(() => expect(nodeSummary()).toBe('新增 2 個 修改 1 個'))
+    const table = nodeTable()
     const rows = [...table.querySelectorAll('tbody tr')].map((r) => (r.textContent ?? '').replace(/\s+/g, ' '))
     expect(rows.length).toBe(3)
     expect(rows.find((r) => r.includes('是 VIP？'))).toContain('新增')
@@ -321,8 +322,8 @@ describe('審核頁', () => {
     const s = scenario('pending', REF_AMY)
     await openReview(WANG, { draft: { ...s.draft!, definition: def } })
     await screen.findByText(/跟 v3 比，這次改了什麼/)
-    expect(bodyText()).toContain('刪除 1 個')
-    const rows = [...document.querySelectorAll('table tbody tr')]
+    await waitFor(() => expect(nodeSummary()).toBe('刪除 1 個'))
+    const rows = [...nodeTable().querySelectorAll('tbody tr')]
     expect(rows.length).toBe(1)
     expect(rows[0].textContent).toContain('結束')
   })
@@ -345,7 +346,7 @@ describe('審核頁', () => {
   it('編輯者打開審核網址：可看內容；「只有管理員可以核准或退回」；退回、核准停用並說明角色；送審者可在旅程頁撤回', async () => {
     await openReview(AMY)
     expect(bodyText()).toContain('只有管理員可以核准或退回')
-    expect(bodyText()).toContain('新增 2 個節點')
+    await waitFor(() => expect(nodeSummary()).toBe('新增 2 個 修改 1 個'))
     expect(bodyText()).toContain('若是你送的，可在旅程頁撤回送審')
     await expectDisabled('退回', '只有管理員可以核准或退回。你的角色是編輯者。')
     await expectDisabled('核准並發佈', '只有管理員可以核准或退回。你的角色是編輯者。')

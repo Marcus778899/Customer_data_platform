@@ -171,11 +171,10 @@ describe('試算', () => {
     expect(box(panel).textContent).not.toMatch(SKIPPED)
   })
 
-  it('只有沒選受眾的列：提示同時講到欄位與受眾', async () => {
+  it('只有沒選受眾的列：提示先加入條件並填完', async () => {
     const { panel } = await openCond(all(seg('')))
     await waitFor(() => expect(within(panel).getByLabelText('是否在受眾裡')).toBeTruthy())
-    expect(box(panel).textContent).toContain('欄位')
-    expect(box(panel).textContent).toContain('受眾')
+    expect(box(panel).textContent).toContain('先加入條件並填完，就能在這裡試算。')
     expect(verdict(panel)).toBe('')
   })
 })

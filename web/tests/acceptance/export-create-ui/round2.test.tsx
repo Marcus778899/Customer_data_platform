@@ -205,6 +205,9 @@ describe('6 有未確認又被 400、422、409 擋之後，新的變動照樣要
   const KINDS: Blocked[] = ['400', '422', '409']
   const OLD = /這次沒有開始製作/
 
+  const NOT_STARTED = /沒有開始製作/
+  /** 右欄那一塊：說明＋「再送一次」 */
+  const rightText = () => (pageControl('再送一次')?.parentElement?.textContent ?? '').replace(/\s+/g, '')
   /** 不明 → 還沒看到 → 再送被擋（欄位都還能匯出） */
   async function blocked(kind: Blocked) {
     const w = await ready()
@@ -223,7 +226,8 @@ describe('6 有未確認又被 400、422、409 擋之後，新的變動照樣要
     await settle()
     await debounce()
     expect(dialog()).toBeNull()
-    expect(topText(), '被擋的那一句先放在上方').toMatch(OLD)
+    expect(topText(), '有未確認的：「送了沒有」寫在右欄').not.toMatch(NOT_STARTED)
+    expect(rightText()).toMatch(OLD)
     return w
   }
   /** 改勾選讓人數重算 */
@@ -240,8 +244,8 @@ describe('6 有未確認又被 400、422、409 擋之後，新的變動照樣要
     await recount()
     const version = w.seg['01JF0SEGMENT000000000000A1'].version
     expect(topText()).toMatch(new RegExp(`剛被林佳穎改過，現在是第 ${version} 版`))
-    // 409 的那一句本身就以「這次沒有開始製作」開頭
-    if (kind !== '409') expect(topText(), '上方只留最新的一則').not.toMatch(OLD)
+    expect(topText()).not.toMatch(NOT_STARTED)
+    expect(rightText()).toMatch(OLD)
     expect(pageControl('再送一次')).toBeTruthy()
   })
 
@@ -268,7 +272,8 @@ describe('6 有未確認又被 400、422、409 擋之後，新的變動照樣要
     await clickDialog('再送一次')
     await settle()
     await debounce()
-    expect(topText()).toMatch(OLD)
+    expect(topText()).not.toMatch(NOT_STARTED)
+    expect(rightText()).toMatch(OLD)
     w.restrict('姓名')
     w.off('GET', FIELDS)
     // 名稱與欄位兩塊可能各有一顆「重試」
@@ -276,7 +281,8 @@ describe('6 有未確認又被 400、422、409 擋之後，新的變動照樣要
     await debounce()
     await until('取消勾選', () => !findBox('姓名'))
     expect(topText()).toMatch(/「姓名」剛被改成高度敏感/)
-    expect(topText(), '上方只留最新的一則').not.toMatch(OLD)
+    expect(topText()).not.toMatch(NOT_STARTED)
+    expect(rightText()).toMatch(OLD)
   })
 
   it.each(KINDS)('%s → 打開確認對話框再取消：上方那一句收掉', async (kind) => {
@@ -284,7 +290,7 @@ describe('6 有未確認又被 400、422、409 擋之後，新的變動照樣要
     await clickPage('再送一次')
     await clickDialog('取消')
     await settle()
-    expect(topText()).not.toMatch(OLD)
+    expect(mainEl().querySelector('.ex-notice'), '上方整塊收掉').toBeNull()
     expect(pageControl('再送一次')).toBeTruthy()
   })
 })

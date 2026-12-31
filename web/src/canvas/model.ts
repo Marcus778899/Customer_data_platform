@@ -242,8 +242,12 @@ export interface Variant {
 }
 export function variantsOf(n: DefNode): Variant[] {
   const v = n.config.variants
-  return Array.isArray(v) ? (v as Variant[]) : []
+  // 只略過不是物件的（null、純文字）。缺出口名的照樣列出：濾掉的話，改別組再儲存就把它刪了
+  return Array.isArray(v) ? (v as Variant[]).filter((x) => typeof x === 'object' && x !== null) : []
 }
+
+/** 有出口名才知道走哪一條（旅程進度的「接下來」用它決定要不要停） */
+export const isVariant = (v: unknown): v is Variant => typeof (v as Variant | null)?.port === 'string'
 
 // ---------- 建立與修改 ----------
 export const ID_RE = /^[a-z][a-z0-9_]*$/
@@ -342,7 +346,7 @@ export const linkTargets = (def: Def, selfId: string): DefNode[] =>
 export const hasEntry = (def: Def) => def.nodes.some((n) => isEntry(n.type))
 export const hasAudienceEntry = (def: Def) => def.nodes.some((n) => n.type === 'AudienceSourceNode')
 /** 進入事件名稱（可能多個入口） */
-export const entryEventNames = (def: Def): string[] =>
+export const entryEventNames = (def: Pick<Def, 'nodes'>): string[] =>
   def.nodes.flatMap((n) => {
     const e = n.type === 'EventSourceNode' ? n.config.event_name : ''
     return typeof e === 'string' && e ? [e] : []

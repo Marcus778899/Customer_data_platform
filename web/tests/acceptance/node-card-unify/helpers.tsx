@@ -154,11 +154,12 @@ const manyOutlets = (b: Box) => Array.from({ length: Math.floor((b.h - 72) / 28)
 
 /**
  * 連線接點檢查。接點座標的假設（canvas-connect-drag 之後；規格 docs/ui/canvas-interaction.md §1，路徑以 `path` 的 d 屬性第一組與最後一組座標為準）：
- *   - 'readonly'（預設；旅程頁、軌跡圖，沿用 node-card-unify）：起點＝某張卡右緣中點、終點＝某張卡左緣中點（誤差 1.5）。
+ *   - 'readonly'（預設；旅程頁、軌跡圖，沿用 node-card-unify）：起點＝某張卡右緣中點、終點＝某張卡的入口（同下）（誤差 1.5）。
  *   - 'editor'（編輯畫布）：
  *       起點＝某張卡右緣（x ＝ 卡右緣）、y 在卡的上下緣之間；單一出口取中點，多出口（條件 是／否、A/B）各出口 y 不同，
  *       所以不要求中點；
- *       終點＝某張卡的入口：左緣中點（預設）、上緣中點（同一欄且目標在來源下方）、下緣中點（同一欄且目標在來源上方）。
+ *       終點＝某張卡的入口：左緣中點（預設）、上緣中點（同一欄且目標在來源下方）、下緣中點（同一欄且目標在來源上方）；
+ *       會回到前面的上下排線接在上下緣中點往右 24（uat-fix-v0.5.0.md 2.1）。兩種模式一樣。
  *       誤差 3（箭頭可以停在入口前 2px）。
  *     同欄回頭線與多出口的幾何另在 canvas-connect-drag/edges.test.tsx 檢查。
  */
@@ -178,10 +179,10 @@ export function anchorMismatches(boxes: Box[] = readBoxes(), mode: 'readonly' | 
     const t = boxes.some(
       (b) =>
         (near(e.end[0], b.x) && near(e.end[1], b.y + b.h / 2)) ||
-        (mode === 'editor' && near(e.end[0], b.x + b.w / 2) && (near(e.end[1], b.y) || near(e.end[1], b.y + b.h))),
+        ([0, 24].some((dx) => near(e.end[0], b.x + b.w / 2 + dx)) && (near(e.end[1], b.y) || near(e.end[1], b.y + b.h))),
     )
     if (!s) out.push(`${e.id} 起點 (${e.start}) 不在任何卡的右緣${mode === 'editor' ? '' : '中點'}`)
-    if (!t) out.push(`${e.id} 終點 (${e.end}) 不在任何卡的入口（左緣中點${mode === 'editor' ? '、上緣中點、下緣中點' : ''}）`)
+    if (!t) out.push(`${e.id} 終點 (${e.end}) 不在任何卡的入口（左緣中點、上下緣中點或中點往右 24）`)
   }
   return out
 }

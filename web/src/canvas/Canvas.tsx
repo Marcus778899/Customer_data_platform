@@ -23,7 +23,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { HANDLE_R, isMany, outletY, pickZoom } from '../graph/card'
 import { Icon } from '../components/CanvasIcons'
 import { placeLinkMenu, type LinkMenu } from './menu'
-import { placeRemove, routeEdge, type CardPos, type Pt, type Route } from '../graph/route'
+import { laneOf, loopDash, placeRemove, routeEdge, type CardPos, type Pt, type Route } from '../graph/route'
 import {
   canTarget,
   CARD_H,
@@ -34,6 +34,7 @@ import {
   TRANSACTIONAL_LABEL,
   displayName,
   fillLayout,
+  findLoops,
   hasEntry,
   NODE_MIME,
   outputSpecs,
@@ -57,6 +58,8 @@ interface PortView {
   connected: boolean
   optional: boolean
   label: string
+  /** 滑過去看的完整出口名 */
+  title: string
   /** 多個出口才顯示出口名 */
   multi: boolean
   aria: string
@@ -84,8 +87,10 @@ type CardNode = Node<CardData, 'card'>
 
 /** 出口標籤用字：欄距只放得下約 3 字。等事件用領域用語（docs/domain/glossary.md）；A/B 組名是使用者取的，括號也是名字的一部分 */
 const EVENT_TAG: Record<string, string> = { occurred: '發生', timeout: '逾時' }
+const SEND_TAG: Record<string, string> = { sent: '送出後', skipped: '被略過' }
 const tagText = (type: string, s: OutputSpec) =>
-  type === 'SplitTestNode' ? s.label : type === 'WaitForEventNode' ? EVENT_TAG[s.port] : portName(s)
+  type === 'SplitTestNode' ? s.label : type === 'WaitForEventNode' ? EVENT_TAG[s.port] : type === 'SendMessageNode' ? SEND_TAG[s.port] : portName(s)
+const tagTitle = (type: string, s: OutputSpec) => (type === 'SendMessageNode' ? portName(s) : tagText(type, s))
 
 const CardView = memo(function CardView({ data }: NodeProps<CardNode>) {
   // 拉線中：來源自己與不能被連的節點（進入條件）變淡，其他節點游標移上綠框
@@ -134,7 +139,7 @@ const CardView = memo(function CardView({ data }: NodeProps<CardNode>) {
             }}
           />
           {p.multi && (
-            <span className="port-tag" title={p.label} aria-hidden="true">
+            <span className="port-tag" title={p.title} aria-hidden="true">
               {p.label}
             </span>
           )}
@@ -146,6 +151,8 @@ const CardView = memo(function CardView({ data }: NodeProps<CardNode>) {
 
 interface LinkData extends Record<string, unknown> {
   route: Route
+  /** 真的會回到前面：畫點狀線 */
+  loop: boolean
   selected: boolean
   /** 可見範圍（畫面像素）右緣：面板浮在畫布右側時要扣掉面板寬 */
   visibleRight: number
@@ -177,7 +184,7 @@ function LinkView(props: EdgeProps<Edge<LinkData>>) {
   return (
     <>
       <g aria-hidden="true">
-        <BaseEdge id={id} path={route.d} className={`e${route.kind === 'forward' ? '' : ' back'}${data.selected ? ' sel' : ''}`} markerEnd={`url(#${marker})`} interactionWidth={24} />
+        <BaseEdge id={id} path={route.d} className={`e${data.loop ? ' back' : ''}${data.selected ? ' sel' : ''}`} style={data.loop ? loopDash(route) : undefined} markerEnd={`url(#${marker})`} interactionWidth={24} />
         <defs>
           <marker id={marker} className={`mk${data.selected ? ' sel' : ''}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
             <path d="M0 0L10 5L0 10z" />
@@ -524,6 +531,8 @@ interface CanvasProps {
   panelOpen?: boolean
   /** 送審中：不能連線、移動、刪線 */
   locked?: boolean
+  /** 旅程已停止：改了也存不進去，不教怎麼連線 */
+  stopped?: boolean
   onSelect: (id: string) => void
   onSelectEdge: (id: string | null) => void
   onMove: (id: string, pos: { x: number; y: number }) => void
@@ -544,6 +553,7 @@ function CanvasBody({
   errorIds,
   panelOpen = false,
   locked = false,
+  stopped = false,
   onSelect,
   onSelectEdge,
   onMove,
@@ -607,6 +617,7 @@ function CanvasBody({
           connected: used.has(s.port),
           optional: !!s.optional,
           label: tagText(n.type, s),
+          title: tagTitle(n.type, s),
           multi: specs.length > 1 && !many,
           aria: specs.length > 1 ? `從『${name}』的『${portName(s)}』出口拉線到下一步` : `從『${name}』的出口拉線到下一步`,
         }))
@@ -648,6 +659,7 @@ function CanvasBody({
     const ids = new Set(def.nodes.map((n) => n.id))
     const cardOf = (id: string): CardPos => ({ ...(drag[id] ?? full.nodes[id] ?? { x: 0, y: 0 }), h: heights[id] })
     const cards = def.nodes.filter((n) => drag[n.id] ?? full.nodes[n.id]).map((n) => cardOf(n.id))
+    const lane = laneOf(findLoops(def))
     const out: Edge<LinkData>[] = []
     for (const n of def.nodes) {
       const specs = outputSpecs(n)
@@ -658,6 +670,7 @@ function CanvasBody({
         const idx = specs.findIndex((s) => s.port === t.port)
         const from = { x: a.x + CARD_W, y: a.y + (idx >= 0 ? outletY(idx, specs.length) : (a.h ?? CARD_H) / 2) }
         const id = `${n.id}:${t.port}`
+        const way = lane(n.id, t.target)
         out.push({
           id,
           source: n.id,
@@ -669,7 +682,8 @@ function CanvasBody({
           focusable: false,
           zIndex: selectedEdge === id ? 10 : 0,
           data: {
-            route: routeEdge(from, a, b, cards),
+            route: routeEdge(from, a, b, cards, way),
+            loop: way === 'loop',
             selected: selectedEdge === id,
             visibleRight: size.w,
             onRemove: onRemoveLink,
@@ -805,7 +819,7 @@ function CanvasBody({
         )}
         {over && <div className="dropmsg">放開就新增在這裡</div>}
         {/* 首次提示：放在畫布容器內、viewport 之外，不跟著平移縮放 */}
-        {hint && !menu && (
+        {hint && !locked && !stopped && hasEntry(def) && !menu && (
           <div className="coach">
             <span>從節點右邊的圓點按住、拉到下一個節點就連好了。連錯了？點那條線，按「移除連線」。</span>
             <button type="button" onClick={dismissHint}>

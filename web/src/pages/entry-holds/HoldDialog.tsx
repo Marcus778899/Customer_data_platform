@@ -6,6 +6,7 @@ import { useHolds } from '../../components/holds'
 import type { EntryHold } from '../../api/types'
 import { friendlyTime } from '../../canvas/Banners'
 import { Dialog, TextField } from '../review/Dialog'
+import { unsureLead } from '../suppressions/unsure'
 import {
   actionName,
   afterReread,
@@ -26,7 +27,12 @@ const CLOSED_TITLE: Record<string, string> = {
 }
 
 function RequestNo({ id }: { id: string | null }) {
-  return id ? <span className="mono"> 請求編號：{id}</span> : null
+  return id ? (
+    <>
+      {' '}
+      <span className="mono nw">請求編號：{id}</span>
+    </>
+  ) : null
 }
 
 function Summary({ hold, previous }: { hold: EntryHold; previous?: number }) {
@@ -92,6 +98,12 @@ export function HoldDialog({
   const attempted = useRef(false)
   /** 有過沒回應或 5xx 的送出：之後看到已處理，可能就是那一次送成的 */
   const unsure = useRef(false)
+  /** 最後一次失敗的狀態碼（送出或重讀）；「查結果」那一句的開頭看它 */
+  const lastStatus = useRef(0)
+  /** 結果不明的那一次做的是什麼；畫面之後可能換成別的動作 */
+  const unsureVerb = useRef<string | null>(null)
+  /** 被拒絕的那一次送出之前，已經有結果不明的 */
+  const hadEarlier = useRef(false)
   const { user } = useAuth()
   const { unsureSends } = useHolds()
   /** 這一批之前（含關掉的對話框）有沒有結果不明的送出 */
@@ -123,6 +135,7 @@ export function HoldDialog({
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0
       if (status === 401) return
+      lastStatus.current = status
       result = { status }
     }
     const next = afterReread({
@@ -176,9 +189,13 @@ export function HoldDialog({
         else if (err.status === 404) setView({ kind: 'gone' })
         else if (err.code === 'FORBIDDEN') setView({ kind: 'forbidden', unsure: mayHaveSent() })
         // 其他 403（例如 CSRF_INVALID）跟 400 一樣：這次沒有送出
-        else if (err.status === 400 || err.status === 403) setView({ kind: 'form', notice: { type: 'rejected', requestId: err.requestId } })
-        else {
+        else if (err.status === 400 || err.status === 403) {
+          hadEarlier.current = already
+          setView({ kind: 'form', notice: { type: 'rejected', requestId: err.requestId } })
+        } else {
           unsure.current = true
+          unsureVerb.current = actionName(mode)
+          lastStatus.current = err.status
           await reread('failed', submitted, err.requestId)
         }
       }
@@ -212,7 +229,7 @@ export function HoldDialog({
             h.note
           ) : (
             <>
-              {resolverName(h)}在{friendlyTime(h.resolved_at)} {h.status === 'SKIPPED' ? '略過' : '放行'}了 {num(h.waiting_count)} 人
+              {resolverName(h)} {h.resolved_at ? `${friendlyTime(h.resolved_at)} ` : ''}{h.status === 'SKIPPED' ? '略過' : '放行'}了 {num(h.waiting_count)} 人
               {view.notSent ? '，你這次的操作沒有送出' : ''}。{h.note ? `說明：「${h.note}」` : ''}
             </>
           )}
@@ -232,7 +249,11 @@ export function HoldDialog({
     title = '找不到這批客戶'
     content = (
       <>
-        <p>旅程可能已經被刪除，這批人不會進入。</p>
+        <p>
+          {mayHaveSent()
+            ? `旅程可能已經被刪除。剛才那次有沒有${unsureVerb.current ?? verb}，這裡查不到。`
+            : '旅程可能已經被刪除，這批人不會進入。'}
+        </p>
         {updateList()}
       </>
     )
@@ -241,9 +262,17 @@ export function HoldDialog({
     title = view.unsure ? who : `沒有${verb}`
     content = (
       <>
-        <div className="msg error dlg-msg" role="alert">
-          <p>{view.unsure ? '' : `${who}。`}你的角色已經變更，請重新整理頁面。</p>
-        </div>
+        {mayHaveSent() ? (
+          <div className="msg warn dlg-msg" role="alert">
+            <p>
+              <b>你的角色已經變更。</b>剛才那次的結果，請管理員到「等待放行」的「已處理」看。
+            </p>
+          </div>
+        ) : (
+          <div className="msg error dlg-msg" role="alert">
+            <p>{view.unsure ? '' : `${who}。`}你的角色已經變更，請重新整理頁面。</p>
+          </div>
+        )}
         {actions(closeButton())}
       </>
     )
@@ -270,7 +299,9 @@ export function HoldDialog({
       <>
         <div className="msg error dlg-msg" role="alert">
           <p>
-            連線中斷，還不知道{mode === 'skip' ? '這批客戶有沒有略過' : '這批客戶有沒有進入旅程'}。先查結果，不要直接再{verb}。
+            {unsureLead(lastStatus.current)}還不知道
+            {mode === 'skip' ? '這批客戶有沒有略過' : mode === 'restore' ? '入口有沒有恢復' : '這批客戶有沒有進入旅程'}
+            。先查結果，不要直接再{verb}。
           </p>
         </div>
         {actions(
@@ -293,6 +324,41 @@ export function HoldDialog({
             <p>
               <b>還沒有{mode === 'skip' ? '略過' : '放行'}。</b>你確認的時候，
               {notice.increased ? '等待的人變多了' : '等待的人數有變動'}。
+              {/* 按「略過…」進來、中途換成放行：說明怎麼略過 */}
+              {initialMode === 'skip' && mode === 'release' && '要略過，請先按「取消」，再按一次「略過…」。'}
+            </p>
+          </div>
+        )}
+        {notice?.type === 'failed' && (
+          <div className="msg info ex-info dlg-msg" role="status">
+            <p>
+              {mode !== 'restore' ? (
+                <>
+                  <b>還沒看到{verb}的結果，這批客戶現在還在等。</b>
+                  你填的內容都還在，可以再按一次，不會重複{verb}。
+                </>
+              ) : notice.action === '恢復' ? (
+                <>
+                  <b>還沒看到恢復的結果，入口現在還停著。</b>可以再按一次，不會重複恢復。
+                </>
+              ) : (
+                <b>還沒看到剛才{notice.action}的結果，入口現在還停著。</b>
+              )}
+              <RequestNo id={notice.requestId} />
+            </p>
+          </div>
+        )}
+        {notice?.type === 'rejected' && (
+          <div className={`msg ${hadEarlier.current ? 'warn' : 'error'} dlg-msg`} role="alert">
+            <p>
+              {hadEarlier.current ? (
+                <>
+                  <b>這次沒有送出。</b>先前那一次的結果還沒看到，可以再按一次，不會重複{verb}。
+                </>
+              ) : (
+                '沒有送出，請重新整理再試一次。'
+              )}
+              <RequestNo id={notice.requestId} />
             </p>
           </div>
         )}
@@ -302,26 +368,6 @@ export function HoldDialog({
           </p>
         ) : (
           <Summary hold={hold} previous={notice?.type === 'changed' ? notice.previous : undefined} />
-        )}
-        {(notice?.type === 'failed' || notice?.type === 'rejected') && (
-          <div className="msg error dlg-msg" role="alert">
-            <p>
-              {notice.type === 'rejected' ? (
-                '沒有送出，請重新整理再試一次。'
-              ) : mode === 'restore' ? (
-                <b>
-                  {notice.action === '恢復'
-                    ? '沒有恢復成功，入口還停著。可以再試一次。'
-                    : `剛才的${notice.action}沒有成功，入口還停著。`}
-                </b>
-              ) : (
-                <>
-                  <b>沒有{verb}成功，這批客戶還在等。</b>你填的內容都還在，可以再試一次。
-                </>
-              )}
-              <RequestNo id={notice.requestId} />
-            </p>
-          </div>
         )}
         {mode !== 'restore' &&
           !failed &&

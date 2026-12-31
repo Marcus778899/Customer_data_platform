@@ -1,8 +1,16 @@
-// 審核畫面的純邏輯：按鈕可見性（rv-matrix）、錯誤提示、等待時間、節點比對、紀錄列
+// 審核畫面的純邏輯：按鈕可見性（rv-matrix）、錯誤提示、等待時間、節點比對、「這次改了什麼」的內容、紀錄列
 import { ROLE_LABEL } from '../../auth'
 import { ApiError } from '../../api/client'
-import type { CurrentUser, DraftDefinition, JourneyDetail, JourneyNode, Review, TransactionalNode } from '../../api/types'
-import { displayName, messageTypeOf, summaryOf } from '../../canvas/model'
+import type { Audience, CurrentUser, DraftDefinition, JourneyDetail, JourneyNode, JourneyVersion, Review, TransactionalNode } from '../../api/types'
+import type { Names } from '../../canvas/dictionary'
+import { summaryOf, typeLabel } from '../../canvas/model'
+import { segmentsOf } from './audienceRefs'
+import { audienceParts, audienceRepinned, pinnedVersion, repinnedIndirect, type Mask } from './audienceSummary'
+import { exitRows, nameOfNode, nextSteps, type NextStep } from './diffExits'
+import {
+  cleanNode, isObj, joinSegs, LOOKS_SAME, markBold, nodesOf, settingRows, stable, unusedKeys, withoutBlanks, type Seg, type Side,
+} from './diffSettings'
+import { DEFAULT_DEBOUNCE, durationKey } from './duration'
 
 export type ActionKey = 'edit' | 'resubmit' | 'discard' | 'stop' | 'withdraw' | 'approve' | 'reject' | 'delete'
 
@@ -136,7 +144,7 @@ export function waitText(submittedAt: string, now: Date = new Date()): string {
   return `等待 ${Math.floor(ms / DAY)} 天`
 }
 
-// ---------- 節點比對（審核頁，依 id；outputs 不算） ----------
+// ---------- 節點比對（審核頁，依 id；outputs 不在這裡比，見 diffExits） ----------
 export type Change = 'added' | 'removed' | 'modified'
 export interface NodeChange {
   id: string
@@ -146,25 +154,37 @@ export interface NodeChange {
   after: string | null
 }
 
-function stable(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`
-  if (v && typeof v === 'object')
-    return `{${Object.keys(v)
-      .sort()
-      .map((k) => `${JSON.stringify(k)}:${stable((v as Record<string, unknown>)[k])}`)
-      .join(',')}}`
-  return JSON.stringify(v) ?? 'null'
+/** 各節點省略時的預設值（journeys.md §4、§4.2、§4.4） */
+const DEFAULTS: Record<string, Record<string, unknown>> = {
+  AudienceSourceNode: { mode: 'ON_ENTER', debounce: DEFAULT_DEBOUNCE },
+  SplitTestNode: { assignment_seed: 'STABLE' },
+  SendMessageNode: { message_type: 'MARKETING' },
 }
+const DURATIONS = ['duration', 'timeout', 'debounce']
+const TRIMMED = ['template_id', 'channel_id']
 
-/** 比對用的設定：省略、null、明寫行銷是同一件事（journeys.md §4.4），不算修改 */
+/** 比對用的設定：意思一樣的寫法比起來要一樣 */
 function configOf(n: JourneyNode): unknown {
-  if (n.type !== 'SendMessageNode' || !n.config || messageTypeOf(n) !== 'MARKETING') return n.config
-  const rest: Record<string, unknown> = { ...n.config }
-  delete rest.message_type
-  return rest
+  const raw: unknown = n.config ?? {}
+  if (!isObj(raw)) return raw
+  const merged: Record<string, unknown> = { ...DEFAULTS[n.type], ...(withoutBlanks(raw) as object) }
+  for (const k of DURATIONS) if (k in merged) merged[k] = durationKey(merged[k])
+  for (const k of TRIMMED) if (typeof merged[k] === 'string') merged[k] = (merged[k] as string).trim()
+  return merged
 }
 
-export type Summarize = (n: JourneyNode, side: 'before' | 'after') => string
+/** 拿掉每一層的 segment_id */
+const withoutSegments = (v: unknown): unknown =>
+  Array.isArray(v)
+    ? v.map(withoutSegments)
+    : isObj(v)
+      ? Object.fromEntries(Object.entries(v).flatMap(([k, x]) => (k === 'segment_id' ? [] : [[k, withoutSegments(x)]])))
+      : v
+
+/** 設定不同、只換了寫不出差別的東西（受眾換版蓋掉了它） */
+const HIDDEN_CHANGE = '；設定還有別的改動，寫出來看不出差別'
+
+export type Summarize = (n: JourneyNode, side: Side) => string
 
 export function diffNodes(
   base: { nodes: JourneyNode[] } | null,
@@ -172,28 +192,151 @@ export function diffNodes(
   summarize: Summarize = (n) => summaryOf(n),
   /** 名稱與設定沒變、但固定的受眾版本換了，也算修改 */
   repinned: (n: JourneyNode) => boolean = () => false,
+  /** 受眾的名稱與版本都換成同一個字寫出來的句子 */
+  masked?: Summarize,
 ): NodeChange[] {
-  const before = new Map((base?.nodes ?? []).map((n) => [n.id, n]))
+  const before = new Map(nodesOf(base?.nodes).map((n) => [n.id, n]))
   const after = new Map(draft.nodes.map((n) => [n.id, n]))
+  const write = (n: JourneyNode, side: Side) => summarize(cleanNode(n), side)
+  const nameOf = (n: JourneyNode) => nameOfNode(cleanNode(n))
   const out: NodeChange[] = []
   for (const n of draft.nodes) {
     const old = before.get(n.id)
-    if (!old) out.push({ id: n.id, change: 'added', name: displayName(n), before: null, after: summarize(n, 'after') })
-    else if ((old.name ?? null) !== (n.name ?? null) || stable(configOf(old)) !== stable(configOf(n)) || repinned(n))
+    const name = nameOf(n)
+    if (!old) out.push({ id: n.id, change: 'added', name, before: null, after: write(n, 'after') })
+    else {
+      const retyped = old.type !== n.type
+      const changed = stable(configOf(old)) !== stable(configOf(n))
+      if (!retyped && !changed && nameOf(old) === name && !repinned(n)) continue
+      const was = write(old, 'before')
+      const now = write(n, 'after')
+      let suffix = ''
+      if (!retyped && changed) {
+        if (was === now) suffix = LOOKS_SAME
+        else if (
+          masked &&
+          masked(cleanNode(old), 'before') === masked(cleanNode(n), 'after') &&
+          stable(withoutSegments(configOf(old))) !== stable(withoutSegments(configOf(n)))
+        )
+          suffix = HIDDEN_CHANGE
+      }
+      const kind = (type: string) => (typeLabel(old.type) === typeLabel(n.type) ? '' : `「${typeLabel(type)}」節點：`)
       out.push({
         id: n.id,
         change: 'modified',
-        name: displayName(n),
-        before: `${displayName(old)}・${summarize(old, 'before')}`,
-        after: `${displayName(n)}・${summarize(n, 'after')}`,
+        name,
+        before: `${nameOf(old)}・${kind(old.type)}${was}`,
+        after: `${name}・${kind(n.type)}${now}${suffix}`,
       })
+    }
   }
-  for (const n of base?.nodes ?? [])
-    if (!after.has(n.id)) out.push({ id: n.id, change: 'removed', name: displayName(n), before: summarize(n, 'before'), after: null })
+  for (const n of before.values())
+    if (!after.has(n.id)) out.push({ id: n.id, change: 'removed', name: nameOf(n), before: write(n, 'before'), after: null })
   return out
 }
 
 export const CHANGE_LABEL: Record<Change, string> = { added: '新增', modified: '修改', removed: '刪除' }
+
+// ---------- 「這次改了什麼」整塊的內容 ----------
+export interface Cell {
+  segs: Seg[]
+  bold: boolean[]
+}
+export interface NodeRow {
+  id: string
+  change: Change
+  name: string
+  before: Cell | null
+  after: Cell | null
+  /** 新增節點接到哪裡 */
+  next: NextStep[]
+}
+
+export interface ChangesInput {
+  journeyId: string
+  /** null = 第一次送審 */
+  base: JourneyVersion | null
+  draft: DraftDefinition
+  info: ReadonlyMap<string, Audience>
+  names: Names
+  nameOf: (segmentId: string) => string
+}
+
+/** 照畫面由上到下寫（旅程設定 → 節點），名稱查詢的順序就是編號順序 */
+export function buildChanges({ journeyId, base, draft, info, names, nameOf }: ChangesInput) {
+  const oldNodes = nodesOf(base?.nodes).map(cleanNode)
+  const newNodes = draft.nodes.map(cleanNode)
+  const cleanBase = base && { ...base, nodes: oldNodes }
+  const writer = (mask?: Mask) => audienceParts(journeyId, cleanBase, { nodes: newNodes }, info, names, nameOf, mask)
+  const parts = writer()
+  const masked = writer(() => ({ name: '〇', version: 0 }))
+
+  const { rows: settings, paths } = settingRows(base, draft, names)
+  const changes = diffNodes(base, draft, (n, side) => joinSegs(parts(n, side)), audienceRepinned(journeyId, base, info), (n, side) =>
+    joinSegs(masked(n, side)),
+  )
+
+  const byId = (list: JourneyNode[]) => new Map(list.map((n) => [n.id, n]))
+  const [olds, news] = [byId(oldNodes), byId(newNodes)]
+  const version = (id: string, side: Side) =>
+    side === 'before' ? base?.audiences?.find((a) => a.segment_id === id)?.version : pinnedVersion(info.get(id), journeyId)
+  const nodes: NodeRow[] = changes.map((c) => {
+    const [old, now] = [olds.get(c.id), news.get(c.id)]
+    if (c.change !== 'modified' || !old || !now) {
+      const side: Side = c.change === 'removed' ? 'before' : 'after'
+      const node = (side === 'before' ? old : now)!
+      const cell = { segs: parts(node, side), bold: [] }
+      return {
+        ...c,
+        before: side === 'before' ? cell : null,
+        after: side === 'after' ? cell : null,
+        next: c.change === 'added' ? nextSteps(node, newNodes) : [],
+      }
+    }
+    // 某個受眾的版本號只要有一格沒有，比對時兩格都不看它（畫面上的字照寫）
+    const unknown = new Set(
+      [...segmentsOf(old), ...segmentsOf(now)].filter((id) => version(id, 'before') === undefined || version(id, 'after') === undefined),
+    )
+    const keys = writer((id, m) => (unknown.has(id) ? { ...m, version: undefined } : m))
+    const sentence = (node: JourneyNode, side: Side, text: string): Seg[] => {
+      const key = keys(node, side)
+      const body = parts(node, side).map((s, i) => ({ ...s, key: key[i].text }))
+      const lead: Seg[] = [{ text: nameOfNode(node), sep: '・', isName: true }]
+      if (typeLabel(old.type) !== typeLabel(now.type)) lead.push({ text: `「${typeLabel(node.type)}」節點：`, sep: '' })
+      const segs = [...lead, ...body]
+      // diffNodes 接在最後的那一句
+      const suffix = text.slice(joinSegs(segs).length)
+      return suffix ? [...segs, { text: suffix, sep: '', plain: true }] : segs
+    }
+    const a = sentence(old, 'before', c.before!)
+    const b = sentence(now, 'after', c.after!)
+    const [boldA, boldB] = markBold(a, b)
+    return { ...c, before: { segs: a, bold: boldA }, after: { segs: b, bold: boldB }, next: [] }
+  })
+
+  const direct = new Set(newNodes.flatMap(segmentsOf))
+  const both = new Set(
+    newNodes.flatMap((n) => {
+      const old = olds.get(n.id)
+      const was = new Set(old ? segmentsOf(old) : [])
+      return segmentsOf(n).filter((id) => was.has(id))
+    }),
+  )
+  return {
+    settings,
+    nodes,
+    exits: exitRows(oldNodes, newNodes),
+    moved: repinnedIndirect(base, {
+      direct,
+      both,
+      versionOf: (id) => pinnedVersion(info.get(id), journeyId),
+      nameOf: (id) => info.get(id)?.name,
+    }),
+    unused: unusedKeys(base?.settings, draft.settings, base === null),
+    paths,
+  }
+}
+export type Changes = ReturnType<typeof buildChanges>
 
 // ---------- 審核紀錄列（契約 §3.2 末條） ----------
 export interface HistoryRow {

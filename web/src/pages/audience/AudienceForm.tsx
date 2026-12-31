@@ -18,6 +18,7 @@ import {
   stable,
   type DefinitionDraft,
   type Draft,
+  type GroupDraft,
 } from '../../audience/draft'
 import { Exclusions } from '../../audience/Exclusions'
 import { ErrorLine } from '../../audience/FieldError'
@@ -28,11 +29,13 @@ import { describe, sentenceText } from '../../audience/say'
 import { serverErrors, type ServerErrors } from '../../audience/serverErrors'
 import { namesOf, useDictionary } from '../../audience/useDictionary'
 import { useEstimate } from '../../audience/useEstimate'
+import { usesRestricted } from '../../audience/why'
 import { useAuth } from '../../auth'
 import { AppLink } from '../../components/AppLink'
 import { showFlash } from '../../components/Flash'
 import { LucideIcon } from '../../components/LucideIcon'
 import { Crumbs } from '../../components/Shell'
+import { isForbidden } from '../exports/model'
 import { LeaveDialog } from './LeaveDialog'
 import { SaveBanner, type SaveProblem } from './SaveBanner'
 import { useLeaveGuard } from './useLeaveGuard'
@@ -49,12 +52,46 @@ const initialForm = (audience: Audience | null): Form => ({
   conditions: audience ? fromDefinition(audience.definition) : emptyDefinition(),
 })
 
+/** 移除後焦點要去哪一張：同一層的下一個、上一個、外層那一組，或整棵空了（A15-3）；要用移除前的樹算 */
+export function focusAfterRemove(root: GroupDraft, key: string): { card: string } | 'empty' | null {
+  // 往組裡、也往「只算某些事件」的篩選裡找
+  const walk = (group: GroupDraft, inner: boolean): { card: string } | 'empty' | null => {
+    const at = group.children.findIndex((c) => c.key === key)
+    if (at >= 0) {
+      const next = group.children[at + 1] ?? group.children[at - 1]
+      if (next) return { card: next.key }
+      return inner ? { card: group.key } : 'empty'
+    }
+    for (const child of group.children) {
+      const sub = child.kind === 'group' ? child : child.kind === 'behavior' ? child.filter : null
+      const found = sub && walk(sub, true)
+      if (found) return found
+    }
+    return null
+  }
+  return walk(root, false)
+}
+
+/** 移除、復原之後的焦點：某一張（或列、組）、整棵空了的第一個選項、排除區的加入鈕 */
+type FocusTo = { card: string } | { at: 'start' | 'exclude' }
+const FIELDS = 'select:not(:disabled), input:not(:disabled)'
+
+function focusTarget(to: FocusTo): { box: Element | null; target: HTMLElement | null } {
+  const find = (box: Element | null, selector: string) => box?.querySelector<HTMLElement>(selector) ?? null
+  if ('at' in to) {
+    const box = document.querySelector(to.at === 'start' ? '.au-starts' : '.au-ex')
+    return { box, target: find(box, to.at === 'start' ? '.au-start' : '.au-add button') }
+  }
+  const box = document.querySelector(`[data-card="${to.card}"]`)
+  return { box, target: find(box, FIELDS) ?? find(box, '.au-add button') }
+}
+
 export function AudienceForm({ audience, onReload }: { audience: Audience | null; onReload: () => void }) {
   const { user } = useAuth()
   const dict = useDictionary()
   const [initial] = useState(() => initialForm(audience))
   const [form, setForm] = useState(initial)
-  const [undo, setUndo] = useState<{ label: string; conditions: DefinitionDraft } | null>(null)
+  const [undo, setUndo] = useState<{ label: string; conditions: DefinitionDraft; key: string } | null>(null)
   const [asked, setAsked] = useState(false)
   const [nameError, setNameError] = useState<string | null>(null)
   const [problem, setProblem] = useState<SaveProblem | null>(null)
@@ -63,7 +100,7 @@ export function AudienceForm({ audience, onReload }: { audience: Audience | null
   const [confirm, setConfirm] = useState<{ leaveTo?: string } | null>(null)
   const [copied, setCopied] = useState(false)
   const [sampling, setSampling] = useState(false)
-  const [focus, setFocus] = useState<{ key: string } | null>(null)
+  const [focus, setFocus] = useState<FocusTo | null>(null)
   const h1 = useRef<HTMLHeadingElement>(null)
   const nameInput = useRef<HTMLInputElement>(null)
 
@@ -108,14 +145,11 @@ export function AudienceForm({ audience, onReload }: { audience: Audience | null
     selfId: audience?.segment_id,
     patch: (key, patch) => changeConditions((c) => ({ ...c, root: patchNode(c.root, key, patch) })),
     remove: (key, label) => {
-      // 移除後焦點到補上來的那一張
-      const siblings = form.conditions.root.children
-      const at = siblings.findIndex((c) => c.key === key)
-      const next = siblings[at + 1] ?? siblings[at - 1]
+      const to = focusAfterRemove(form.conditions.root, key)
       const before = form.conditions
       changeConditions((c) => ({ ...c, root: removeNode(c.root, key) }))
-      setUndo({ label, conditions: before })
-      if (at >= 0 && next) setFocus({ key: next.key })
+      setUndo({ label, conditions: before, key })
+      if (to) setFocus(to === 'empty' ? { at: 'start' } : to)
     },
     problems: built.problems,
     errors,
@@ -126,18 +160,17 @@ export function AudienceForm({ audience, onReload }: { audience: Audience | null
 
   function add(item: Draft) {
     changeConditions((c) => ({ ...c, root: { ...c.root, children: [...c.root.children, item] } }))
-    setFocus({ key: item.key })
+    setFocus({ card: item.key })
   }
 
   useEffect(() => h1.current?.focus(), [])
   useEffect(() => {
     if (!focus) return
-    const card = document.querySelector<HTMLElement>(`[data-card="${focus.key}"]`)
-    const target =
-      card?.querySelector<HTMLElement>('.cd-body select:not(:disabled), .cd-body input:not(:disabled)') ??
-      card?.querySelector<HTMLElement>('.au-add button, button')
-    card?.scrollIntoView?.({ block: 'nearest' })
-    target?.focus()
+    const { box, target } = focusTarget(focus)
+    // 沒有欄位也沒有「加入」鈕（選單載入失敗）：停在「復原」；連「復原」都沒有就停在那一張的第一顆鈕
+    const fallback = document.querySelector<HTMLElement>('.au-undo button') ?? box?.querySelector<HTMLElement>('button')
+    box?.scrollIntoView?.({ block: 'nearest' })
+    ;(target ?? fallback)?.focus()
   }, [focus])
 
   // ---------- 儲存 ----------
@@ -161,7 +194,7 @@ export function AudienceForm({ audience, onReload }: { audience: Audience | null
         title: notReady.length ? `還不能儲存，有 ${notReady.length} 個條件沒填好` : '還不能儲存，至少要一個填完的條件',
         lines,
       })
-      if (notReady.length) setFocus({ key: notReady[0] })
+      if (notReady.length) setFocus({ card: notReady[0] })
       return false
     }
     return true
@@ -219,9 +252,13 @@ export function AudienceForm({ audience, onReload }: { audience: Audience | null
         title: mapped.byKey.size ? `還不能儲存，有 ${mapped.byKey.size} 個條件要改` : '還不能儲存',
         lines,
       })
-      if (lines[0]?.no) setFocus({ key: lines[0].key })
+      if (lines[0]?.no) setFocus({ card: lines[0].key })
     } else {
-      const message = error.status === 403 ? '你的帳號沒有權限儲存這些條件。' : '沒有儲存成功，你填的內容還在。請再試一次。'
+      const message = isForbidden(error)
+        ? '你的帳號沒有權限儲存這些條件。'
+        : error.status === 403
+          ? `沒有儲存，你填的內容還在，可以再按一次。${error.requestId ? `（請求編號 ${error.requestId}）` : ''}`
+          : '沒有儲存成功，你填的內容還在。請再試一次。'
       setProblem({ kind: 'failed', message })
     }
   }
@@ -245,6 +282,16 @@ export function AudienceForm({ audience, onReload }: { audience: Audience | null
           ? { tone: 'ok', text: '已儲存' }
           : { tone: 'new', text: '還沒儲存' }
   const cannotSave = saving || cards === 0
+  // 新增時標題下那一行：缺什麼才能儲存。人數還在算不影響儲存，所以不寫
+  const todo =
+    cards === 0
+      ? '加入至少一個條件才能儲存'
+      : notReady.length || !definition
+        ? '條件都填好才能儲存'
+        : !form.name.trim()
+          ? '再填名稱就能儲存'
+          : '條件都填好了'
+  const locked = user.role !== 'ADMIN' && !!definition && usesRestricted(definition, names.field)
   const back = audience ? `/audience/${encodeURIComponent(audience.segment_id)}` : '/audience'
   const retryAll = () => {
     estimate.retry()
@@ -264,7 +311,7 @@ export function AudienceForm({ audience, onReload }: { audience: Audience | null
         <SaveBanner
           problem={problem}
           copied={copied}
-          onShow={(key) => setFocus({ key })}
+          onShow={(key) => setFocus({ card: key })}
           onCopy={() => void navigator.clipboard?.writeText(sentenceText(sentence)).then(() => setCopied(true), () => undefined)}
           onReload={onReload}
           onSaveAs={() => validate() && void send(undefined, true)}
@@ -279,7 +326,7 @@ export function AudienceForm({ audience, onReload }: { audience: Audience | null
             <h1 tabIndex={-1} ref={h1}>
               {audience ? audience.name : '新的受眾'}
             </h1>
-            <p className="muted">{audience ? `第 ${audience.version} 版` : '加入至少一個條件才能儲存'}</p>
+            <p className="muted">{audience ? `第 ${audience.version} 版` : todo}</p>
           </div>
           <div className="acts2">
             <span className={`sv ${state.tone}`} role="status">
@@ -336,9 +383,21 @@ export function AudienceForm({ audience, onReload }: { audience: Audience | null
               const conditions = undo.conditions
               setForm((f) => ({ ...f, conditions }))
               setUndo(null)
+              setFocus({ card: undo.key })
             }}
           />
-          <Exclusions items={form.conditions.exclusions} onChange={(exclusions) => changeConditions((c) => ({ ...c, exclusions }))} />
+          <Exclusions
+            items={form.conditions.exclusions}
+            onChange={(exclusions) => {
+              const before = form.conditions.exclusions
+              changeConditions((c) => ({ ...c, exclusions }))
+              // 新增、改選也會走到這裡；變少了才移焦點
+              if (exclusions.length >= before.length) return
+              const at = before.findIndex((x) => !exclusions.some((y) => y.key === x.key))
+              const next = before[at + 1] ?? before[at - 1]
+              setFocus(next ? { card: next.key } : { at: 'exclude' })
+            }}
+          />
         </div>
         <div className="au-side">
           <CountCard
@@ -350,6 +409,7 @@ export function AudienceForm({ audience, onReload }: { audience: Audience | null
             note={note}
             onRetry={retryAll}
             canSave
+            locked={locked ? { savedId: gone ? undefined : audience?.segment_id } : undefined}
           />
           {definition && (
             <SamplePanel
@@ -360,6 +420,8 @@ export function AudienceForm({ audience, onReload }: { audience: Audience | null
               total={estimate.data?.count}
               onRetry={sample.retry}
               onShuffle={sample.retry}
+              editing
+              locked={locked}
             />
           )}
         </div>

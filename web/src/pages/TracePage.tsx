@@ -103,7 +103,7 @@ function DetailError({ error, onRetry }: { error: ApiError; onRetry: () => void 
           <p className="muted">網址可能有誤，或這筆資料不存在。請從客戶頁重新進入。</p>
           {error.requestId && (
             <p className="muted">
-              錯誤代碼 <span className="mono">{error.requestId}</span>
+              請求編號 <span className="mono">{error.requestId}</span>
             </p>
           )}
           <AppLink className="btn secondary" to="/customers">

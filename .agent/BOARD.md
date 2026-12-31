@@ -6,7 +6,7 @@
 
 ## 目標與範圍
 
-- 本輪：v0.5.0 受眾分群＋名單出口：受眾（屬性／行為／引用受眾三種條件、排除、人數預估、樣本、白話說明）；欄位管理（管理員啟用欄位與事件），旅程與受眾的欄位、事件名稱一律下拉；受眾接旅程（事件＋受眾、旅程中途判斷、進入受眾就觸發）；封鎖名單（標記、上傳、解除、自動排除）與發送節點行銷／交易通知類型；名單匯出（CSV、唯讀出件區）；受眾用假客戶資料；資安 #362 #363 #364 #365；畫面 #351 #354 #355 #356 #361；審核頁按鈕對齊與說明孤字
+- 本輪：v0.5.0 受眾分群＋名單出口：受眾（屬性／行為／引用受眾三種條件、排除、人數預估、樣本、白話說明）；欄位管理（管理員啟用欄位與事件），旅程與受眾的欄位、事件名稱一律下拉；受眾接旅程（事件＋受眾、旅程中途判斷、進入受眾就觸發）；封鎖名單（標記、上傳、解除、自動排除）與發送節點行銷／交易通知類型；名單匯出（CSV、唯讀出件區）；受眾用假客戶資料；資安 #362 #363 #364 #365；畫面 #351 #354 #355 #356 #361；審核頁按鈕對齊與說明孤字；審核頁寫得出連線與旅程設定的變更 #502
 - 不做：範本庫、整包推入旅程、LINE 推送（v0.6.0）、給消費者的退訂頁、分管道封鎖、成效分析與 A/B 測試（#157）、其他 backlog
 - 驗收條件：
   - 不寫程式就能圈出「近一年消費滿 5 萬、超過 90 天沒買、排除某受眾」的人，看得到人數、樣本和白話說明
@@ -182,9 +182,23 @@
 | export-integration-ui | frontend | done | 0 | PR #481 |
 | ui-ratify | designer | done | 2 | PR #482 |
 | submit-check-contract | architect | done | 1 | PR #484 |
-| audience-perf-release | backend | in-progress | 0 | 小資料量與 JIT 對照完成（7951ba8，未開 PR）；等 member-check-jit-fix 合併 → sync → 小資料量重量單人判斷 → 跟甲方約時間跑大資料量（約 2 小時） |
+| audience-perf-release | backend | in-progress | 0 | JIT 修正用正式程式確認通過（4b55dca）：單人判斷第 95 百分位 2.2 秒 → 5～9 毫秒，其他沒有變慢；大資料量指令清單寫好，等甲方約時間（約 3 小時，其中約 1.5 小時電腦要獨占） |
 | submit-check-api | backend | done | 1 | PR #488 |
-| member-check-jit-fix | backend | qa-fail | 1 | PR #492 第 1 輪：設定正確、後端 1720 個測試只有 1 個失敗，是新測試寫錯（在關掉 JIT 的連線上查 pg_jit_available 一定是 false）；backend 修正中 |
+| member-check-jit-fix | backend | done | 1 | PR #492 |
+| ratify-journey-ui | frontend | done | 0 | PR #503 |
+| ratify-forms-ui | frontend | done | 0 | PR #500 |
+| ratify-trace-ui | frontend | done | 0 | PR #498 |
+| uat-fix-ui | designer | done | 2 | PR #505 |
+| uat-fix-journey-ui | frontend | done | 1 | PR #514 |
+| uat-fix-forms-ui | frontend | done | 0 | PR #515 |
+| review-diff-ui | designer | done | 1 | PR #513 |
+| deps-minimatch-vuln-fix | frontend | done | 0 | PR #518 |
+| uat-fix-export-expiry-ui | frontend | done | 0 | PR #522 |
+| review-diff-web | frontend | done | 1 | PR #526 |
+| uat-fix-followups | frontend | done | 0 | PR #525 |
+| uat-fix-round2-ui | frontend | done | 2 | PR #530 |
+| restricted-field-guard-fix | backend | done | 0 | PR #538 |
+| mobile-menu-fix | frontend | done | 0 | PR #539 |
 
 ## 卡住／待甲方決定
 
@@ -357,6 +371,48 @@
 - 開三張前端單（ratify-journey-ui、ratify-forms-ui、ratify-trace-ui）時：列、負責檔案、測試照合併後的 docs/ui/ratify-v0.5.0.md 1.1、1.2、1.4；背景照抄 .agent/tasks/ui-ratify.md 檔尾第 2 次審查的「開單接點」（純函式、窮舉狀態、容易漏）與仲裁檔第 3 節（A15-3 做法）；驗收測試一律列到檔案；forms、trace 的目視排在 journey 合併後。ui-ratify 合併後把 L-1～L-9 開 backlog（L-8 併入 #471）。工具摩擦（2026-12-29）：視覺評審的瀏覽器操作卡住 40 分鐘沒有回報，之後派有瀏覽器的 agent 時限定時間，並看輸出檔有沒有在動
 - 效能測試小資料量結果（docs/perf/v0.5.0.md，分支 chore/audience-perf-release）：單人受眾判斷第 95 百分位 2.2 秒，原因是 PostgreSQL JIT 編譯，關掉後 5～9 毫秒 → 發版前開後端單修（AudienceMembership 的 savepoint 內關 jit、查完還原），範圍等 JIT 對照結果。#408 目前不需改，大資料量量完定案。第 17 項（1 萬筆推進失敗時挑下一筆 4.2 秒）與延後項目開 backlog。跑大資料量前：先停共用開發環境的 cdp 容器（要甲方同意），電腦不可休眠
 - ui-ratify 已合併（PR #482），延後項目開了 backlog #493（其他畫面的「不確定有沒有成功」）、#494（6 個小問題，含併入 #471 的焦點）；效能延後項目 #490、#491。下張 architect 單把「後端連線一律 jit = off」記進 docs/design/audience.md（member-check-jit-fix qa 建議 3）。v0.5.0 部署注意：若部署時另外設定連線池的初始化語句，要保留 set jit = off
+- 下一張 designer 單（ratify-trace-ui）：docs/ui/enrollment-trace.md「狀態與互動」的 404 改成「請求編號」；取消原因三種混在一起時，括號內兩個數字加起來小於總則數要不要補句；A12-4 補「手上混有不同結果時 N 只算那一句講的那一種」。uat 目視：旅程進度頁 375 寬較長句子的斷行、數字與單位不拆行
+- uat 要看（旅程進度頁，.agent/reports/ratify-trace-ui.review.md「開單接點」7 項，等 ratify-journey-ui 合併後）：四種寬度的長句與數字不拆行、一筆進度超過 50 則訊息時三處數字一致、載入途中按重新整理、斷網後重試、剛排入還沒處理完的訊息、404 寫請求編號。下一張 designer 單評估：旅程剛走完的幾秒內就寫「請聯絡技術人員」，要不要改成請人稍後重新整理
+- 做 #493 時一起定（ratify-forms-ui qa）：指定退訂欄位、移除、標記封鎖的對話框關掉再打開後，要不要記得先前那一次結果不明；現在只有放行、解除、整批解除會記得，標記封鎖重開後遇到 404 會寫「沒有加入」。manager 2026-12-29 裁定 ratify-forms-ui 照現況、不擴大範圍
+- uat 要看（放行、封鎖、匯出、受眾，.agent/reports/ratify-forms-ui.review.md 第 6 節 10 項，等 ratify-journey-ui 合併後）：匯出上方兩段與右欄底色、三種放行對話框、改型別被擋、指定退訂欄位的藍底提示、只用鍵盤移除與復原、Safari 的「⋯」、真的斷網與後端 5xx、換頁進等待放行不會閃很多次、生日條件用真資料。下一張 designer 單：請求編號兩種寫法要不要統一；「不篩選了」按下後焦點不見（併入 #471）
+- 發版前請 security 一起看（ratify-journey-ui 仲裁）：審核頁的差異表會寫出條件的值，可能是個資；檢視者以上本來就讀得到草稿與版本，權限沒有放寬。下一張 designer 單：把仲裁檔第 4 節（A5-4 與三處補句）貼進 docs/ui/ratify-v0.5.0.md；第一次送審沒有上一版時「這次有沒有換版本看不出來」要不要改短；受眾條件句讀不到的說明
+- 開 #502 時：接點與窮舉表照 .agent/reports/ratify-journey-ui.review.md 第 8 節；範圍加上建議 1（節點與旅程設定同時改時，審核頁完全沒提再次進入、達標、隨時退出有改），順手做建議 5（補 3 條單元測試）、6（4 處收成一份）。要先由 designer 定句子。uat 要看（畫布與審核頁）：同檔第 8 節 10 項。下一張 designer 單：同檔建議 2～4。contract-tidy-2：同檔建議 7（is_control 省略、null、false 都不是對照組；選填設定寫 null 等於省略）
+- 開 #502 時另加（ratify-journey-ui qa，.agent/reports/ratify-journey-ui.qa.md）：建議 1（第 5 節前六條各補一條測試）、建議 2（比較兩格是否一樣時不含受眾名稱與版本）、建議 4（節點 ID 相同但種類換掉也要列為修改）。下一張 designer 單：A/B 加、拿掉對照組要不要寫出「對照組」
+- v0.5.0 uat 的項目已合成一份：.agent/reports/drafts/uat-v0.5.0-plan.md（三輪），取代布告欄各處「uat 要看／要實跑／目視」的備註；環境用獨立的 uatcdp 容器與假設定，伺服器由 manager 開關（這樣不會留下關不掉的程序），不碰甲方的 cdp
+- uat v0.5.0 第一輪（docs/uat/v0.5.0.md）：驗收條件 1～3 PASS；blocker 0、major 2（F-1 README 指令，manager 已改成 make demo-customers；F-3 受眾列表人數與名稱沒對齊）、minor 9。三輪跑完後把要修的合成一張前端單，不要一輪開一張；F-5～F-7、F-9 的文字要先由 designer 定
+- uat v0.5.0 第二輪（docs/uat/v0.5.0.md）：驗收條件 4～6 本機能測的部分 PASS；blocker 0、major 0、minor 1（F-12 高度敏感的說明沒講不能匯出）。第三輪拆兩段：前半 B7、斷線、鍵盤、各審查的操作項目進行中；後半 四種寬度版面、backlog 可否關閉、甲方驗收清單
+- uat v0.5.0 第三輪前半：B7、斷線、鍵盤、各審查的操作項目 PASS；blocker 0、major 0、minor 3（F-13～F-15）。累計 major 1 待修（F-3）、minor 13。留到修正後重測再做：恢復入口對話框、真後端 5xx、backlog #351 #354 #355 #356 #361～#365 可否關閉、甲方驗收清單。後半（四種寬度版面）進行中
+- uat v0.5.0 三輪完成（docs/uat/v0.5.0.md）：驗收條件 1～6 本機能測的都 PASS；blocker 0、major 4（F-1 已改好；待修 F-3 列表沒對齊、F-16 旅程進度清單 375 水平捲動、F-17 手動排版後唯讀圖誤畫迴圈）、minor 19。先開 uat-fix-ui（designer 定案），再兩張前端單，修完重測並寫甲方驗收清單。測試用容器 uatcdp 先停著（資料留給重測），重測完 down -v
+- 甲方驗收時請看：匯出 CSV 的「是或否」欄位寫 true／false（契約 export.md §4 的規定），要不要改成「是／否」，看收檔的是人還是系統（backlog，出自 uat 第二輪與 uat-fix-ui B-4）
+- uat 重測要看（uat-fix-ui 第 2 次審查）：手動排成上下兩排的迴圈，其中一張再接到右邊別排的卡，在旅程頁與旅程進度頁各看一次；CDP_EXPORT_CSV_RETENTION 調短等它真的到期，切到別的分頁再回來；受眾頁 1024 的標頭；五組以上高卡片、兩個出口接同一目標的流程圖
+- 開 uat-fix-journey-ui、uat-fix-forms-ui、uat-fix-export-expiry-ui 時：接點照 uat-fix-ui 第 2 次 architect 審查「開單接點（完整版）」（.agent/tasks/uat-fix-ui.md 檔尾追加），另照仲裁檔第 6 節改三處：旅程類要窮舉的欄距加 48、數字對規格「算好的數字」；點狀線跟實線的檢查排除規格「不處理」列的；「容易漏」加一條「隔壁的距離是連續算的，不是 52 以內就 24」
+- 做 #508 時一起（uat-fix-ui 第 3 次審查建議 5）：findLoops 改成照出口順序走（targetsInOrder），否則存檔再載入後點狀線可能換到另一條。下一張 designer 單順手：docs/ui/canvas-interaction/index.html 423 行的註解指到新規格。工具誤判（2026-12-30）：guard_bash.py 把 architect 用 Bash 讀 task.py 當成執行流程指令擋下
+- 2026-12-30 甲方同意 #502 放進 v0.5.0（範圍已更新）：拆兩張依序做。設計單 review-diff-ui（designer）草稿在 .agent/reports/drafts/review-diff-ui.md、項目清單在同目錄 review-diff-items.md，跟 uat-fix-ui 都改 docs/ui/，等 PR #505 合併後開；前端單等設計合併，而且跟 uat-fix-journey-ui 都改 ReviewPage.tsx，要排在它後面
+- 下一張 designer 單（uat-fix-journey-ui qa）：docs/ui/uat-fix-v0.5.0.md 1.2 說不管哪種按鈕停用都同一種樣子，但樣式沒涵蓋原生 disabled 的 .danger-solid、.link、錯誤框裡的次要按鈕、.hold-bar 裡的按鈕，也沒寫 aria-disabled 的選中分段按鈕、disabled 同時 btn-busy。manager 2026-12-30 核對程式目前沒有這些用法，這張照規格的樣式做，qa 驗證時不算問題；以後要用到再補。注意：$TMPDIR 是所有 agent 共用的，派工時要求各自用專屬子目錄
+- 開 #502 前端單（review-diff-ui 的下一張）時：接點照 .agent/tasks/review-diff-ui.md 檔尾第 1 次 architect 審查第 7 節（下一輪若有更新以新的為準），一張做完、排在 uat-fix-journey-ui 合併之後。uat 要看：送審期間用管理金鑰建立新版本，審核頁有沒有說比的不是線上那一版。下張 architect 單：docs/domain/rules.md 165 行寫 goal.window 存而不用已過時，契約 journeys.md 174 行的設定清單補 goal.window
+- 做 #508 時一起（uat-fix-journey-ui 第 1 次 architect 審查建議 2、3、4、8，.agent/tasks/uat-fix-journey-ui.md 檔尾）：三張卡以上的某些排法點狀線會被蓋超過三成，先由 designer 決定改走法還是寫進「不處理」；12 跟 24 在 card.ts 取名；有存位置的判斷抽成一份；兩個迴圈進不同目標又走同一段時點對不齊。更正：app.css 的 .eh .nm p 還有人用（AudienceForm.tsx 的標頭），不要刪
+- v0.5.0 發版前再開一張小單把 minimatch 升到 11.0.31 以上（GHSA-j45f-28x4-x885，低度，上游 2026-12-29 公布，OSV 還沒收；收進去後所有 PR 的 Security 會再變紅）。11.0.31 發佈不到一天，2027-01-01 之後開；同屬 D-009，不用問甲方。之後修相依漏洞的單，除了 OSV 也要查套件自己的公告頁（.agent/reports/deps-minimatch-vuln-fix.review.md）
+- 下一張 designer 單順手：docs/ui/uat-fix-v0.5.0.md 2.3 補上匯出到期的 8 項裁定（.agent/tasks/uat-fix-export-expiry-ui.md 檔尾追加），規格與程式才一致
+- #502 前端單草稿在 .agent/reports/drafts/review-diff-web.md（取代前面兩則開 #502 前端單的備註），等 PR #513、#514 合併後開；接點照 .agent/reports/review-diff-ui.review.md 第 6 節。uat 要看：退回再送審後「送審之後又上線」的提示要消失、退出條件對調看得出順序有影響。下一張 designer 單：同檔第 5 節 4 項補進規格、設計稿 e-order 加粗
+- uat 重測後若還要開修正單，一起做（都不擋發版；PR #515 的 architect 與 qa 建議，.agent/reports/uat-fix-forms-ui.review.md、.qa.md）：say.ts 的「最近」「未來」改回粗體（跟設計稿一致）；連續兩條的期間都沒填時第二條也要寫缺期間；上傳換編碼清掉訊息補測試。沒有開單就併入 #493。防重複送出集中到 useSubmit.ts、onEnter 的型別、刪掉 say.ts 的 untouched 排進 #493
+- 小單草稿 .agent/reports/drafts/uat-fix-followups.md（fast，取代前一則「uat 重測後若還要開修正單」的前三項），等 PR #515、#522 合併後開，可跟 review-diff-web 同時做。uat 重測匯出到期：做法與 10 項照 .agent/reports/uat-fix-export-expiry-ui.review.md 第 5 節（名單到期要在 uatcdp 直接改期限；第 5 項休眠 agent 測不到，改由單元測試）。下一張 designer 單：到期後舊的下載提示要不要收掉（同檔建議 3、4）
+- 合併順序：設計單含 docs/ui/ 的 .html、.css 時，ae pr merge 不當成只改文件，合併後其他已綠的 PR 都要重新 sync、重跑 CI（2026-12-30 先合 #513，#514、#515、#522 各多跑一輪）。之後有前端 PR 在等合併時，設計單排最後，除非有下一張單在等它
+- uat 重測清單在 .agent/reports/drafts/uat-v0.5.0-retest.md，取代布告欄各處「uat 重測要看」的備註。重測一（旅程、表單、匯出）等 PR #522 合併就做；重測二（審核頁、版面、甲方驗收清單）等 review-diff-web、uat-fix-followups 合併後做
+- 下一張 designer 單（review-diff-web 審查建議 2、7、8，.agent/reports/review-diff-web.review.md 第 5 節）：只有 API 做得到的三種舊資料在審核頁的寫法（退出條件用 attribute 包一組、必填出口沒接、讀不懂的時間）。下一張動到審核頁的前端單：同檔建議 1、3～6。發版前請 security 一起看：審核頁會寫出隨時退出條件的值與描述全文，值可能來自高度敏感欄位（同檔第 6 節）
+- uat v0.5.0 重測一（docs/uat/v0.5.0.md 檔尾）：F-1～F-23 沒有仍在的；新發現 blocker 0、major 3（F-25 再等一輪被線劃過、F-27 被略過時被截斷、F-29 鎖住的畫布已選那格仍藍底）、minor 5（F-24、F-26、F-28、F-30、F-31）。九個舊問題 #351 #354 #355 #356 #361～#365 判可以關，請甲方關。等剩下的 R5、R3 第 1、2、7 項、R7 測完，合成一張前端單修；另看 F-29 那張截圖：畫布教學提示捲動後蓋在上方選單列上
+- uat v0.5.0 重測一續（docs/uat/v0.5.0.md 檔尾）：後端斷線時送審、匯出、放行不會重複送出；新發現 F-32 major（768 畫布提示蓋在選單列上）。PR #525 三點沒驗到（網頁服務還是舊內容），併入重測二並先重啟網頁服務。F-24～F-32 合成一張 uat-fix-round2-ui（草稿在 .agent/reports/drafts/），等 PR #526 合併後開。重測二另補：黃、藍訊息框、六位數人數、手機名單真的送出、RabbitMQ 停住時的送審與放行、欄位管理長欄名
+- 下一張 designer 單：review-diff-web 第 2 輪審查新建議 9、10（.agent/reports/review-diff-web.review.md 第 3 節，規格 2.4 補三種寫法、空的群組與只有空白的值）；下一張動到審核頁的前端單：同檔新建議 11、第 4 節沒做的 3、5，與 .agent/reports/review-diff-web.qa.md 的建議。工具摩擦（2026-12-30）：ae pr merge 在 git pull 時網路斷線，合併其實成功、本機分支先被 hook 清掉，再跑一次會報 unknown revision，但 develop 已更新、狀態已記成合併，不用再處理。另：ae task amend 只有放在 drafts/ 的檔能改負責檔案範圍
+- uat v0.5.0 重測二前段（docs/uat/v0.5.0.md 檔尾）：審核頁 S1～S3 全部 PASS。F-33 併入 uat-fix-round2-ui；F-34（major，v0.3.0 就有：旅程頁與旅程進度頁的流程圖沒標是／否，規格 journey-platform.md 43 行有寫）等甲方決定放 v0.5.0 或 v0.6.0。uat-fix-round2-ui 另加：旅程進度頁「接下來」只列確定會走到的步驟（#301 F-53）、停在等事件時的摘要句。最後一輪 uat 還要補：匯出單筆頁到期、黃藍訊息框、六位數人數、手機名單真的送出、RabbitMQ 停住時的送審與放行、長欄名、受眾換版本那一句
+- uat v0.5.0 重測二中段（docs/uat/v0.5.0.md 檔尾）：手機名單真的送出（驗收條件 4）、受眾換版本那一句、RabbitMQ 停住時的送審與放行、匯出單筆頁到期自己換，都 PASS；F-35（電腦反覆睡眠時匯出頁到期沒馬上換）uat 報 major，manager 降為 minor 進 backlog #529。最後一輪 uat 還要補：黃藍訊息框、六位數人數、欄位管理與「已處理」清單長欄名、RabbitMQ 恢復後再送一筆新訊息；測時間相關的項目前先讓電腦不休眠。uat 的前後端服務已停，uatcdp 容器留著；等事件期限欄位跟契約不一致開 #528
+- 最後一輪 uat 清單在 .agent/reports/drafts/uat-v0.5.0-final.md（取代 uat-v0.5.0-retest.md 的 S4～S6），等 PR #530 合併後做。PR #530 第 2 輪只改 5 處（.agent/tasks/uat-fix-round2-ui.md 檔尾），審查留下的少見情況開 #531。v0.6.0 第一批建議帶上 #407（在條件面板按鈕上按 Delete 會刪掉整個節點，v0.3.0 就有，不在 v0.5.0 範圍）
+- 2026-12-31 F-34（流程圖分支線旁標「是／否」）排到 v0.6.0，已開 backlog。效能量測不能跟甲方驗收或 uat 同時跑（Docker 記憶體 7.65 GiB，量測要用約 7.3 GB，而且數字會失真）；順序建議：最後一輪 uat → 晚上量測 → 甲方驗收。這台電腦接電源時不會自動休眠，用電池時 1 分鐘就休眠
+- 2026-12-31 甲方同意：今晚效能量測時可以暫停他的 cdp 開發環境容器（用 stop，資料保留，量完開回來）。開始前確認：最後一輪 uat 已停、uatcdp 也先停、沒有其他 agent 在跑、電腦接著電源、螢幕沒闔上
+- 做 #508 時一起（PR #530 第 3 輪審查與仲裁，.agent/tasks/uat-fix-round2-ui.md 檔尾）：手動排版時「再等一輪」的字底蓋住箭頭（約 1.8% 的圖，位置由 route.ts 決定）；兩張卡接回同一張、客戶走前面那條時共用段被灰線蓋住（挖空做好後可改成走過的線最後畫）；兩條迴圈共用走道時繪製順序。做 #533 時一起：A/B 分組出口名重複或空白時，移除第 1 組有殘影、下一步接不到（只有 API 做得出來）
+- 2026-12-31 v0.5.0 資安審查拆兩份：a（資料庫、外部帳號、條件轉 SQL、名單匯出與保留）讀完 V15～V22 與 6 支帳號腳本後，一則回應被安全分類器中止，沒有任何結論（docs/security/v0.5.0-a.md 是 INCOMPLETE），未重試，等甲方決定怎麼補；b（權限、個資、前端、套件）進行中。a 補完之前不可發版。#454、#439、#443、統計表殘留樣本、出件區看得到的列數、#362～#365 都還沒有資安結論
+- v0.5.0 部署注意（發版前告訴甲方，要加進 docs/uat/v0.5.0.md「上線前要做的事」）：升級前跑 #540 的唯讀查詢兩次（部署前幾天、停掉舊版後起新版前），0 列就不用處理；有線上版本就先發修正版本，還有人在走的受眾條件旅程要等走完或停止。高度敏感欄位的後續檢查在 #541。兩個修正（PR #538、#539）合併後：uatcdp 清空重建，請新的 uat 照甲方驗收清單從頭連著實走一次、重測手機選單 667×375 與 375×600，改好清單再交給甲方
+- 下一張動到這些檔的前端單順手（mobile-menu-fix qa，.agent/reports/mobile-menu-fix.qa.md 第 5 節）：LiftFlash.tsx 21、31 行客戶英文名字前後沒有空格；spacedName 只認 A～Z 與數字（José、Émile 只有一側有空格）；exports/model.ts 的 noIdentifierText 改用 spacedName；menu-scroll 測試補「.menu 不可有定位」
+- 2026-12-31 uat v0.5.0 全部完成（docs/uat/v0.5.0.md 三段都 PASS，新發現剩 minor #536）：甲方驗收清單 18 項已照全新環境實走、改成實際畫面，可交甲方；F-36、PR #538 重測 PASS。uatcdp 已停、資料留著（門檻 5、CSV 7 天），發版後再 down -v。剩下：資安 A 份等甲方決定、效能量測 21:57、minimatch 小單（2027-01-01 後）、資安重審到最新 develop
+- 2027-01-01 甲方同意：資安 A 份拆三小份重審（受眾條件轉查詢／名單匯出與到期刪除／外部帳號與升級腳本），效能量測跑完後派；任一份再被安全分類器中止就停在那份、改整理檔案與問題請人審，不重試。效能量測 02:13 開始（cdp 已 stop，量完要開回來）；甲方早上起來做驗收，之前要把 cdp 開回並確認 healthy
 
 ## 注意事項（踩過的坑）
 
