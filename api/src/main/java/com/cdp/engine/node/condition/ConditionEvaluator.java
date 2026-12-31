@@ -62,6 +62,14 @@ public final class ConditionEvaluator {
                 && m.get("is_member") instanceof Boolean;
     }
 
+    /**
+     * 是不是群組只看有沒有 op，有沒有 children 不算數。求值、預查清單、字典檢查共用，走訪條件樹的地方不可各自判斷：
+     * 判斷不一致時，多帶 children 的條件會被某一處當群組跳過、另一處照常比對。
+     */
+    public static boolean isGroup(Map<?, ?> node) {
+        return node.get("op") instanceof String;
+    }
+
     /** 條件樹引用的受眾（依出現順序、去重）。 */
     public static Set<String> segmentIdsOf(Object condition) {
         Set<String> out = new LinkedHashSet<>();
@@ -73,9 +81,11 @@ public final class ConditionEvaluator {
         if (!(node instanceof Map<?, ?> map) || depth > MAX_DEPTH) {
             return;
         }
-        if (map.get("children") instanceof List<?> list) {
-            for (Object child : list) {
-                segments(child, out, depth + 1);
+        if (isGroup(map)) {
+            if (map.get("children") instanceof List<?> list) {
+                for (Object child : list) {
+                    segments(child, out, depth + 1);
+                }
             }
         } else if ("segment".equals(map.get("type")) && map.get("segment_id") instanceof String id) {
             out.add(id);
@@ -145,8 +155,8 @@ public final class ConditionEvaluator {
         if (!(node instanceof Map<?, ?> map) || depth > MAX_DEPTH) {
             return false;
         }
-        if (map.get("op") instanceof String group) {
-            return evalGroup(group, map.get("children"), resolver, memberships, evaluated, depth);
+        if (isGroup(map)) {
+            return evalGroup((String) map.get("op"), map.get("children"), resolver, memberships, evaluated, depth);
         }
         if ("attribute".equals(map.get("type")) && map.get("field") instanceof String field) {
             Object actual = resolver.apply(field);
@@ -288,9 +298,11 @@ public final class ConditionEvaluator {
         if (!(node instanceof Map<?, ?> map) || depth > MAX_DEPTH) {
             return;
         }
-        if (map.get("children") instanceof List<?> list) {
-            for (Object child : list) {
-                collect(child, fields, depth + 1);
+        if (isGroup(map)) {
+            if (map.get("children") instanceof List<?> list) {
+                for (Object child : list) {
+                    collect(child, fields, depth + 1);
+                }
             }
         } else if (map.get("field") instanceof String f) {
             fields.add(f);
