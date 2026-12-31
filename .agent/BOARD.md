@@ -182,7 +182,7 @@
 | export-integration-ui | frontend | done | 0 | PR #481 |
 | ui-ratify | designer | done | 2 | PR #482 |
 | submit-check-contract | architect | done | 1 | PR #484 |
-| audience-perf-release | backend | in-progress | 1 | PR #542；qa 第 1 次退回（報告 3 處），補量 5 項中 |
+| audience-perf-release | backend | qa | 1 | PR #542（89ae4f2）；架構審查的必修已改，最後一次驗證中 |
 | submit-check-api | backend | done | 1 | PR #488 |
 | member-check-jit-fix | backend | done | 1 | PR #492 |
 | ratify-journey-ui | frontend | done | 0 | PR #503 |
@@ -200,6 +200,8 @@
 | restricted-field-guard-fix | backend | done | 0 | PR #538 |
 | mobile-menu-fix | frontend | done | 0 | PR #539 |
 | deps-minimatch-advisory-fix | frontend | done | 0 | PR #544 |
+| audience-count-timeout-contract | architect | review | 0 | PR #546；qa、architect 都通過；程式判定要甲方核可（改到引用 D-038、D-106、D-108 的行，內容沒變） |
+| landing-retry-flaky-fix | backend | done | 0 | PR #548 |
 
 ## 卡住／待甲方決定
 
@@ -419,6 +421,8 @@
 - 2027-01-01 資安 A2 份（名單匯出、封鎖比對、到期刪除，docs/security/v0.5.0-a2.md）也被安全分類器中止，INCOMPLETE、7 題都沒有結論；不重試，改請人審，清單在 .agent/reports/drafts/security-a2-human-review.md。A3 份進行中
 - 2027-01-01 資安 A3 份（外部帳號與升級腳本，docs/security/v0.5.0-a3.md）也被安全分類器中止，INCOMPLETE、7 題都沒有結論；不重試，改請人審，清單在 .agent/reports/drafts/security-a3-human-review.md。三份都改人審，等甲方指定誰審；補完前不可發版。人審的結果要收進 docs/security/v0.5.0.md（ae release open 會檢查）
 - 開發版 PR 之前再查一次 minimatch 有沒有 11.0.32 以上：architect 審 PR #544 時發現上游還有一條沒公布的同類問題（只影響開發時的 lint，不進產品），公布後 Security 可能再變紅；有新版就再開一張同樣的小單，沒有就照常發版（.agent/reports/deps-minimatch-advisory-fix.review.md）
+- 等甲方核可 PR #546（audience-count-timeout-contract）：人數、樣本、匯出預覽的計算上限 10 → 45 秒；qa、architect 都確認 D-038、D-106、D-108 內容沒變；一併告訴甲方：spec 06 第 277 行寫人數預估 p99 < 2 秒、允許抽樣，現在是精確計數，大資料量做不到。核可後：ae pr approve → merge → 開 audience-count-timeout-fix（草稿在 .agent/reports/drafts/，要等 PR #542 合併）→ 大資料量重量要再停一次 cdp（先問甲方）。發版後 backlog：等超過 5 秒的說明與取消前一次請求（前後端都要改）、百萬以上改彙總（判定檔第 8 節）
+- 2027-01-01 PR #542 的 Check 連兩次紅，不是這張單的問題：收件區重試測試 RetryAfterWaitAcceptanceTest 會被前一個測試類別留下的等待列擋住（測試的重試間隔是 0，匯入程式一直取到同一列），類別順序不同就時好時壞；正式設定間隔 1 分鐘，不受影響。已開 landing-retry-flaky-fix（fast，#547），#542 同時重跑失敗的那一項；重跑過了就先合併 #542
 
 ## 注意事項（踩過的坑）
 
