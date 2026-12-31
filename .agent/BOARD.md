@@ -182,7 +182,7 @@
 | export-integration-ui | frontend | done | 0 | PR #481 |
 | ui-ratify | designer | done | 2 | PR #482 |
 | submit-check-contract | architect | done | 1 | PR #484 |
-| audience-perf-release | backend | in-progress | 1 | PR #542；qa 第 1 次退回（報告 3 處），補量 5 項中 |
+| audience-perf-release | backend | qa | 1 | PR #542；補量完成（04:07），重新驗證與審查中 |
 | submit-check-api | backend | done | 1 | PR #488 |
 | member-check-jit-fix | backend | done | 1 | PR #492 |
 | ratify-journey-ui | frontend | done | 0 | PR #503 |
@@ -200,6 +200,7 @@
 | restricted-field-guard-fix | backend | done | 0 | PR #538 |
 | mobile-menu-fix | frontend | done | 0 | PR #539 |
 | deps-minimatch-advisory-fix | frontend | done | 0 | PR #544 |
+| audience-count-timeout-contract | architect | qa | 0 |  |
 
 ## 卡住／待甲方決定
 
