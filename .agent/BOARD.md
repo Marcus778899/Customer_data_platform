@@ -197,7 +197,7 @@
 | review-diff-web | frontend | done | 1 | PR #526 |
 | uat-fix-followups | frontend | done | 0 | PR #525 |
 | uat-fix-round2-ui | frontend | done | 2 | PR #530 |
-| restricted-field-guard-fix | backend | qa | 0 | PR #538 |
+| restricted-field-guard-fix | backend | done | 0 | PR #538 |
 | mobile-menu-fix | frontend | todo | 0 |  |
 
 ## 卡住／待甲方決定
@@ -409,6 +409,8 @@
 - 2026-12-31 甲方同意：今晚效能量測時可以暫停他的 cdp 開發環境容器（用 stop，資料保留，量完開回來）。開始前確認：最後一輪 uat 已停、uatcdp 也先停、沒有其他 agent 在跑、電腦接著電源、螢幕沒闔上
 - 做 #508 時一起（PR #530 第 3 輪審查與仲裁，.agent/tasks/uat-fix-round2-ui.md 檔尾）：手動排版時「再等一輪」的字底蓋住箭頭（約 1.8% 的圖，位置由 route.ts 決定）；兩張卡接回同一張、客戶走前面那條時共用段被灰線蓋住（挖空做好後可改成走過的線最後畫）；兩條迴圈共用走道時繪製順序。做 #533 時一起：A/B 分組出口名重複或空白時，移除第 1 組有殘影、下一步接不到（只有 API 做得出來）
 - 2026-12-31 v0.5.0 資安審查拆兩份：a（資料庫、外部帳號、條件轉 SQL、名單匯出與保留）讀完 V15～V22 與 6 支帳號腳本後，一則回應被安全分類器中止，沒有任何結論（docs/security/v0.5.0-a.md 是 INCOMPLETE），未重試，等甲方決定怎麼補；b（權限、個資、前端、套件）進行中。a 補完之前不可發版。#454、#439、#443、統計表殘留樣本、出件區看得到的列數、#362～#365 都還沒有資安結論
+- v0.5.0 部署注意（發版前告訴甲方，要加進 docs/uat/v0.5.0.md「上線前要做的事」）：升級前跑 #540 的唯讀查詢兩次（部署前幾天、停掉舊版後起新版前），0 列就不用處理；有線上版本就先發修正版本，還有人在走的受眾條件旅程要等走完或停止。高度敏感欄位的後續檢查在 #541。兩個修正（PR #538、#539）合併後：uatcdp 清空重建，請新的 uat 照甲方驗收清單從頭連著實走一次、重測手機選單 667×375 與 375×600，改好清單再交給甲方
+- 下一張動到這些檔的前端單順手（mobile-menu-fix qa，.agent/reports/mobile-menu-fix.qa.md 第 5 節）：LiftFlash.tsx 21、31 行客戶英文名字前後沒有空格；spacedName 只認 A～Z 與數字（José、Émile 只有一側有空格）；exports/model.ts 的 noIdentifierText 改用 spacedName；menu-scroll 測試補「.menu 不可有定位」
 
 ## 注意事項（踩過的坑）
 
