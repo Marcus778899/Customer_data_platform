@@ -182,7 +182,7 @@
 | export-integration-ui | frontend | done | 0 | PR #481 |
 | ui-ratify | designer | done | 2 | PR #482 |
 | submit-check-contract | architect | done | 1 | PR #484 |
-| audience-perf-release | backend | qa | 0 | PR #542；大資料量量完（docs/perf/v0.5.0.md） |
+| audience-perf-release | backend | in-progress | 1 | PR #542；qa 第 1 次退回（報告 3 處），補量 5 項中 |
 | submit-check-api | backend | done | 1 | PR #488 |
 | member-check-jit-fix | backend | done | 1 | PR #492 |
 | ratify-journey-ui | frontend | done | 0 | PR #503 |
@@ -199,7 +199,7 @@
 | uat-fix-round2-ui | frontend | done | 2 | PR #530 |
 | restricted-field-guard-fix | backend | done | 0 | PR #538 |
 | mobile-menu-fix | frontend | done | 0 | PR #539 |
-| deps-minimatch-advisory-fix | frontend | in-progress | 0 |  |
+| deps-minimatch-advisory-fix | frontend | done | 0 | PR #544 |
 
 ## 卡住／待甲方決定
 
@@ -418,6 +418,7 @@
 - 2027-01-01 資安 A1 份（受眾條件轉查詢，docs/security/v0.5.0-a1.md）又被安全分類器中止，INCOMPLETE、5 題都沒有結論；照甲方同意的做法不重試，改請人審，清單在 .agent/reports/drafts/security-a1-human-review.md。A2、A3 份進行中。A1 補完前不可發版
 - 2027-01-01 資安 A2 份（名單匯出、封鎖比對、到期刪除，docs/security/v0.5.0-a2.md）也被安全分類器中止，INCOMPLETE、7 題都沒有結論；不重試，改請人審，清單在 .agent/reports/drafts/security-a2-human-review.md。A3 份進行中
 - 2027-01-01 資安 A3 份（外部帳號與升級腳本，docs/security/v0.5.0-a3.md）也被安全分類器中止，INCOMPLETE、7 題都沒有結論；不重試，改請人審，清單在 .agent/reports/drafts/security-a3-human-review.md。三份都改人審，等甲方指定誰審；補完前不可發版。人審的結果要收進 docs/security/v0.5.0.md（ae release open 會檢查）
+- 開發版 PR 之前再查一次 minimatch 有沒有 11.0.32 以上：architect 審 PR #544 時發現上游還有一條沒公布的同類問題（只影響開發時的 lint，不進產品），公布後 Security 可能再變紅；有新版就再開一張同樣的小單，沒有就照常發版（.agent/reports/deps-minimatch-advisory-fix.review.md）
 
 ## 注意事項（踩過的坑）
 
