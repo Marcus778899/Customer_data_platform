@@ -133,7 +133,7 @@ interface Cut {
   /** 遮罩要蓋住整條線 */
   area: Box
   holes: Box[]
-  /** 箭頭那一小塊不挖 */
+  /** 箭頭佔的那一塊不挖 */
   keep: Box
 }
 
@@ -141,7 +141,7 @@ interface Cut {
 const labelBox = (l: LoopLabel): Box => ({ x: l.x - (l.anchor === 'end' ? 66 : 34), y: l.y - 15, width: 68, height: 18 })
 
 /** 點狀線在別條線的字的位置要挖空（只有 M、L、Q 指令，轉角當直線看） */
-function cutFor(id: string, path: string, to: { x: number; y: number }, others: Box[]): Cut | null {
+function cutFor(id: string, path: string, others: Box[]): Cut | null {
   const n = (path.match(/-?\d*\.?\d+(?:e-?\d+)?/g) ?? []).map(Number)
   const xs = n.filter((_, i) => i % 2 === 0)
   const ys = n.filter((_, i) => i % 2 === 1)
@@ -157,11 +157,15 @@ function cutFor(id: string, path: string, to: { x: number; y: number }, others: 
   )
   if (!holes.length) return null
   const [left, top] = [Math.min(...xs) - 20, Math.min(...ys) - 20]
+  // 箭頭 10×10、尖端超出終點 2px（marker 的 refX 是 8）：中心在終點往回 3px，方向看最後一段
+  const pts = xs.map((x, i) => ({ x, y: ys[i] }))
+  const end = pts[pts.length - 1]
+  const prev = pts.filter((p) => p.x !== end.x || p.y !== end.y).at(-1) ?? end
   return {
     id,
     area: { x: left, y: top, width: Math.max(...xs) + 20 - left, height: Math.max(...ys) + 20 - top },
     holes,
-    keep: { x: to.x - 9, y: to.y - 9, width: 18, height: 18 },
+    keep: { x: end.x - 3 * Math.sign(end.x - prev.x) - 5, y: end.y - 3 * Math.sign(end.y - prev.y) - 5, width: 10, height: 10 },
   }
 }
 
@@ -360,8 +364,8 @@ export function FlowGraph({
       const l = labels.get(i)
       return l ? labelBox(l) : null
     })
-    const cuts = drawn.map(({ e, to }, i) =>
-      e.back ? cutFor(`cut-${uid}-${i}`, paths[i], to, boxes.filter((b, j): b is Box => j !== i && b !== null)) : null,
+    const cuts = drawn.map(({ e }, i) =>
+      e.back ? cutFor(`cut-${uid}-${i}`, paths[i], boxes.filter((b, j): b is Box => j !== i && b !== null)) : null,
     )
     const all = drawn.map(({ e, row, from, to, route }, i) => ({
       id: e.id,
