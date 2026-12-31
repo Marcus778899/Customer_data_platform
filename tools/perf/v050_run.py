@@ -712,11 +712,33 @@ def ab(c, label):
     v050_jit.ab(c, label, rescan, journey_definition)
 
 
+def over(c):
+    """How long the calls that hit the 10 s limit really take. Run with compose.long-timeout.yaml."""
+    admin = session("admin")
+    audiences = load("setup")["audiences"]
+    calls = [("estimate %s" % n, "GET", "/api/v1/audiences/%s/estimate" % audiences[n], None) for n in ("s7", "leaf50")]
+    calls.append(("sample leaf50", "GET", "/api/v1/audiences/%s/sample" % audiences["leaf50"], None))
+    calls += [("preview %d identifiers" % len(i), "POST", "/api/v1/exports/preview",
+               {"segment_id": audiences["all"], "identifiers": i}) for i in (["EMAIL"], IDENTIFIERS)]
+    out = {"suppressions": suppression_counts(c)}
+    for name, method, path, body in calls:
+        runs = [admin.raw(method, path, body) for _ in range(3)]
+        item = {"status": [r[0] for r in runs], "s": [round(r[2], 2) for r in runs]}
+        js = runs[-1][1]
+        if runs[-1][0] == 200 and "count" in js:
+            item["result"] = {k: js[k] for k in ("count", "matched", "excluded", "total")}
+        if runs[-1][0] == 200 and "counts" in js:
+            item["result"] = js["counts"]
+        out[name] = item
+        log("over %s %s" % (name, item))
+    save("over", out)
+
+
 def jit_check(c):
     v050_jit.check(c)
 
 
-STEPS = {"stop-probes": stop_probes, "jit-single": jit_single, "jit-check": jit_check, "wait-v14": wait_v14, "upgrade": upgrade, "setup": setup, "m3": m3, "m6": m6, "m13": m13,
+STEPS = {"over": over, "stop-probes": stop_probes, "jit-single": jit_single, "jit-check": jit_check, "wait-v14": wait_v14, "upgrade": upgrade, "setup": setup, "m3": m3, "m6": m6, "m13": m13,
          "m14": m14, "m17": m17, "m19": m19, "sizes": sizes}
 WITH_LEVEL = {"jit": jit, "ab": ab, "suppress": suppress, "m5": m5, "m18": m18, "m26": m26}
 
