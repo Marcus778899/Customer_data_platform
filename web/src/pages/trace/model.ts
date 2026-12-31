@@ -1,6 +1,7 @@
 import type { Delivery, EnrollmentDetail, JourneyNode, JourneyVersion, ProfileDetail, TraceEntry } from '../../api/types'
 import { formatDuration, formatPlainTime, TERMINAL } from '../../format'
 import { blockedAt, cancelWhy, foldStopped, channelText, isoDurationText, nodeTypeText, skipReasonText, stepTitle } from '../../plain'
+import { isVariant } from '../../canvas/model'
 
 /** 旅程定義的可用程度：ok = 可列「接下來」；其餘一律降級為只列已走過的步驟 */
 export type DefState = 'ok' | 'loading' | 'failed' | 'mismatch'
@@ -79,7 +80,22 @@ const firstOut = (n: JourneyNode): string | undefined => {
   return o.next ?? o.sent ?? Object.values(o)[0]
 }
 
-/** 從某節點之後沿著出口往下走（直線旅程；有迴圈就停） */
+/** 確定會走到的下一步；要看客戶或條件才知道走哪一條回 undefined */
+function sureNext(n: JourneyNode): string | undefined {
+  let ports: string[]
+  if (n.type === 'ConditionNode') ports = ['yes', 'no']
+  else if (n.type === 'WaitForEventNode') ports = n.config.timeout ? ['occurred', 'timeout'] : ['occurred']
+  else if (n.type === 'SplitTestNode') {
+    const v = n.config.variants
+    // 有讀不懂的分組就當作不知道走哪一條
+    if (Array.isArray(v) && !v.every(isVariant)) return undefined
+    ports = Array.isArray(v) ? v.map((x) => x.port) : Object.keys(n.outputs ?? {})
+  } else return firstOut(n)
+  const targets = new Set(ports.map((p) => n.outputs?.[p]))
+  return targets.size === 1 ? [...targets][0] : undefined
+}
+
+/** 從某節點之後沿著出口往下走（有迴圈、或走哪一條還不知道就停） */
 function chainAfter(def: JourneyVersion, fromId: string, includeFrom: boolean): JourneyNode[] {
   const byId = new Map(def.nodes.map((n) => [n.id, n]))
   const out: JourneyNode[] = []
@@ -91,7 +107,7 @@ function chainAfter(def: JourneyVersion, fromId: string, includeFrom: boolean): 
     seen.add(cur.id)
   }
   for (;;) {
-    const nextId = firstOut(cur)
+    const nextId = sureNext(cur)
     const next = nextId ? byId.get(nextId) : undefined
     if (!next || seen.has(next.id)) break
     seen.add(next.id)
@@ -202,6 +218,9 @@ function doneDesc(t: TraceEntry, d: EnrollmentDetail, def: JourneyVersion | null
   }
 }
 
+/** 等事件最晚等到什麼時候（後端放在 wake_at，契約寫 timeout_at） */
+const eventDeadline = (d: EnrollmentDetail) => d.wake_condition?.timeout_at ?? d.wake_condition?.wake_at
+
 /** 走過的步驟＋接下來的步驟（依 seq 由舊到新） */
 export function buildSteps(d: EnrollmentDetail, def: JourneyVersion | null, now: Date): StepVM[] {
   const terminal = TERMINAL.has(d.status)
@@ -232,7 +251,16 @@ export function buildSteps(d: EnrollmentDetail, def: JourneyVersion | null, now:
       out.push({ ...base, kind: 'stopped', label: '已中止', desc, time: `${entered}${end}` })
     } else if (!terminal && t === open) {
       const wake = d.wake_condition?.wake_at
-      if (t.node_type === 'WaitDelayNode') {
+      if (t.node_type === 'WaitForEventNode' && d.status === 'WAITING') {
+        const until = eventDeadline(d)
+        out.push({
+          ...base,
+          kind: 'now',
+          label: '目前在這裡',
+          desc: `正在等客戶的下一個動作，已等 ${formatDuration(now.getTime() - new Date(t.entered_at).getTime())}。`,
+          time: `${entered} 開始${until ? ` · 最晚等到 ${plainAt(until, now)}` : ''}`,
+        })
+      } else if (t.node_type === 'WaitDelayNode') {
         const waited = formatDuration(now.getTime() - new Date(t.entered_at).getTime())
         out.push({
           ...base,
@@ -253,7 +281,8 @@ export function buildSteps(d: EnrollmentDetail, def: JourneyVersion | null, now:
       out.push({ ...base, kind: 'done', label: '已完成', desc: doneDesc(t, d, def, earlier), time: entered })
     }
   }
-  const wake = d.wake_condition?.wake_at
+  // 等事件的期限不是「到了才走」：客戶可能提早做
+  const wake = d.wake_condition?.type === 'EVENT' ? null : d.wake_condition?.wake_at
   upcomingSteps(d, def).forEach((u, i) => {
     const desc = u.type === 'SendMessageNode' ? '等待結束後，會發送這則訊息給客戶。' : u.type === 'WaitDelayNode' ? '會先等待一段時間，時間到才繼續。' : null
     out.push({
@@ -453,7 +482,7 @@ export function buildSummary(d: EnrollmentDetail, def: JourneyVersion | null, de
       const waited = open ? `已等 ${formatDuration(now.getTime() - new Date(open.entered_at).getTime())}。` : undefined
       const nextText = next ? `，下一步是「${next.title}」` : ''
       let row2: SummaryRow
-      if (wc?.wake_at) {
+      if (wc?.wake_at && wc.type !== 'EVENT') {
         const at = plainAt(wc.wake_at, now)
         row2 = defState === 'ok'
           ? { q: q2, strong: `${at} 之後`, rest: `自動繼續${nextText}。`, hint: '實際時間可能晚幾分鐘。' }
@@ -462,7 +491,7 @@ export function buildSummary(d: EnrollmentDetail, def: JourneyVersion | null, de
         row2 = {
           q: q2,
           strong: '在等客戶的下一個動作。',
-          rest: wc.timeout_at ? `${plainAt(wc.timeout_at, now)} 之後還沒等到，會改走「沒等到」的路線。` : undefined,
+          rest: eventDeadline(d) ? `${plainAt(eventDeadline(d)!, now)} 之後還沒等到，會改走「沒等到」的路線。` : undefined,
           hint: noDef,
         }
       } else {

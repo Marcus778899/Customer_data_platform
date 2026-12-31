@@ -165,7 +165,8 @@ table.plain th, table.plain td { padding: var(--space-1) var(--space-2); }
 .sw.c { border-color: var(--color-trace-current); border-width: 3px; }
 .sw.u { border-style: dashed; border-color: var(--color-trace-unvisited); }
 .graphwrap { margin-bottom: var(--space-2); }
-.graphbox { position: relative; }
+/* 圖裡浮著的東西自成一層，捲動時從選單列下面經過（F-32） */
+.graphbox { position: relative; isolation: isolate; }
 .graphbox .graph { margin-bottom: 0; }
 .cvfade { position: absolute; top: 1px; right: 1px; bottom: 1px; width: 48px; z-index: 4; pointer-events: none; border-radius: 0 var(--radius-md) var(--radius-md) 0; background: linear-gradient(to right, transparent, var(--color-graph-bg)); }
 .cvfade[hidden] { display: none; }
@@ -206,6 +207,7 @@ table.plain th, table.plain td { padding: var(--space-1) var(--space-2); }
 .node.selected { box-shadow: 0 0 0 3px var(--color-focus); }
 .node:focus-visible, .graph:focus-visible { box-shadow: var(--focus-ring); }
 .graph-note { display: none; }
+.graph .e-bg { fill: var(--color-graph-bg); }
 .graph .e-label { font-size: 16px; fill: var(--color-text-muted); paint-order: stroke; stroke: var(--color-graph-bg); stroke-width: 4px; }
 .node .n-stat { font-size: 16px; color: var(--color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .node .n-stat b { font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -324,7 +326,7 @@ table.enr .enr-time { display: block; }
   .canvas-area > .edside { margin-top: var(--space-3); }
   .canvas-area:has(.edside:not([hidden])) .canvas-wrap { height: 300px; }
 }
-.canvas-area { position: relative; }
+.canvas-area { position: relative; isolation: isolate; }
 .cv-col { min-width: 0; }
 .edrow { display: flex; align-items: flex-start; gap: var(--space-3); }
 .edrow > .canvas-area { flex: 1 1 0; min-width: 0; }
@@ -637,6 +639,7 @@ textarea { font: inherit; padding: var(--space-2) var(--space-3); border: 1px so
 .jh { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-4) var(--space-5) 0; margin-bottom: var(--space-4); max-width: 100%; }
 .jh-top { display: flex; gap: var(--space-4); align-items: flex-start; justify-content: space-between; }
 .jh .ttl { min-width: 0; flex: 1; }
+.j-desc { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 .jh h1 { line-height: 1.3; overflow-wrap: anywhere; }
 .jh.notabs { padding-bottom: var(--space-4); }
 .jh-acts { display: flex; flex-wrap: wrap; flex: none; gap: var(--space-2); align-items: center; position: relative; justify-content: flex-end; }
@@ -832,6 +835,13 @@ input:placeholder-shown { text-overflow: ellipsis; }
 @media (min-width: 641px) { table.fm-list { background: var(--color-surface); } }
 table.fm-list td { padding: var(--space-3); vertical-align: baseline; }
 table.fm-list th { white-space: nowrap; }
+/* 「用在」欄寬固定、占位不超過一行，讀完不跳動（F-24） */
+table.fm-list.with-optout th:nth-child(4) { width: 12em; }
+@media (min-width: 1024px) { table.fm-list.with-optout th:nth-child(4) { width: 20em; } }
+/* 1025 起多了側欄，內容寬跟 768 差不多，「欄位」欄才不會被擠扁 */
+@media (min-width: 1025px) and (max-width: 1199px) { table.fm-list.with-optout th:nth-child(4) { width: 12em; } }
+table.fm-list td .skel { display: inline-block; width: 6em; margin: 0; vertical-align: middle; }
+@media (max-width: 640px) { table.fm-list.with-optout td a { margin-block: calc((var(--line-height) * 1em - 44px) / 2); } }
 table.fm-list td .fm-code { display: block; color: var(--color-text-muted); }
 .fm-sens { display: inline-flex; align-items: baseline; gap: var(--space-1); white-space: nowrap; } .fm-sens .lucide { align-self: center; }
 .opts { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; min-width: 0; }
@@ -1061,7 +1071,10 @@ table.au-list tbody tr:hover { background: var(--color-bg); }
 
 /* 本單補充（audience.css 沒畫到的小地方） */
 .au-search { max-width: 360px; }
-.au-cell { display: block; min-height: 1.5em; }
+/* 各狀態的第一行都照大字人數的字行，數字回來時列高不變（F-31） */
+.au-cell { display: block; min-height: 1.3em; font-size: var(--text-lg); line-height: 1.3; }
+.au-cell .au-when { line-height: var(--line-height); }
+@media (max-width: 640px) { .au-cell { min-height: calc(var(--text-lg) * 1.3 + var(--text-xs) * var(--line-height)); } }
 .au-menu { position: relative; }
 .au-pop { position: absolute; right: 0; top: calc(100% + var(--space-1)); z-index: 6; padding: var(--space-2); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: var(--shadow-popover); white-space: nowrap; }
 .au-editor { margin-bottom: var(--space-4); }
@@ -1102,6 +1115,8 @@ fieldset.cd-sub { border: 0; min-width: 0; }
 .way label:first-of-type { border-radius: var(--radius-sm) 0 0 var(--radius-sm); } .way label:last-of-type { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; border-left: 0; }
 .way label:hover { background: var(--color-bg); }
 .way label:has(input:checked) { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-primary-text); }
+.way label:has(input:disabled) { background: var(--color-neutral-bg); border-color: var(--color-border); color: var(--color-text-muted); cursor: not-allowed; }
+.way label:has(input:checked:disabled) { background: var(--color-neutral-fg); border-color: var(--color-neutral-fg); color: var(--color-primary-text); }
 .way label:has(input:focus-visible) { box-shadow: var(--focus-ring); position: relative; }
 .way input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; }
 .wont { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--space-3); align-items: center; padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--color-info-bg); color: var(--color-info-fg); }

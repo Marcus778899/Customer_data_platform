@@ -11,7 +11,7 @@ import {
   type Node,
   type NodeProps,
 } from '@xyflow/react'
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon as ZoomIcon } from '../components/CanvasIcons'
 import { LucideIcon } from '../components/LucideIcon'
 import { Icon } from '../pages/trace/Icons'
@@ -117,15 +117,61 @@ interface FlowEdgeData extends Record<string, unknown> {
   label: LoopLabel | null
   /** 從多組卡片的某一列出發 */
   row: boolean
+  path: string
+  /** 這條點狀線經過別條線的字：要挖空的位置；沒有是 null */
+  cut: Cut | null
+}
+
+interface Box {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+interface Cut {
+  id: string
+  /** 遮罩要蓋住整條線 */
+  area: Box
+  holes: Box[]
+  /** 箭頭佔的那一塊不挖 */
+  keep: Box
+}
+
+/** 「再等一輪」後面的底 */
+const labelBox = (l: LoopLabel): Box => ({ x: l.x - (l.anchor === 'end' ? 66 : 34), y: l.y - 15, width: 68, height: 18 })
+
+/** 點狀線在別條線的字的位置要挖空（只有 M、L、Q 指令，轉角當直線看） */
+function cutFor(id: string, path: string, others: Box[]): Cut | null {
+  const n = (path.match(/-?\d*\.?\d+(?:e-?\d+)?/g) ?? []).map(Number)
+  const xs = n.filter((_, i) => i % 2 === 0)
+  const ys = n.filter((_, i) => i % 2 === 1)
+  const holes = others.filter((b) =>
+    xs.some(
+      (x, i) =>
+        i > 0 &&
+        Math.min(x, xs[i - 1]) < b.x + b.width &&
+        Math.max(x, xs[i - 1]) > b.x &&
+        Math.min(ys[i], ys[i - 1]) < b.y + b.height &&
+        Math.max(ys[i], ys[i - 1]) > b.y,
+    ),
+  )
+  if (!holes.length) return null
+  const [left, top] = [Math.min(...xs) - 20, Math.min(...ys) - 20]
+  // 箭頭 10×10、尖端超出終點 2px（marker 的 refX 是 8）：中心在終點往回 3px，方向看最後一段
+  const pts = xs.map((x, i) => ({ x, y: ys[i] }))
+  const end = pts[pts.length - 1]
+  const prev = pts.filter((p) => p.x !== end.x || p.y !== end.y).at(-1) ?? end
+  return {
+    id,
+    area: { x: left, y: top, width: Math.max(...xs) + 20 - left, height: Math.max(...ys) + 20 - top },
+    holes,
+    keep: { x: end.x - 3 * Math.sign(end.x - prev.x) - 5, y: end.y - 3 * Math.sign(end.y - prev.y) - 5, width: 10, height: 10 },
+  }
 }
 
 function FlowEdgeView(props: EdgeProps<Edge<FlowEdgeData>>) {
-  const { id, sourcePosition, targetPosition, data } = props
-  const [sourceX, sourceY, targetX, targetY] = [data!.from.x, data!.from.y, data!.to.x, data!.to.y]
-  const { route, label } = data!
-  // 欄距只有 32px：列出口的線用預設外伸 20px 會打圈疊在一起
-  const path =
-    route?.d ?? getSmoothStepPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, borderRadius: 8, offset: data!.row ? 8 : 20 })[0]
+  const { id, data } = props
+  const { route, label, path, cut } = data!
   const cls = ['e', data?.taken && 'taken', data?.skipped && !data.taken && 'skipped', data?.back && 'back']
     .filter(Boolean)
     .join(' ')
@@ -147,11 +193,26 @@ function FlowEdgeView(props: EdgeProps<Edge<FlowEdgeData>>) {
           <path d="M0 0L10 5L0 10z" />
         </marker>
       </defs>
-      <BaseEdge id={id} path={path} className={cls} style={data!.back ? loopDash(route) : undefined} markerEnd={`url(#${markerId})`} />
+      {cut && (
+        <mask id={cut.id} maskUnits="userSpaceOnUse" {...cut.area}>
+          <rect {...cut.area} fill="white" />
+          {cut.holes.map((h) => (
+            <rect key={`${h.x},${h.y}`} {...h} fill="black" />
+          ))}
+          <rect {...cut.keep} fill="white" />
+        </mask>
+      )}
+      <g mask={cut ? `url(#${cut.id})` : undefined}>
+        <BaseEdge id={id} path={path} className={cls} style={data!.back ? loopDash(route) : undefined} markerEnd={`url(#${markerId})`} />
+      </g>
       {label && (
-        <text className="e-label" x={label.x} y={label.y} textAnchor={label.anchor}>
-          再等一輪
-        </text>
+        <>
+          {/* 字後面的底：蓋住點狀線，線在字的兩側斷開 */}
+          <rect className="e-bg" {...labelBox(label)} />
+          <text className="e-label" x={label.x} y={label.y} textAnchor={label.anchor}>
+            再等一輪
+          </text>
+        </>
       )}
     </g>
   )
@@ -237,6 +298,8 @@ export function FlowGraph({
   onSelect?: (id: string | null) => void
 }) {
   const cardH = model.cardH
+  // 同一頁有兩張圖時，遮罩 id 不相撞
+  const uid = useId().replace(/[^\w-]/g, '')
   const nodes = useMemo<StepNode[]>(
     () =>
       model.nodes.map((n) => ({
@@ -278,8 +341,33 @@ export function FlowGraph({
       const route = routeKind(source, target) === 'forward' ? null : routeEdge(from, source, target, cards, e.lane)
       return { e, source, row, from, to, route }
     })
-    const labels = dedupeLabels(drawn.map((d) => (d.e.back ? loopLabel(d.route, d.source) : null)))
-    return drawn.map(({ e, row, from, to, route }, i) => ({
+    // 重疊時字給走過的那條（它最後畫，藍色實際路線不被灰線蓋住）
+    const byTaken = drawn.map((_, i) => i).sort((a, b) => Number(drawn[b].e.taken) - Number(drawn[a].e.taken))
+    const kept = dedupeLabels(byTaken.map((i) => (drawn[i].e.back ? loopLabel(drawn[i].route, drawn[i].source) : null)))
+    const labels = new Map(byTaken.map((i, k) => [i, kept[k]]))
+    // 欄距只有 32px：列出口的線用預設外伸 20px 會打圈疊在一起
+    const paths = drawn.map(
+      ({ row, from, to, route }) =>
+        route?.d ??
+        getSmoothStepPath({
+          sourceX: from.x,
+          sourceY: from.y,
+          targetX: to.x,
+          targetY: to.y,
+          sourcePosition: Position.Right,
+          targetPosition: Position.Left,
+          borderRadius: 8,
+          offset: row ? 8 : 20,
+        })[0],
+    )
+    const boxes = drawn.map((_, i) => {
+      const l = labels.get(i)
+      return l ? labelBox(l) : null
+    })
+    const cuts = drawn.map(({ e }, i) =>
+      e.back ? cutFor(`cut-${uid}-${i}`, paths[i], boxes.filter((b, j): b is Box => j !== i && b !== null)) : null,
+    )
+    const all = drawn.map(({ e, row, from, to, route }, i) => ({
       id: e.id,
       source: e.source,
       sourceHandle: row ? e.port : undefined,
@@ -287,9 +375,11 @@ export function FlowGraph({
       type: 'flow',
       selectable: false,
       focusable: false,
-      data: { taken: e.taken, skipped: e.skipped, back: e.back, from, to, route, label: labels[i], row: !!row },
+      data: { taken: e.taken, skipped: e.skipped, back: e.back, from, to, route, label: labels.get(i) ?? null, row: !!row, path: paths[i], cut: cuts[i] },
     }))
-  }, [model])
+    // 有字的線最後畫：重疊的點狀線才不會蓋回字上
+    return all.sort((a, b) => Number(!!a.data.label) - Number(!!b.data.label))
+  }, [model, uid])
   const wrap = useRef<HTMLDivElement>(null)
   const { width: cw, left } = useScrollBox(wrap)
   useDragScroll(wrap)

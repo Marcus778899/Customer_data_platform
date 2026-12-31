@@ -223,6 +223,8 @@ function Editor({ id }: { id: string }) {
 
   const errorIds = useMemo(() => new Set((ed.report?.errors ?? []).map((i) => i.node_id).filter((x): x is string => !!x)), [ed.report])
   const loops = useMemo(() => (def ? findLoops(def) : []), [def])
+  // 兩個出口接回同一張卡只提醒一次（畫線仍要逐條，findLoops 不改）
+  const loopNotes = useMemo(() => [...new Map(loops.map((l) => [`${l.from}>${l.to}`, l])).values()], [loops])
 
   // Esc：關閉面板並取消選取（對話框開著時由對話框自己處理）
   useEffect(() => {
@@ -574,6 +576,7 @@ function Editor({ id }: { id: string }) {
               errorIds={errorIds}
               panelOpen={!!panelKey && !collapsed}
               locked={locked}
+              stopped={ed.detail?.status === 'ABORTED' || ed.banner?.kind === 'aborted'}
               onSelect={select}
               onSelectEdge={(eid) => !locked && setSelectedEdge(eid)}
               onConnect={connectPorts}
@@ -655,7 +658,7 @@ function Editor({ id }: { id: string }) {
 
           <div className="statusbar" hidden={errCount === 0 && loops.length === 0}>
             {errCount > 0 && <span className="status-err">有 {errCount} 個錯誤</span>}
-            {loops.map((lp) => (
+            {loopNotes.map((lp) => (
               <span className="loop-note" role="status" key={`${lp.from}>${lp.to}`}>
                 <strong>有迴圈：</strong>
                 「{displayName(nodeById(def, lp.from)!)}」會回到「{displayName(nodeById(def, lp.to)!)}」，客戶可能重複經過，圈數沒有上限。{' '}
