@@ -182,7 +182,7 @@
 | export-integration-ui | frontend | done | 0 | PR #481 |
 | ui-ratify | designer | done | 2 | PR #482 |
 | submit-check-contract | architect | done | 1 | PR #484 |
-| audience-perf-release | backend | in-progress | 0 | JIT 修正用正式程式確認通過（4b55dca）：單人判斷第 95 百分位 2.2 秒 → 5～9 毫秒，其他沒有變慢；大資料量指令清單寫好，等甲方約時間（約 3 小時，其中約 1.5 小時電腦要獨占） |
+| audience-perf-release | backend | in-progress | 1 | PR #542；qa 第 1 次退回（報告 3 處），補量 5 項中 |
 | submit-check-api | backend | done | 1 | PR #488 |
 | member-check-jit-fix | backend | done | 1 | PR #492 |
 | ratify-journey-ui | frontend | done | 0 | PR #503 |
@@ -199,6 +199,7 @@
 | uat-fix-round2-ui | frontend | done | 2 | PR #530 |
 | restricted-field-guard-fix | backend | done | 0 | PR #538 |
 | mobile-menu-fix | frontend | done | 0 | PR #539 |
+| deps-minimatch-advisory-fix | frontend | done | 0 | PR #544 |
 
 ## 卡住／待甲方決定
 
@@ -413,6 +414,11 @@
 - 下一張動到這些檔的前端單順手（mobile-menu-fix qa，.agent/reports/mobile-menu-fix.qa.md 第 5 節）：LiftFlash.tsx 21、31 行客戶英文名字前後沒有空格；spacedName 只認 A～Z 與數字（José、Émile 只有一側有空格）；exports/model.ts 的 noIdentifierText 改用 spacedName；menu-scroll 測試補「.menu 不可有定位」
 - 2026-12-31 uat v0.5.0 全部完成（docs/uat/v0.5.0.md 三段都 PASS，新發現剩 minor #536）：甲方驗收清單 18 項已照全新環境實走、改成實際畫面，可交甲方；F-36、PR #538 重測 PASS。uatcdp 已停、資料留著（門檻 5、CSV 7 天），發版後再 down -v。剩下：資安 A 份等甲方決定、效能量測 21:57、minimatch 小單（2027-01-01 後）、資安重審到最新 develop
 - 2027-01-01 甲方同意：資安 A 份拆三小份重審（受眾條件轉查詢／名單匯出與到期刪除／外部帳號與升級腳本），效能量測跑完後派；任一份再被安全分類器中止就停在那份、改整理檔案與問題請人審，不重試。效能量測 02:13 開始（cdp 已 stop，量完要開回來）；甲方早上起來做驗收，之前要把 cdp 開回並確認 healthy
+- 2027-01-01 大資料量量測完成（PR #542，docs/perf/v0.5.0.md）：升級停機約 7 分鐘（V16 占 6 分 25 秒）、#408 不用改、製作 100 萬人名單 124 秒都通過；100 萬客戶時受眾人數（含送審畫面）17～23 秒、條件多的樣本 14 秒、匯出預覽 11～15 秒，都超過預設 10 秒回 503 → 先請 architect 定做法再開單，發版前處理。每份百萬人名單約 1.35 GB、保留 180 天，磁碟要算進去（要加進「上線前要做的事」）。cdp 已開回
+- 2027-01-01 資安 A1 份（受眾條件轉查詢，docs/security/v0.5.0-a1.md）又被安全分類器中止，INCOMPLETE、5 題都沒有結論；照甲方同意的做法不重試，改請人審，清單在 .agent/reports/drafts/security-a1-human-review.md。A2、A3 份進行中。A1 補完前不可發版
+- 2027-01-01 資安 A2 份（名單匯出、封鎖比對、到期刪除，docs/security/v0.5.0-a2.md）也被安全分類器中止，INCOMPLETE、7 題都沒有結論；不重試，改請人審，清單在 .agent/reports/drafts/security-a2-human-review.md。A3 份進行中
+- 2027-01-01 資安 A3 份（外部帳號與升級腳本，docs/security/v0.5.0-a3.md）也被安全分類器中止，INCOMPLETE、7 題都沒有結論；不重試，改請人審，清單在 .agent/reports/drafts/security-a3-human-review.md。三份都改人審，等甲方指定誰審；補完前不可發版。人審的結果要收進 docs/security/v0.5.0.md（ae release open 會檢查）
+- 開發版 PR 之前再查一次 minimatch 有沒有 11.0.32 以上：architect 審 PR #544 時發現上游還有一條沒公布的同類問題（只影響開發時的 lint，不進產品），公布後 Security 可能再變紅；有新版就再開一張同樣的小單，沒有就照常發版（.agent/reports/deps-minimatch-advisory-fix.review.md）
 
 ## 注意事項（踩過的坑）
 
