@@ -50,22 +50,12 @@ def logged(c, fn, match):
     return value, max(found)[1]
 
 
-# the ruling's conversion snippet; the only change is the typed cast inside to_jsonb($n)
+# 下面三個轉換函式照判定檔
 def bound(body):
     """auto_explain 的一筆記錄 → 把參數填回去的語句"""
     text = re.search(r"Query Text: (.*?)\n\s*(?:Query Parameters: (.*?)\n|(?=\S.*cost=))", body, re.S)
     values = dict(re.findall(r"\$(\d+) = ('(?:[^']|'')*'|NULL)", text.group(2) or ""))
-
-    def typed(m):
-        value = values[m.group(1)]
-        if value in ("'t'", "'f'"):
-            return "to_jsonb(%s::boolean)" % value
-        if re.fullmatch(r"'-?\d+(\.\d+)?'", value):
-            return "to_jsonb(%s::numeric)" % value
-        return "to_jsonb(%s::text)" % value
-
-    sql = re.sub(r"to_jsonb\(\$(\d+)\)", typed, text.group(1))
-    return re.sub(r"\$(\d+)", lambda m: values[m.group(1)], sql)
+    return re.sub(r"\$(\d+)", lambda m: values[m.group(1)], text.group(1))
 
 
 def count_once(sql):
