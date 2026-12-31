@@ -242,8 +242,11 @@ export interface Variant {
 }
 export function variantsOf(n: DefNode): Variant[] {
   const v = n.config.variants
-  return Array.isArray(v) ? (v as Variant[]) : []
+  return Array.isArray(v) ? v.filter(isVariant) : []
 }
+
+/** 讀得懂的分組：要有出口名；舊資料或壞資料裡的其他東西略過，頁面不因此壞掉 */
+export const isVariant = (v: unknown): v is Variant => typeof (v as Variant | null)?.port === 'string'
 
 // ---------- 建立與修改 ----------
 export const ID_RE = /^[a-z][a-z0-9_]*$/

@@ -1,6 +1,7 @@
 import type { Delivery, EnrollmentDetail, JourneyNode, JourneyVersion, ProfileDetail, TraceEntry } from '../../api/types'
 import { formatDuration, formatPlainTime, TERMINAL } from '../../format'
 import { blockedAt, cancelWhy, foldStopped, channelText, isoDurationText, nodeTypeText, skipReasonText, stepTitle } from '../../plain'
+import { isVariant } from '../../canvas/model'
 
 /** 旅程定義的可用程度：ok = 可列「接下來」；其餘一律降級為只列已走過的步驟 */
 export type DefState = 'ok' | 'loading' | 'failed' | 'mismatch'
@@ -86,7 +87,9 @@ function sureNext(n: JourneyNode): string | undefined {
   else if (n.type === 'WaitForEventNode') ports = n.config.timeout ? ['occurred', 'timeout'] : ['occurred']
   else if (n.type === 'SplitTestNode') {
     const v = n.config.variants
-    ports = Array.isArray(v) ? v.map((x) => String((x as { port?: unknown }).port)) : Object.keys(n.outputs ?? {})
+    // 有讀不懂的分組就當作不知道走哪一條
+    if (Array.isArray(v) && !v.every(isVariant)) return undefined
+    ports = Array.isArray(v) ? v.map((x) => x.port) : Object.keys(n.outputs ?? {})
   } else return firstOut(n)
   const targets = new Set(ports.map((p) => n.outputs?.[p]))
   return targets.size === 1 ? [...targets][0] : undefined

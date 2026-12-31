@@ -617,7 +617,7 @@ function CanvasBody({
           connected: used.has(s.port),
           optional: !!s.optional,
           label: tagText(n.type, s),
-        title: tagTitle(n.type, s),
+          title: tagTitle(n.type, s),
           multi: specs.length > 1 && !many,
           aria: specs.length > 1 ? `從『${name}』的『${portName(s)}』出口拉線到下一步` : `從『${name}』的出口拉線到下一步`,
         }))

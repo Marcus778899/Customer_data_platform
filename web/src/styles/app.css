@@ -838,6 +838,8 @@ table.fm-list th { white-space: nowrap; }
 /* 「用在」欄寬固定、占位不超過一行，讀完不跳動（F-24） */
 table.fm-list.with-optout th:nth-child(4) { width: 12em; }
 @media (min-width: 1024px) { table.fm-list.with-optout th:nth-child(4) { width: 20em; } }
+/* 1025 起多了側欄，內容寬跟 768 差不多，「欄位」欄才不會被擠扁 */
+@media (min-width: 1025px) and (max-width: 1199px) { table.fm-list.with-optout th:nth-child(4) { width: 12em; } }
 table.fm-list td .skel { display: inline-block; width: 6em; margin: 0; vertical-align: middle; }
 @media (max-width: 640px) { table.fm-list.with-optout td a { margin-block: calc((var(--line-height) * 1em - 44px) / 2); } }
 table.fm-list td .fm-code { display: block; color: var(--color-text-muted); }

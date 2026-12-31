@@ -151,7 +151,7 @@ function FlowEdgeView(props: EdgeProps<Edge<FlowEdgeData>>) {
       {label && (
         <>
           {/* 字後面的底：蓋住點狀線，線在字的兩側斷開 */}
-          <rect className="e-bg" x={label.x - (label.anchor === 'end' ? 66 : 34)} y={label.y - 15} width={68} height={20} />
+          <rect className="e-bg" x={label.x - (label.anchor === 'end' ? 66 : 34)} y={label.y - 15} width={68} height={18} />
           <text className="e-label" x={label.x} y={label.y} textAnchor={label.anchor}>
             再等一輪
           </text>
@@ -282,7 +282,10 @@ export function FlowGraph({
       const route = routeKind(source, target) === 'forward' ? null : routeEdge(from, source, target, cards, e.lane)
       return { e, source, row, from, to, route }
     })
-    const labels = dedupeLabels(drawn.map((d) => (d.e.back ? loopLabel(d.route, d.source) : null)))
+    // 重疊時字給走過的那條（它最後畫，藍色實際路線不被灰線蓋住）
+    const byTaken = drawn.map((_, i) => i).sort((a, b) => Number(drawn[b].e.taken) - Number(drawn[a].e.taken))
+    const kept = dedupeLabels(byTaken.map((i) => (drawn[i].e.back ? loopLabel(drawn[i].route, drawn[i].source) : null)))
+    const labels = new Map(byTaken.map((i, k) => [i, kept[k]]))
     const all = drawn.map(({ e, row, from, to, route }, i) => ({
       id: e.id,
       source: e.source,
@@ -291,7 +294,7 @@ export function FlowGraph({
       type: 'flow',
       selectable: false,
       focusable: false,
-      data: { taken: e.taken, skipped: e.skipped, back: e.back, from, to, route, label: labels[i], row: !!row },
+      data: { taken: e.taken, skipped: e.skipped, back: e.back, from, to, route, label: labels.get(i) ?? null, row: !!row },
     }))
     // 有字的線最後畫：重疊的點狀線才不會蓋回字上
     return all.sort((a, b) => Number(!!a.data.label) - Number(!!b.data.label))
