@@ -417,6 +417,7 @@
 - 2027-01-01 大資料量量測完成（PR #542，docs/perf/v0.5.0.md）：升級停機約 7 分鐘（V16 占 6 分 25 秒）、#408 不用改、製作 100 萬人名單 124 秒都通過；100 萬客戶時受眾人數（含送審畫面）17～23 秒、條件多的樣本 14 秒、匯出預覽 11～15 秒，都超過預設 10 秒回 503 → 先請 architect 定做法再開單，發版前處理。每份百萬人名單約 1.35 GB、保留 180 天，磁碟要算進去（要加進「上線前要做的事」）。cdp 已開回
 - 2027-01-01 資安 A1 份（受眾條件轉查詢，docs/security/v0.5.0-a1.md）又被安全分類器中止，INCOMPLETE、5 題都沒有結論；照甲方同意的做法不重試，改請人審，清單在 .agent/reports/drafts/security-a1-human-review.md。A2、A3 份進行中。A1 補完前不可發版
 - 2027-01-01 資安 A2 份（名單匯出、封鎖比對、到期刪除，docs/security/v0.5.0-a2.md）也被安全分類器中止，INCOMPLETE、7 題都沒有結論；不重試，改請人審，清單在 .agent/reports/drafts/security-a2-human-review.md。A3 份進行中
+- 2027-01-01 資安 A3 份（外部帳號與升級腳本，docs/security/v0.5.0-a3.md）也被安全分類器中止，INCOMPLETE、7 題都沒有結論；不重試，改請人審，清單在 .agent/reports/drafts/security-a3-human-review.md。三份都改人審，等甲方指定誰審；補完前不可發版。人審的結果要收進 docs/security/v0.5.0.md（ae release open 會檢查）
 
 ## 注意事項（踩過的坑）
 
