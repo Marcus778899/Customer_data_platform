@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 import com.cdp.audience.AudienceVersions;
+import com.cdp.engine.node.condition.ConditionEvaluator;
 import com.cdp.field.DefinitionStatus;
 import com.cdp.field.EventDefinition;
 import com.cdp.field.FieldDefinition;
@@ -137,29 +138,29 @@ public class JourneyDependencyCheck {
                     ? Optional.empty()
                     : Optional.of("事件「" + eventLabel(name) + "」尚未啟用或已停用，請管理員到欄位管理啟用。");
         }
+        boolean available = false;
         boolean restricted = false;
         String displayName = null;
         for (String event : use.events()) {
             boolean kept = carried.contains(carryKey(use.scope(), event, use.key()));
             Optional<FieldDefinition> field = fields.findByKey(use.scope(), event, use.key());
+            if (field.isEmpty()) {
+                continue;
+            }
             if (displayName == null) {
-                displayName = field.map(FieldDefinition::displayName).orElse(null);
+                displayName = field.get().displayName();
             }
-            if (field.isEmpty() || !usable(field.get().status(), kept)) {
-                continue;
-            }
-            if (event != null
-                    && !fields.findEvent(event).map(e -> usable(e.status(), kept)).orElse(false)) {
-                continue;
-            }
-            if (field.get().sensitivity() == Sensitivity.RESTRICTED && !admin) {
-                restricted = true;
-                continue;
-            }
+            // 敏感與否要在跳過停用項目之前看：執行時讀哪個入口事件的值不固定，任一個是高度敏感就擋
+            restricted |= field.get().sensitivity() == Sensitivity.RESTRICTED && !admin;
+            available |= usable(field.get().status(), kept)
+                    && (event == null
+                            || fields.findEvent(event).map(e -> usable(e.status(), kept)).orElse(false));
+        }
+        if (available && !restricted) {
             return Optional.empty();
         }
         String subject = subject(use, displayName == null ? use.key() : displayName);
-        return Optional.of(restricted
+        return Optional.of(available
                 ? subject + "是高度敏感欄位，需由管理員設定。"
                 : subject + "尚未啟用或已停用，請管理員到欄位管理啟用。");
     }
@@ -264,12 +265,12 @@ public class JourneyDependencyCheck {
         if (!(node instanceof Map<?, ?> m) || depth > MAX_DEPTH) {
             return;
         }
-        if (m.get("children") instanceof List<?> children) {
+        if (!ConditionEvaluator.isGroup(m)) {
+            visit.accept(m, path);
+        } else if (m.get("children") instanceof List<?> children) {
             for (int i = 0; i < children.size(); i++) {
                 leaves(children.get(i), path + ".children[" + i + "]", depth + 1, visit);
             }
-        } else {
-            visit.accept(m, path);
         }
     }
 

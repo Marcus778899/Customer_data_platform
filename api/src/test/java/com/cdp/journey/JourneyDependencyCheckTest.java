@@ -290,4 +290,49 @@ class JourneyDependencyCheckTest {
                             tuple("definition.nodes[2].config.condition.children[1].field", scenario.getValue()));
         }
     }
+
+    /** 停用的高度敏感欄位：沒有任何可用的事件時，維持「尚未啟用」那句；另一個入口可用時改說高度敏感。 */
+    @Test
+    void disabledRestrictedPropertyPicksTheMessageByWhatElseIsAvailable() {
+        event("order", DefinitionStatus.ACTIVE);
+        event("paid", DefinitionStatus.ACTIVE);
+        FieldDefinition disabled = mock(FieldDefinition.class);
+        when(disabled.status()).thenReturn(DefinitionStatus.DISABLED);
+        when(disabled.sensitivity()).thenReturn(Sensitivity.RESTRICTED);
+        when(fields.findByKey(FieldScope.EVENT, "order", "coupon")).thenReturn(Optional.of(disabled));
+        Map<String, Object> draft = Map.of(
+                "nodes",
+                List.of(
+                        node("src_1", "EventSourceNode", Map.of("event_name", "order")),
+                        node("src_2", "EventSourceNode", Map.of("event_name", "paid")),
+                        node("cond_1", "ConditionNode",
+                                Map.of("condition", attribute("trigger.properties.coupon")))));
+
+        assertThat(check.check(draft, "j1", null, false))
+                .extracting(Issue::message)
+                .singleElement()
+                .asString()
+                .contains("尚未啟用或已停用");
+
+        field(FieldScope.EVENT, "paid", "coupon", Sensitivity.PUBLIC);
+
+        assertThat(check.check(draft, "j1", null, false))
+                .extracting(Issue::message)
+                .singleElement()
+                .asString()
+                .contains("是高度敏感欄位");
+        assertThat(check.check(draft, "j1", null, true)).isEmpty();
+    }
+
+    @Test
+    void aLeafWithChildrenIsStillLookedUp() {
+        field(FieldScope.PROFILE, null, "national_id", Sensitivity.RESTRICTED);
+        Map<String, Object> leaf = Map.of(
+                "type", "attribute", "field", "national_id", "operator", "IS_NOT_NULL", "children", List.of());
+        Map<String, Object> draft = Map.of("nodes", List.of(node("cond_1", "ConditionNode", Map.of("condition", leaf))));
+
+        assertThat(check.check(draft, "j1", null, false))
+                .extracting(Issue::field)
+                .containsExactly("definition.nodes[0].config.condition.field");
+    }
 }
