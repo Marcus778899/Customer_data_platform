@@ -197,6 +197,7 @@
 | review-diff-web | frontend | done | 1 | PR #526 |
 | uat-fix-followups | frontend | done | 0 | PR #525 |
 | uat-fix-round2-ui | frontend | done | 2 | PR #530 |
+| restricted-field-guard-fix | backend | todo | 0 |  |
 
 ## 卡住／待甲方決定
 
