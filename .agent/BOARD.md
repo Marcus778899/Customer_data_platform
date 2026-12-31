@@ -196,7 +196,7 @@
 | uat-fix-export-expiry-ui | frontend | done | 0 | PR #522 |
 | review-diff-web | frontend | done | 1 | PR #526 |
 | uat-fix-followups | frontend | done | 0 | PR #525 |
-| uat-fix-round2-ui | frontend | in-progress | 1 | PR #530 第 2 輪：驗收測試重新鎖定 70ac0ae（224 條，20 條待轉綠）；frontend 修欄寬等 5 處 |
+| uat-fix-round2-ui | frontend | done | 2 | PR #530 |
 
 ## 卡住／待甲方決定
 
@@ -405,6 +405,7 @@
 - 最後一輪 uat 清單在 .agent/reports/drafts/uat-v0.5.0-final.md（取代 uat-v0.5.0-retest.md 的 S4～S6），等 PR #530 合併後做。PR #530 第 2 輪只改 5 處（.agent/tasks/uat-fix-round2-ui.md 檔尾），審查留下的少見情況開 #531。v0.6.0 第一批建議帶上 #407（在條件面板按鈕上按 Delete 會刪掉整個節點，v0.3.0 就有，不在 v0.5.0 範圍）
 - 2026-12-31 F-34（流程圖分支線旁標「是／否」）排到 v0.6.0，已開 backlog。效能量測不能跟甲方驗收或 uat 同時跑（Docker 記憶體 7.65 GiB，量測要用約 7.3 GB，而且數字會失真）；順序建議：最後一輪 uat → 晚上量測 → 甲方驗收。這台電腦接電源時不會自動休眠，用電池時 1 分鐘就休眠
 - 2026-12-31 甲方同意：今晚效能量測時可以暫停他的 cdp 開發環境容器（用 stop，資料保留，量完開回來）。開始前確認：最後一輪 uat 已停、uatcdp 也先停、沒有其他 agent 在跑、電腦接著電源、螢幕沒闔上
+- 做 #508 時一起（PR #530 第 3 輪審查與仲裁，.agent/tasks/uat-fix-round2-ui.md 檔尾）：手動排版時「再等一輪」的字底蓋住箭頭（約 1.8% 的圖，位置由 route.ts 決定）；兩張卡接回同一張、客戶走前面那條時共用段被灰線蓋住（挖空做好後可改成走過的線最後畫）；兩條迴圈共用走道時繪製順序。做 #533 時一起：A/B 分組出口名重複或空白時，移除第 1 組有殘影、下一步接不到（只有 API 做得出來）
 
 ## 注意事項（踩過的坑）
 
