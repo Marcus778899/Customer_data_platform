@@ -60,7 +60,7 @@
 
 - 用到 `RESTRICTED` 欄位的（含彙總的欄位）整欄不列；彙總 `PII` 欄位的結果同樣遮罩
 - `SampleRow`：`profile_id`、`profile_name`、`profile_identifier`（同 `journey-engine.md` §4.1）、`values`：`{ [Column.key]: { "value", "masked" } }`；遮罩依 `fields.md` §3，遮罩後的樣子同 §4.4；沒有值 = `{ "value": null, "masked": false }`
-- 逾時：單次查詢超過 `CDP_AUDIENCE_QUERY_TIMEOUT` → `503` `AUDIENCE_QUERY_TIMEOUT`（前端提示稍後再試或簡化條件，不自動重試）
+- 逾時：同時最多算 `CDP_AUDIENCE_QUERY_CONCURRENCY` 個，滿了先排隊。排隊超過 `CDP_AUDIENCE_QUERY_TIMEOUT`（預設 10 秒），或開始算之後單次查詢超過 `CDP_AUDIENCE_ESTIMATE_TIMEOUT`（預設 45 秒）→ `503` `AUDIENCE_QUERY_TIMEOUT`，兩種回應相同（前端提示稍後再試或簡化條件，不自動重試）。一次最久等兩者相加，用戶端與反向代理的等待上限要比它長
 
 ## §3 屬性條件 `{ "type": "attribute", "field", "operator", "value" }`
 
