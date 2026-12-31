@@ -14,6 +14,7 @@ import pg
 from pg import lit
 
 import v050_jit
+import v050_ruling
 import v050_seed
 from v050_lib import (USERS, admin_key, connect, consume, env, hot, load, log, percentiles, plans, request, save,
                       session, statements, summarize, timed, wait_until)
@@ -734,11 +735,15 @@ def over(c):
     save("over", out)
 
 
+def ruling(c):
+    v050_ruling.run(c, journey_definition)
+
+
 def jit_check(c):
     v050_jit.check(c)
 
 
-STEPS = {"over": over, "stop-probes": stop_probes, "jit-single": jit_single, "jit-check": jit_check, "wait-v14": wait_v14, "upgrade": upgrade, "setup": setup, "m3": m3, "m6": m6, "m13": m13,
+STEPS = {"ruling": ruling, "over": over, "stop-probes": stop_probes, "jit-single": jit_single, "jit-check": jit_check, "wait-v14": wait_v14, "upgrade": upgrade, "setup": setup, "m3": m3, "m6": m6, "m13": m13,
          "m14": m14, "m17": m17, "m19": m19, "sizes": sizes}
 WITH_LEVEL = {"jit": jit, "ab": ab, "suppress": suppress, "m5": m5, "m18": m18, "m26": m26}
 
