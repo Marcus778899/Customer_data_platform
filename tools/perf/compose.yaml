@@ -1,5 +1,6 @@
 # v0.5.0 效能量測的獨立環境（重跑步驟見 docs/perf/v0.5.0.md）。跟開發用的 docker-compose.yml、測試用的 compose.yaml 無關：
 # 專案名稱、volume 都是自己的（Maven 快取也是，不共用測試的），不開 port、不掛 docker socket、不讀 .env。
+# 一次只能一個人用：專案名稱固定，不同工作目錄共用同一組容器與 volume，兩邊同時跑或其中一邊 down -v 會毀掉另一邊。
 name: cdp-perf
 
 services:

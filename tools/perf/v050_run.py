@@ -16,8 +16,8 @@ from pg import lit
 import v050_jit
 import v050_ruling
 import v050_seed
-from v050_lib import (USERS, admin_key, connect, consume, env, hot, load, log, percentiles, plans, request, save,
-                      session, statements, summarize, timed, wait_until)
+from v050_lib import (USERS, admin_key, connect, consume, env, hot, hot_responses, load, log, percentiles, plans,
+                      request, save, session, statements, summarize, timed, wait_until)
 
 READER = "agency_perf"
 IDENTIFIERS = ["EMAIL", "PHONE", "MEMBER_ID", "LINE_USER_ID", "DEVICE_ID"]
@@ -182,6 +182,13 @@ def m3(c):
     out = {"hours_since_seed": round(age_h, 2)}
     if age_h > 23:
         log("WARNING: seeded %.1f h ago; the 'exactly 90 days' group has moved, do not compare with answers()" % age_h)
+    expected = {"count": want["target"], "matched": want["spent_lapsed"],
+                "excluded": want["spent_lapsed"] - want["target"], "total": want["total"]}
+
+    def counts(response):
+        status, js, _ = response
+        return {k: js[k] for k in ("count", "matched", "excluded", "total")} if status == 200 else None
+
     for name in ("s7", "leaf50"):
         base = "/api/v1/audiences/" + audiences[name]
         item = {}
@@ -189,18 +196,26 @@ def m3(c):
             def call():
                 return admin.raw("GET", "%s/%s" % (base, what))
 
-            status, js, spent = call()
-            item[what] = {"first_s": round(spent, 3), "status": status, "hot": hot(call)}
+            first = call()
+            timing, runs = hot_responses(call)
+            runs = [first] + runs
+            item[what] = {"first_s": round(first[2], 3), "status": first[0], "hot": timing,
+                          "all_200": all(r[0] == 200 for r in runs)}
+            if not item[what]["all_200"]:
+                log("WARNING: m3 %s %s: not every call was 200: %s" % (name, what, [r[0] for r in runs]))
             _, found = plans(c, call, r"from profile p")
             item[what]["plan"] = found
-            if what == "estimate" and status == 200:
-                item["result"] = {k: js[k] for k in ("count", "matched", "excluded", "total")}
+            if what == "estimate":
+                results = [counts(r) for r in runs]
+                answered = [r for r in results if r is not None]
+                if answered:
+                    item["result"] = answered[0]
+                item["same_result_every_run"] = len(answered) == len(runs) and all(r == answered[0] for r in answered)
+                if name == "s7":
+                    item["expected"] = expected
+                    # every run, not just the first: a 503 or a different number in any of them is false
+                    item["matches_answers"] = all(r == expected for r in results) if age_h <= 23 else None
         out[name] = item
-
-    expected = {"count": want["target"], "matched": want["spent_lapsed"],
-                "excluded": want["spent_lapsed"] - want["target"], "total": want["total"]}
-    out["s7"]["expected"] = expected
-    out["s7"]["matches_answers"] = out["s7"].get("result") == expected if age_h <= 23 else None
 
     sessions = [session("admin") for _ in range(5)]
     with ThreadPoolExecutor(5) as pool:
@@ -333,6 +348,18 @@ def stop_probes(c):
     save("stop-probes", {"stopped": len(ids)})
 
 
+def stop_m6(c):
+    """Stop the audience-entry journeys m6 left active (they keep rescanning every few minutes and take resources
+    from the later measurements). Not before m5: its third round needs that rescan, and m5 b stops it itself."""
+    admin = session("admin")
+    active = ("select distinct journey_id from journey_definition where status = 'ACTIVE'"
+              " and journey_id in (select journey_id from audience_watch)")
+    ids = [r[0] for r in c.rows(active)]
+    for journey in ids:
+        stop(admin, journey)
+    save("stop-m6", {"stopped": len(ids), "still_active": len(c.rows(active))})
+
+
 # ------------------------------------------------------------------ m5: single-person check during event dispatch
 
 TIMED_OUT_MS = 10_000.0  # CDP_AUDIENCE_QUERY_TIMEOUT: a cancelled statement leaves no duration line
@@ -346,6 +373,9 @@ def probe_round(c, event_name, profiles):
                " count(*) filter (where dispatch_outcome = 'EXHAUSTED'), max(last_dispatch_error)"
                " from event where event_id like %s" % lit(tags[0] + "-%"))[0]
     item = percentiles(ms + [TIMED_OUT_MS] * int(r[1])) or {"n": 0}
+    if item["n"] < len(profiles):
+        raise SystemExit("m5: only %d timings caught for %d events: the server log was not read completely"
+                         % (item["n"], len(profiles)))
     item.update(events=len(profiles), events_with_failed_attempts=int(r[0]), failed_attempts=int(r[1]),
                 exhausted=int(r[2]), last_error=r[3])
     return item
@@ -468,12 +498,20 @@ def m18(c, level):
             return admin.raw("POST", "/api/v1/exports/preview",
                              {"segment_id": segment_id, "identifiers": identifiers})
 
-        status, js, spent = call()
-        item = {"first_s": round(spent, 3), "status": status, "hot": hot(call)}
-        if status == 200:
-            counts = js["counts"]
-            item["counts"] = {k: counts[k] for k in ("members", "suppressed", "no_identifier", "exported")}
-            item["members_match"] = counts["members"] == total
+        first = call()
+        timing, runs = hot_responses(call)
+        runs = [first] + runs
+        item = {"first_s": round(first[2], 3), "status": first[0], "hot": timing,
+                "all_200": all(r[0] == 200 for r in runs)}
+        results = [{k: js["counts"][k] for k in ("members", "suppressed", "no_identifier", "exported")}
+                   if status == 200 else None for status, js, _ in runs]
+        answered = [r for r in results if r is not None]
+        if answered:
+            item["counts"] = answered[0]
+        item["same_counts_every_run"] = len(answered) == len(runs) and all(r == answered[0] for r in answered)
+        item["members_match"] = all(r is not None and r["members"] == total for r in results)
+        if not item["all_200"]:
+            log("WARNING: m18 %s: not every call was 200: %s" % (name, [r[0] for r in runs]))
         _, item["plan"] = plans(c, call, r"profile_identifier")
         out[name] = item
     save("m18-" + level, out)
@@ -736,6 +774,7 @@ def over(c):
 
 
 def ruling(c):
+    """OUTDATED once the count and preview SQL is rewritten: it converts the old statements and will refuse the new."""
     v050_ruling.run(c, journey_definition)
 
 
@@ -743,7 +782,7 @@ def jit_check(c):
     v050_jit.check(c)
 
 
-STEPS = {"ruling": ruling, "over": over, "stop-probes": stop_probes, "jit-single": jit_single, "jit-check": jit_check, "wait-v14": wait_v14, "upgrade": upgrade, "setup": setup, "m3": m3, "m6": m6, "m13": m13,
+STEPS = {"ruling": ruling, "over": over, "stop-probes": stop_probes, "stop-m6": stop_m6, "jit-single": jit_single, "jit-check": jit_check, "wait-v14": wait_v14, "upgrade": upgrade, "setup": setup, "m3": m3, "m6": m6, "m13": m13,
          "m14": m14, "m17": m17, "m19": m19, "sizes": sizes}
 WITH_LEVEL = {"jit": jit, "ab": ab, "suppress": suppress, "m5": m5, "m18": m18, "m26": m26}
 

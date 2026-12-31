@@ -1,5 +1,7 @@
 """判定檔 audience-count-timeout.ruling.md 第 1 題「要量什麼」的 5 項。由 v050_run.py 的 ruling 步驟呼叫。
 
+SQL 改寫後不能用：第 1～4 項靠改寫前的語句樣子做轉換，語句一改就會直接報錯停下（不會量錯）。
+
 跑之前：後端用 compose.long-timeout.yaml 起（被取消的查詢不會留下計畫）、沒有任何封鎖、重啟過 PostgreSQL。
 完整執行計畫原文印在 PLAN-BEGIN／PLAN-END 之間。
 """

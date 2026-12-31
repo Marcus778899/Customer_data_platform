@@ -58,6 +58,15 @@ def hot(fn, times=5):
     return {"median_s": round(statistics.median(spent), 3), "max_s": round(max(spent), 3)}
 
 
+def hot_responses(call, times=5):
+    """hot() for HTTP calls, which do not raise on 503. call() -> (status, json, seconds).
+    Returns (timing with every status, the responses) so that the caller can check each of them."""
+    runs = [call() for _ in range(times)]
+    spent = [r[2] for r in runs]
+    return {"median_s": round(statistics.median(spent), 3), "max_s": round(max(spent), 3),
+            "status": [r[0] for r in runs]}, runs
+
+
 def wait_until(check, limit_s, every_s=1.0, what=""):
     deadline = time.monotonic() + limit_s
     while True:
