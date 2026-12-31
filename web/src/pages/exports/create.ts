@@ -236,7 +236,9 @@ export interface Said {
   remind?: boolean
 }
 
-export const changedBy = (who: string) => (who ? `剛被${who}改過` : '剛用管理金鑰改過')
+/** 名字夾在中文裡：開頭或結尾是英文字母、數字的那一側加空格 */
+export const spacedName = (name: string) => `${/^[A-Za-z0-9]/.test(name) ? ' ' : ''}${name}${/[A-Za-z0-9]$/.test(name) ? ' ' : ''}`
+export const changedBy = (who: string) => (who ? `剛被${spacedName(who)}改過` : '剛用管理金鑰改過')
 
 /** 有未確認的、又被版本、欄位、其他 4xx 擋下來：右欄只說送了沒有；發生什麼事寫在頁面上方（topNotice） */
 function blockedText(why: Why, ctx: TextContext): Said {

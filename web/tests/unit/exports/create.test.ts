@@ -5,6 +5,7 @@ import type { ExportList, FieldDefinition, NewExportBody } from '../../../src/ap
 import {
   afterCheck, afterClose, afterLogin, afterSend, canResend, compareVersion, consentText, contentKey, dropUnusable, droppedText,
   findMine, flowText, judgeRail, preFailure, runOf, sameExport,
+  changedBy, topNotice,
   consentLine, groupFields, inOrder, isAuto, listAnd, NOT_SENT, REMIND,
   type Content, type Flow, type RailInput, type Run, type TextContext, type Why,
 } from '../../../src/pages/exports/create'
@@ -341,5 +342,23 @@ describe('那一句的其他細節', () => {
   })
   it('換新值被擋、沒送成', () => {
     expect(NOT_SENT.lead).toBe('這次沒有開始製作。')
+  })
+})
+
+describe('剛被某人改過：英文、數字那一側留空格（F-39）', () => {
+  it.each([
+    ['Demo admin', '剛被 Demo admin 改過'],
+    ['林佳穎', '剛被林佳穎改過'],
+    ['Amy 陳', '剛被 Amy 陳改過'],
+    ['陳 Amy', '剛被陳 Amy 改過'],
+    ['', '剛用管理金鑰改過'],
+  ])('名字「%s」：上方與右欄都是「%s」', (who, said) => {
+    expect(changedBy(who)).toBe(said)
+    const audience = { version: 4, who, phase: 'read' as const }
+    const fields = { phase: 'read' as const, dropped: null }
+    const top = topNotice({ block: null, changed: true, unconfirmed: false, name: '沉睡', audience, fields })
+    expect(top.flatMap((p) => p.parts).join('')).toContain(`「沉睡」${said}，現在是第 4 版`)
+    const rail = flowText({ step: 'unstarted', why: { kind: 'conflict' } }, { name: '沉睡', audience, fields, now: '' })
+    expect(rail?.rest).toContain(`「沉睡」${said}，現在是第 4 版`)
   })
 })
