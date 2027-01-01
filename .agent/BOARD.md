@@ -434,6 +434,7 @@
 - 2027-01-01 甲方核可並已合併 PR #552；docs/uat/v0.5.0.md 的已知限制與上線說明已補，資安人審清單 A1、A2 已改成看含 PR #552 的最新 develop。v0.5.0 程式單全部完成，發版前剩：甲方驗收 18 項、資安三份人審（甲方指定人選）、全部程式定案後資安補看差異並合成 docs/security/v0.5.0.md、再查 minimatch 新版、README 版本表加 v0.5.0。下一張 architect 單的文字在 .agent/reports/audience-count-timeout-fix.review.md 第 6 節
 - 2027-01-01 minimatch 上游公布中度漏洞 GHSA-58cg-cf7x-xrp8（11.0.31 以下，11.0.33 修好，只影響開發工具、不進產品）：發版前要升。11.0.33 發佈還不到一天，比照前次等滿一天，2027-01-02 06:00 之後開單，草稿在 .agent/reports/drafts/deps-minimatch-tokenizer-fix.md；取代前一則『再查 minimatch 新版』
 - 2027-01-02 甲方核可並已合併 PR #555（minimatch 11.0.33），取代前一則 minimatch 備註；v0.5.0 程式單全部完成。開發版 PR 當天再查一次 minimatch 公告頁與新版 commit 訊息，有新的已修版本再開一張小單，沒有就照常發版（.agent/reports/deps-minimatch-tokenizer-fix.review.md）。甲方驗收進行中（2027-01-01 晚上開始）：主目錄 node_modules 還沒重裝，等他關掉 make web-dev 再跑 ae check-env setup，之後才能開下一張單
+- 2027-01-02 甲方驗收 v0.5.0 PASS（18 項全勾，docs/uat/v0.5.0.md）。第 14、15 項甲方請 manager 代查：帳號建立、放出、收回都有紀錄；收回後沒有再放一次，所以第 15 項當下讀到 0 而不是 31。用資料庫核對，重新放出會是 31 位（少的是 demo-c007），功能正確、不用重驗。甲方沒有寫 #506 的決定，維持 true／false。發版前只剩：資安三份人審（等甲方指定人選）→ 資安對最新 develop 補看差異並合成 docs/security/v0.5.0.md → README 版本表 → 開發版 PR
 
 ## 注意事項（踩過的坑）
 
