@@ -200,8 +200,9 @@
 | restricted-field-guard-fix | backend | done | 0 | PR #538 |
 | mobile-menu-fix | frontend | done | 0 | PR #539 |
 | deps-minimatch-advisory-fix | frontend | done | 0 | PR #544 |
-| audience-count-timeout-contract | architect | review | 0 | PR #546；qa、architect 都通過；程式判定要甲方核可（改到引用 D-038、D-106、D-108 的行，內容沒變） |
+| audience-count-timeout-contract | architect | done | 0 | PR #546 |
 | landing-retry-flaky-fix | backend | done | 0 | PR #548 |
+| audience-count-timeout-fix | backend | todo | 0 |  |
 
 ## 卡住／待甲方決定
 
@@ -424,6 +425,7 @@
 - 等甲方核可 PR #546（audience-count-timeout-contract）：人數、樣本、匯出預覽的計算上限 10 → 45 秒；qa、architect 都確認 D-038、D-106、D-108 內容沒變；一併告訴甲方：spec 06 第 277 行寫人數預估 p99 < 2 秒、允許抽樣，現在是精確計數，大資料量做不到。核可後：ae pr approve → merge → 開 audience-count-timeout-fix（草稿在 .agent/reports/drafts/，要等 PR #542 合併）→ 大資料量重量要再停一次 cdp（先問甲方）。發版後 backlog：等超過 5 秒的說明與取消前一次請求（前後端都要改）、百萬以上改彙總（判定檔第 8 節）
 - 2027-01-01 PR #542 的 Check 連兩次紅，不是這張單的問題：收件區重試測試 RetryAfterWaitAcceptanceTest 會被前一個測試類別留下的等待列擋住（測試的重試間隔是 0，匯入程式一直取到同一列），類別順序不同就時好時壞；正式設定間隔 1 分鐘，不受影響。已開 landing-retry-flaky-fix（fast，#547），#542 同時重跑失敗的那一項；重跑過了就先合併 #542
 - 2027-01-01 PR #542（效能量測）、#548（收件區重試測試）已合併；人數逾時的兩張 backlog 已開 #549（等待說明、取消前一次、兩種逾時分開寫）、#550（百萬以上改彙總或定時算好）。開 audience-count-timeout-fix 只等甲方核可 PR #546，草稿已補審查的接點。下次動到 field-registry-api 測試時順手：FieldBase 的測試中途失敗會留下等待列，同庫後面的事件列最多卡 1 小時（PR #548 qa 建議）
+- 2027-01-01 甲方核可 PR #546（計算上限 45 秒），已合併；audience-count-timeout-fix（#551）已開，派 qa A 中。取代前面「等甲方核可 PR #546」那幾則。後端修好、合併前要做大資料量重量：再停一次 cdp 約 25～60 分鐘，要先問甲方，而且不能跟甲方驗收同時。甲方驗收期間（主目錄 develop 可能正開著服務）合併後端單前先問一聲
 
 ## 注意事項（踩過的坑）
 
