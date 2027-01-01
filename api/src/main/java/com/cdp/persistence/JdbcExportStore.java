@@ -44,6 +44,19 @@ public class JdbcExportStore implements ExportStore {
                     + " e.expires_at, e.purged_at from audience_export e"
                     + " left join app_user u on u.user_id = e.created_by";
 
+    /** 製作名單：每人每種聯絡方式挑最新的一個值，n 是他這一種有幾個。 */
+    private static final String PICK_IDENTIFIERS =
+            "select distinct on (i.profile_id, i.id_type) i.profile_id, i.id_type, i.id_value,"
+                    + " count(*) over (partition by i.profile_id, i.id_type) as n"
+                    + " from a join profile_identifier i on i.profile_id = a.profile_id"
+                    + " order by i.profile_id, i.id_type, i.created_at desc, i.id_value collate \"C\"";
+
+    /** 預覽：只數每人每種有幾個（欄名跟 {@link #PICK_IDENTIFIERS} 一樣，少了值）。 */
+    private static final String COUNT_IDENTIFIERS =
+            "select i.profile_id, i.id_type, count(*) as n"
+                    + " from a join profile_identifier i on i.profile_id = a.profile_id"
+                    + " group by i.profile_id, i.id_type";
+
     private final JdbcClient jdbc;
     private final JsonMapper json;
 
@@ -133,7 +146,8 @@ public class JdbcExportStore implements ExportStore {
 
     /**
      * 成員、封鎖、識別碼挑選、狀態未知在同一句裡算（同一時間點）。扣封鎖用 {@code except}：剛大量寫入、統計還沒更新時
-     * 也不會被排成巢狀迴圈。exportId 非 null 時同時寫快照。
+     * 也不會被排成巢狀迴圈。exportId 非 null 時同時寫快照；null（預覽）只要人數，不挑聯絡方式的值、不組屬性，其餘
+     * 跟製作是同一份程式。
      */
     private ExportViews.Counts compute(
             SqlFragment members,
@@ -144,22 +158,23 @@ public class JdbcExportStore implements ExportStore {
         boolean write = exportId != null;
         Map<String, Object> params = new LinkedHashMap<>(members.params());
         params.put("x_types", json.writeValueAsString(identifiers));
-        params.put("x_keys", json.writeValueAsString(attributeKeys));
         StringBuilder sql = new StringBuilder("with m as materialized (")
                 .append(members.sql())
                 .append("), a as materialized (select profile_id from m except select s.profile_id from (")
                 .append(SuppressionSql.suppressedProfileIds())
-                .append(") s), ids as materialized (select distinct on (i.profile_id, i.id_type) i.profile_id,")
-                .append(" i.id_type, i.id_value, count(*) over (partition by i.profile_id, i.id_type) as n")
-                .append(" from a join profile_identifier i on i.profile_id = a.profile_id")
-                .append(" order by i.profile_id, i.id_type, i.created_at desc, i.id_value collate \"C\"),")
-                .append(" picked as (select profile_id, jsonb_object_agg(id_type, id_value) as identifiers from ids")
-                .append(" where id_type in (select jsonb_array_elements_text(cast(:x_types as jsonb)))")
-                .append(" group by profile_id), people as materialized (select k.profile_id, k.identifiers,")
-                .append(" coalesce((select jsonb_object_agg(c.key, p.attributes -> c.key)")
-                .append(" from jsonb_array_elements_text(cast(:x_keys as jsonb)) as c(key)")
-                .append(" where jsonb_typeof(p.attributes -> c.key) <> 'null'), '{}'::jsonb) as attributes,")
-                .append(" not exists (select 1 from suppression_rule r where r.status = 'ACTIVE' and ")
+                .append(") s), ids as materialized (")
+                .append(write ? PICK_IDENTIFIERS : COUNT_IDENTIFIERS)
+                .append("), picked as (select profile_id")
+                .append(write ? ", jsonb_object_agg(id_type, id_value) as identifiers" : "")
+                .append(" from ids where id_type in (select jsonb_array_elements_text(cast(:x_types as jsonb)))")
+                .append(" group by profile_id), people as materialized (select k.profile_id,");
+        if (write) {
+            params.put("x_keys", json.writeValueAsString(attributeKeys));
+            sql.append(" k.identifiers, coalesce((select jsonb_object_agg(c.key, p.attributes -> c.key)")
+                    .append(" from jsonb_array_elements_text(cast(:x_keys as jsonb)) as c(key)")
+                    .append(" where jsonb_typeof(p.attributes -> c.key) <> 'null'), '{}'::jsonb) as attributes,");
+        }
+        sql.append(" not exists (select 1 from suppression_rule r where r.status = 'ACTIVE' and ")
                 .append(SuppressionSql.hasValue("(p.attributes -> r.field_key)"))
                 .append(") as unknown from picked k join profile p on p.profile_id = k.profile_id");
         if (write) {

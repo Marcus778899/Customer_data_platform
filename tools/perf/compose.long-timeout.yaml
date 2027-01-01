@@ -1,5 +1,5 @@
-# 額外量測用：只把受眾查詢逾時放寬到 180 秒，量超過 10 秒的查詢實際要多久。跟 compose.yaml 一起帶兩個 -f；不改產品程式。
+# 額外量測用：只把試算（人數、樣本、送審前人數、匯出預覽）的單次查詢逾時放寬到 180 秒，量超過上限的查詢實際要多久；排隊等其他上限不變。跟 compose.yaml 一起帶兩個 -f；不改產品程式。
 services:
   api:
     environment:
-      CDP_AUDIENCE_QUERY_TIMEOUT: PT180S
+      CDP_AUDIENCE_ESTIMATE_TIMEOUT: PT180S

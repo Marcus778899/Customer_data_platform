@@ -2,6 +2,7 @@ package com.cdp.audience;
 
 import java.math.BigDecimal;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -34,7 +35,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 人數與樣本（audience.md §2、設計做法 #3）：同時執行數有上限，先拿到名額才佔資料庫連線；每次查詢在唯讀交易
- * 設 statement_timeout。排隊或查詢逾時回 503。不記條件的值。
+ * 設 statement_timeout。排隊上限是 CDP_AUDIENCE_QUERY_TIMEOUT，單次查詢的上限分長短兩種，名額共用同一組。
+ * 排隊或查詢逾時回 503。不記條件的值。
  */
 @Component
 public class AudienceQueries {
@@ -86,7 +88,7 @@ public class AudienceQueries {
         if (alsoExcluded != null) {
             params.putAll(alsoExcluded.params());
         }
-        AudienceStore.Counts counts = limited(() -> store.count(tree, excluded, params));
+        AudienceStore.Counts counts = estimating(() -> store.count(tree, excluded, params));
         return new AudienceViews.Estimate(
                 counts.matched() - counts.excluded(), counts.matched(), counts.excluded(), counts.total(), now);
     }
@@ -103,7 +105,7 @@ public class AudienceQueries {
         }
         String member = c.member(definition);
         List<Map<String, Object>> rows =
-                limited(() -> store.sample(member, expressions, c.params, SAMPLE_SIZE));
+                estimating(() -> store.sample(member, expressions, c.params, SAMPLE_SIZE));
         return new AudienceViews.Sample(
                 rows.stream().map(r -> row(r, sources)).toList(),
                 sources.stream().map(Source::column).toList(),
@@ -228,8 +230,18 @@ public class AudienceQueries {
         return value;
     }
 
-    /** 匯出的預覽與「之後被封鎖幾人」也走這裡：同一組併發上限與逾時（export.md §3）。 */
+    /** 唯讀試算（人數、樣本、送審前人數、匯出預覽）：單次查詢以 CDP_AUDIENCE_ESTIMATE_TIMEOUT 為限。 */
+    public <T> T estimating(Supplier<T> query) {
+        return run(properties.estimate(), query);
+    }
+
+    /** 匯出單筆的「之後被封鎖幾人」：單次查詢也以 CDP_AUDIENCE_QUERY_TIMEOUT 為限（export.md §3）。 */
     public <T> T limited(Supplier<T> query) {
+        return run(properties.timeout(), query);
+    }
+
+    /** 名額只有一組，排隊一律以 CDP_AUDIENCE_QUERY_TIMEOUT 為限。 */
+    private <T> T run(Duration statementTimeout, Supplier<T> query) {
         boolean acquired;
         try {
             acquired = permits.tryAcquire(properties.timeout().toMillis(), TimeUnit.MILLISECONDS);
@@ -242,7 +254,7 @@ public class AudienceQueries {
         }
         try {
             return readOnly.execute(status -> {
-                store.limitStatementTime(properties.timeout());
+                store.limitStatementTime(statementTimeout);
                 return query.get();
             });
         } catch (DataAccessException e) {

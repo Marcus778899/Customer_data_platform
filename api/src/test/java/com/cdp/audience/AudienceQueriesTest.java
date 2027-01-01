@@ -14,10 +14,13 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,7 +49,7 @@ class AudienceQueriesTest {
             new AudienceSqlCompiler(store, fields, new PlatformProperties(null), JSON),
             fields,
             new PiiMasker(new MaskingProperties(Set.of("name", "phone"))),
-            new AudienceProperties("PT1S", "1"),
+            new AudienceProperties("PT1S", "1", "PT7S"),
             JSON,
             mock(PlatformTransactionManager.class));
 
@@ -108,12 +111,41 @@ class AudienceQueriesTest {
     }
 
     @Test
+    void estimatesUseTheLongLimit_limitedKeepsTheShortOne() {
+        when(store.count(anyString(), anyString(), anyMap())).thenReturn(new AudienceStore.Counts(0, 0, 0));
+        when(store.sample(anyString(), anyMap(), anyMap(), anyInt())).thenReturn(List.of());
+        Definition d = definition(attr("phone", "IS_NULL", null));
+
+        queries.estimate(d, Map.of(), NOW);
+        queries.sample(d, Map.of(), NOW);
+        queries.estimating(() -> null);
+        verify(store, times(3)).limitStatementTime(Duration.ofSeconds(7));
+
+        queries.limited(() -> null);
+        verify(store).limitStatementTime(Duration.ofSeconds(1));
+    }
+
+    @Test
+    void estimateTimeoutNeedsAUnitAndAPositiveValue() {
+        assertThat(new AudienceProperties(null, null, "45s").estimate()).isEqualTo(Duration.ofSeconds(45));
+        // 不跟短上限比大小
+        assertThat(new AudienceProperties("PT20S", null, "PT7S").estimate()).isEqualTo(Duration.ofSeconds(7));
+        for (String bad : new String[] {"0", "45", "45000", "-1", "PT0S", "-PT5S", "abc", "P30D"}) {
+            assertThatThrownBy(() -> new AudienceProperties(null, null, bad))
+                    .as(bad)
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("CDP_AUDIENCE_ESTIMATE_TIMEOUT");
+        }
+    }
+
+    @Test
     void emptySettingsMeanDefaults() {
-        AudienceProperties defaults = new AudienceProperties("", " ");
+        AudienceProperties defaults = new AudienceProperties("", " ", "  ");
         assertThat(defaults.timeout().toSeconds()).isEqualTo(10);
         assertThat(defaults.concurrency()).isEqualTo(4);
+        assertThat(defaults.estimate().toSeconds()).isEqualTo(45);
         for (String[] bad : new String[][] {{"abc", "1"}, {"PT0S", "1"}, {"PT1S", "0"}, {"PT1S", "x"}}) {
-            assertThatThrownBy(() -> new AudienceProperties(bad[0], bad[1]))
+            assertThatThrownBy(() -> new AudienceProperties(bad[0], bad[1], null))
                     .isInstanceOf(IllegalArgumentException.class);
         }
     }

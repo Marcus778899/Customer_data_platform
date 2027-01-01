@@ -183,6 +183,105 @@ class ExportStorageIntegrationTest {
         assertThat(store.lockPreparing("F1")).isEmpty();
     }
 
+    /** 預覽只數人數、不挑值，每個數字都要跟同一份資料做出來的名單一樣。 */
+    @Test
+    void previewCountsEqualSnapshotCounts() {
+        SqlFragment nobody = members("pv-none");
+        assertPreviewEqualsSnapshot("nobody", nobody, 0, 0, 0, 0);
+
+        profile("pv1", "{\"g\":\"pv\",\"pv_opt\":\"yes\",\"pv_old\":\"yes\"}");
+        identifier("EMAIL", "pv1-a@x.com", "pv1", 1);
+        identifier("EMAIL", "pv1-b@x.com", "pv1", 2);
+        identifier("PHONE", "+886911000001", "pv1", 1);
+        identifier("MEMBER_ID", "pv1", "pv1", 1);
+        identifier("LINE_USER_ID", "pv1", "pv1", 1);
+        identifier("DEVICE_ID", "pv1-a", "pv1", 1);
+        identifier("DEVICE_ID", "pv1-b", "pv1", 1);
+        profile("pv2", "{\"g\":\"pv\",\"pv_old\":\"yes\"}");
+        identifier("MEMBER_ID", "pv2", "pv2", 1);
+        profile("pv3", "{\"g\":\"pv\"}");
+        profile("pv4", "{\"g\":\"pv\"}");
+        identifier("EMAIL", "pv4@x.com", "pv4", 1);
+        profile("pv5", "{\"g\":\"pv\"}");
+        identifier("EMAIL", "pv5@x.com", "pv5", 1);
+        suppress("pv-s1", "pv4");
+        jdbc.sql("insert into suppression_import (import_id, id_type, total, added, duplicated, invalid, created_at)"
+                        + " values ('pv-i', 'EMAIL', 1, 1, 0, 0, now())")
+                .update();
+        jdbc.sql("insert into suppression (suppression_id, target_type, target_value, source, import_id, created_at)"
+                        + " values ('pv-s2', 'EMAIL', 'pv5@x.com', 'IMPORT', 'pv-i', now())")
+                .update();
+        rule("pv-active", "pv_opt", "ACTIVE");
+        rule("pv-removed", "pv_old", "REMOVED");
+
+        // 5 人、2 人被封鎖；pv1 有五種，pv2 只有會員編號（它的退訂欄位已移除，算狀態未知），pv3 什麼都沒有
+        SqlFragment some = members("pv");
+        assertPreviewEqualsSnapshot("none-selected", some, 5, 2, 0, 0);
+        ExportViews.Counts one = assertPreviewEqualsSnapshot("one", some, 5, 2, 1, 0, IdentifierType.EMAIL);
+        assertThat(one.identifiers()).containsExactly(
+                new ExportViews.IdentifierCount(IdentifierType.EMAIL, 1, 1),
+                new ExportViews.IdentifierCount(IdentifierType.PHONE, 1, 0),
+                new ExportViews.IdentifierCount(IdentifierType.MEMBER_ID, 2, 0),
+                new ExportViews.IdentifierCount(IdentifierType.LINE_USER_ID, 1, 0),
+                new ExportViews.IdentifierCount(IdentifierType.DEVICE_ID, 1, 1));
+        assertPreviewEqualsSnapshot("all", some, 5, 2, 2, 1, IdentifierType.values());
+
+        // 勾的那種沒有人有
+        profile("pv6", "{\"g\":\"pv-nophone\"}");
+        identifier("EMAIL", "pv6@x.com", "pv6", 1);
+        ExportViews.Counts noPhone = assertPreviewEqualsSnapshot(
+                "nophone", members("pv-nophone"), 1, 0, 0, 0, IdentifierType.PHONE);
+        assertThat(noPhone.identifiers()).hasSize(5);
+        assertThat(noPhone.identifiers().get(1))
+                .isEqualTo(new ExportViews.IdentifierCount(IdentifierType.PHONE, 0, 0));
+
+        // 全部被封鎖
+        profile("pv7", "{\"g\":\"pv-blocked\"}");
+        identifier("EMAIL", "pv7@x.com", "pv7", 1);
+        suppress("pv-s3", "pv7");
+        ExportViews.Counts blocked = assertPreviewEqualsSnapshot(
+                "blocked", members("pv-blocked"), 1, 1, 0, 0, IdentifierType.EMAIL);
+        assertThat(blocked.identifiers()).allMatch(c -> c.people() == 0 && c.multiple() == 0);
+    }
+
+    private static SqlFragment members(String group) {
+        return new SqlFragment(MEMBERS.sql(), Map.of("a0", group));
+    }
+
+    private static ExportViews.Counts assertPreviewEqualsSnapshot(
+            String name,
+            SqlFragment members,
+            int total,
+            int suppressed,
+            int exported,
+            int consentUnknown,
+            IdentifierType... types) {
+        ExportViews.Counts preview = store.count(members, List.of(types));
+        store.insert(export("PV-" + name, "PV-" + name));
+        ExportViews.Counts snapshot =
+                store.snapshot("PV-" + name, members, List.of(types), List.of("pv_opt"), 100);
+        // 別的測試會列出製作中的匯出：用完就刪
+        for (String table : List.of("audience_export_member", "audience_export")) {
+            jdbc.sql("delete from " + table + " where export_id = :id").param("id", "PV-" + name).update();
+        }
+        assertThat(preview).as(name).isEqualTo(snapshot);
+        assertThat(preview.members()).as(name).isEqualTo(total);
+        assertThat(preview.suppressed()).as(name).isEqualTo(suppressed);
+        assertThat(preview.exported()).as(name).isEqualTo(exported);
+        assertThat(preview.noIdentifier()).as(name).isEqualTo(total - suppressed - exported);
+        assertThat(preview.consentUnknown()).as(name).isEqualTo(consentUnknown);
+        return preview;
+    }
+
+    private static void rule(String id, String fieldKey, String status) {
+        jdbc.sql("insert into suppression_rule (rule_id, field_id, field_key, status, created_at)"
+                        + " values (:id, :id, :key, :status, now())")
+                .param("id", id)
+                .param("key", fieldKey)
+                .param("status", status)
+                .update();
+    }
+
     private static void suppress(String id, String profileId) {
         jdbc.sql("insert into suppression (suppression_id, target_type, target_value, source, created_at)"
                         + " values (:id, 'PROFILE', :p, 'MANUAL', now())")

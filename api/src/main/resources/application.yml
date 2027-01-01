@@ -88,6 +88,7 @@ cdp:
   audience:
     query-timeout: ${CDP_AUDIENCE_QUERY_TIMEOUT:PT10S}
     query-concurrency: ${CDP_AUDIENCE_QUERY_CONCURRENCY:4}
+    estimate-timeout: ${CDP_AUDIENCE_ESTIMATE_TIMEOUT:PT45S}
     scan-interval: ${CDP_AUDIENCE_SCAN_INTERVAL:PT5M}
     scan-timeout: ${CDP_AUDIENCE_SCAN_TIMEOUT:PT60S}
     entry-hold-threshold: ${CDP_AUDIENCE_ENTRY_HOLD_THRESHOLD:1000}

@@ -102,7 +102,7 @@ public class ExportService {
         return withoutValues(() -> {
             Map<String, Integer> pins = pin(segmentId);
             Instant now = now();
-            ExportViews.Counts counts = queries.limited(
+            ExportViews.Counts counts = queries.estimating(
                     () -> store.count(queries.pinnedMemberSql(segmentId, pins, now), identifiers));
             return new ExportViews.Preview(pins.get(segmentId), counts, now);
         });

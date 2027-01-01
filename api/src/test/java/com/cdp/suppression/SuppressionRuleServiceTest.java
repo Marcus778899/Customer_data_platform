@@ -38,7 +38,7 @@ class SuppressionRuleServiceTest {
     private final FieldStore fields = mock(FieldStore.class);
     private final TransactionTemplate tx = mock(TransactionTemplate.class);
     private final SuppressionRuleService service = new SuppressionRuleService(
-            store, fields, new AudienceProperties(null, null), tx, () -> "ID", Clock.systemUTC());
+            store, fields, new AudienceProperties(null, null, null), tx, () -> "ID", Clock.systemUTC());
 
     SuppressionRuleServiceTest() {
         doAnswer(inv -> ((TransactionCallback<?>) inv.getArgument(0)).doInTransaction(null))
