@@ -137,9 +137,10 @@ class EstimateTimeoutSettingsAcceptanceTest {
         assertEstimateQueriesRunWith("7s", "--" + NAME + "=PT7S", "--CDP_AUDIENCE_QUERY_TIMEOUT=PT20S");
     }
 
+    /** 沒帶單位的數字（45、45000）不是時間長度：不可默默當成毫秒。 */
     @Test
     void zeroNegativeOrNotADuration_refusesToStart_andNamesTheVariable() {
-        for (String value : List.of("0", "PT0S", "-PT5S", "-1", "abc", "45 seconds please")) {
+        for (String value : List.of("0", "PT0S", "-PT5S", "-1", "abc", "45 seconds please", "45", "45000")) {
             ConfigurableApplicationContext[] started = new ConfigurableApplicationContext[1];
             try {
                 assertThatThrownBy(() -> started[0] = run("--" + NAME + "=" + value))
