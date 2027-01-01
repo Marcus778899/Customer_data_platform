@@ -429,6 +429,7 @@
 - 2027-01-01 PR #552（audience-count-timeout-fix）：qa PASS、architect APPROVE de1ca27，必修 0；等 CI、等甲方給重量時段（cdp 停約 1.5 小時，超過 2 小時就停下先還 cdp；小資料量預跑約 20 分鐘與建置不用停 cdp，但避開甲方驗收）。順序與接點照 .agent/reports/audience-count-timeout-fix.review.md。重量後：docs/perf/v0.5.0.md 結論表第 3、6、18 項一起改；docs/uat/v0.5.0.md「上線前要做的事」第 3 點補 CDP_AUDIENCE_ESTIMATE_TIMEOUT 可不填、要填就帶單位且不超過 45 秒，已知限制補「100 萬客戶約等 10～25 秒、同時超過 4 個會先看到算太久」（甲方驗收中，先不要動這個檔）。backlog：4 份時間設定的解析收成一份，順便決定舊設定要不要也擋沒帶單位的數字
 - 2027-01-01 PR #552 的 Check 紅：2,451 個測試只有 EstimateTimeoutAcceptanceTest 一個失敗，測試準備資料時用了平台沒有的比較方式 NOT_EXISTS（契約是 IS_NULL），跟程式無關；已派 architect 仲裁，之後 qa A 修測試、重新 lock、跑 CI
 - 2027-01-01 PR #552：仲裁 TEST_WRONG（只有一行，已修並重新 lock 36afb21），後端重新交件 1b1042a（只加單元測試與註解），CI 重跑中。qa B 與 architect review 已對 de1ca27 通過但沒有 record；等大資料量重量的結果 commit 後，再各派一位新的看 de1ca27 之後的差異，一次 record、合併，不要現在先跑一輪
+- 2027-01-01 PR #552（audience-count-timeout-fix）大資料量重量全部通過（docs/perf/v0.5.0.md，cdp 停 31 分鐘已開回）；qa PASS、architect APPROVE e9ad136 已 record、CI 全綠，只等甲方回覆可不可以合併（他驗收時主目錄可能開著服務）。取代前面 PR #552 的幾則。合併後：board done → 照 .agent/reports/audience-count-timeout-fix.review.md 的句子補 docs/uat/v0.5.0.md（已知限制、上線前要做的事第 2、3、8 步、刪「還沒定案」的效能那點）；時間設定解析收成一份已開 #553；下一張 architect 單與下一張有 migration 的後端單（升級時自動 ANALYZE event）要帶的內容在同檔第 5、6 節；docs/perf 的 5 項小修併入 #491
 
 ## 注意事項（踩過的坑）
 
