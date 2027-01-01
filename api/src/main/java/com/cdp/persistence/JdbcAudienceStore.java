@@ -248,10 +248,12 @@ public class JdbcAudienceStore implements AudienceStore {
 
     @Override
     public Counts count(String tree, String excluded, Map<String, Object> params) {
+        // offset 0 不可拿掉：拿掉後 PostgreSQL 會攤開子查詢，每位客戶的條件在兩個計數裡各算一次。
+        // 排除條件放在外層：放進內層會替每位客戶都算，不只符合的人。
         return jdbc.sql(
-                        "select count(*) as total, count(*) filter (where t.m) as matched,"
-                                + " count(*) filter (where t.m and t.x) as excluded from (select " + tree + " as m, "
-                                + excluded + " as x from profile p) t")
+                        "select count(*) as total, count(*) filter (where p.m) as matched,"
+                                + " count(*) filter (where p.m and " + excluded + ") as excluded from (select"
+                                + " p.profile_id, p.attributes, " + tree + " as m from profile p offset 0) p")
                 .params(params)
                 .query((rs, n) -> new Counts(rs.getLong("total"), rs.getLong("matched"), rs.getLong("excluded")))
                 .single();

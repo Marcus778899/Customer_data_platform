@@ -1,13 +1,16 @@
 """v0.5.0 效能量測共用件：資料庫連線、執行計畫擷取、HTTP 用戶端、結果存檔。只在 tools/perf/compose.yaml 的容器裡跑。"""
+import http.client
 import json
 import os
 import re
 import statistics
 import struct
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 import pg
 
@@ -211,6 +214,59 @@ def request(method, path, body=None, headers=None, timeout=900):
     except ValueError:
         js = None
     return status, js, hdrs, spent
+
+
+def status_of(method, path, body, headers, timeout=60):
+    """HTTP status, or "error <type>" when no answer came back: a lost request counts as failed, it must not vanish."""
+    try:
+        return request(method, path, body, headers, timeout=timeout)[0]
+    except (OSError, http.client.HTTPException) as e:
+        return "error %s" % type(e).__name__
+
+
+class Paced:
+    """`with Paced(send, per_second) as p:` calls send(i) that many times a second in the background until the block
+    ends, then waits for all of them. p.sent = calls started; p.done = (start, end, what send returned) of each."""
+
+    def __init__(self, send, per_second):
+        self.send, self.every = send, 1.0 / per_second
+        self.sent, self.done = 0, []
+        self._stop = threading.Event()
+
+    def _call(self, i):
+        start = time.monotonic()
+        try:
+            status = self.send(i)
+        except Exception as e:  # anything else would disappear inside the pool
+            status = "error %s" % type(e).__name__
+        self.done.append((start, time.monotonic(), status))
+
+    def _run(self):
+        due = time.monotonic()
+        while not self._stop.is_set():
+            self._pool.submit(self._call, self.sent)
+            self.sent += 1
+            due += self.every
+            time.sleep(max(0.0, due - time.monotonic()))
+
+    def __enter__(self):
+        self._pool = ThreadPoolExecutor(64)
+        self._thread = threading.Thread(target=self._run)
+        self._thread.start()
+        return self
+
+    def __exit__(self, *_):
+        self._stop.set()
+        self._thread.join()
+        self._pool.shutdown(wait=True)
+        return False
+
+
+def status_counts(calls):
+    codes = {}
+    for _, _, status in calls:
+        codes[str(status)] = codes.get(str(status), 0) + 1
+    return codes
 
 
 def ok(status, js, what):

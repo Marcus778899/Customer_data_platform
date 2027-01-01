@@ -74,6 +74,7 @@ import tools.jackson.databind.json.JsonMapper;
     "cdp.landing.poll-interval=PT1H",
     "cdp.audience.scan-interval=PT1H",
     "cdp.audience.query-timeout=PT2S",
+    "CDP_AUDIENCE_ESTIMATE_TIMEOUT=PT2S",
     "cdp.export.timeout=PT1M",
     "cdp.phone.default-country-code=886",
     "spring.rabbitmq.listener.simple.auto-startup=false"

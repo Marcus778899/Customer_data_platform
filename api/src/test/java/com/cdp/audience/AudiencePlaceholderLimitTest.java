@@ -101,7 +101,7 @@ class AudiencePlaceholderLimitTest {
                 compiler,
                 fields,
                 new PiiMasker(new MaskingProperties(Set.of())),
-                new AudienceProperties("PT1S", "1"),
+                new AudienceProperties("PT1S", "1", null),
                 JSON,
                 mock(PlatformTransactionManager.class));
 

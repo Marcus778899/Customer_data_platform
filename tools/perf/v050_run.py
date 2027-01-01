@@ -16,8 +16,8 @@ from pg import lit
 import v050_jit
 import v050_ruling
 import v050_seed
-from v050_lib import (USERS, admin_key, connect, consume, env, hot, hot_responses, load, log, percentiles, plans,
-                      request, save, session, statements, summarize, timed, wait_until)
+from v050_lib import (USERS, Paced, admin_key, connect, consume, env, hot, hot_responses, load, log, percentiles, plans,
+                      request, save, session, statements, status_counts, status_of, summarize, timed, wait_until)
 
 READER = "agency_perf"
 IDENTIFIERS = ["EMAIL", "PHONE", "MEMBER_ID", "LINE_USER_ID", "DEVICE_ID"]
@@ -50,8 +50,13 @@ def wait_v14(c):
     log("database is at V14")
 
 
+def temp_bytes(c):
+    return one(c, "select temp_bytes from pg_stat_database where datname = current_database()")
+
+
 def seed(c, size):
-    save("seed", dict(v050_seed.seed(c, size), seeded_at=time.time()))
+    out = v050_seed.seed(c, size)
+    save("seed", dict(out, seeded_at=time.time(), temp_bytes=temp_bytes(c)))
 
 
 def wait_api(limit_s):
@@ -72,6 +77,8 @@ def upgrade(c):
     save("upgrade", {"versions": versions,
                      "total_migration_s": round(sum(v["ms"] for v in versions.values()) / 1000, 2),
                      "database": v050_seed.database_size(c),
+                     # temp files written since seed ended = what the migrations (mostly V16) spilled to disk
+                     "temp_bytes_during_upgrade": temp_bytes(c) - load("seed")["temp_bytes"],
                      "backfilled": {"field_definition": one(c, "select count(*) from field_definition"),
                                     "event_definition": one(c, "select count(*) from event_definition")}})
 
@@ -681,46 +688,27 @@ def m13(c):
     admin = session("admin")
     field = load("setup")["fields"]["marketing_opt_out"]
     headers = {"Authorization": "Bearer " + env("CDP_INGEST_API_KEY")}
-    writes, done = [], threading.Event()
     run = int(time.time()) % 100000
 
     def write(i):
         n = 10 ** 12 + run * 100000 + i
-        start = time.monotonic()
-        status = request("PUT", "/api/v1/profiles/" + v050_seed.profile_id(n),
+        return status_of("PUT", "/api/v1/profiles/" + v050_seed.profile_id(n),
                          {"identifiers": [{"type": "MEMBER_ID", "value": "W-%d-%d" % (run, i)}],
-                          "attributes": {"name": "寫入測試"}}, headers, timeout=60)[0]
-        writes.append((start, time.monotonic(), status))
+                          "attributes": {"name": "寫入測試"}}, headers)
 
-    def writer(pool):
-        i, due = 0, time.monotonic()
-        while not done.is_set():
-            pool.submit(write, i)
-            i += 1
-            due += 0.05  # 20 writes per second
-            time.sleep(max(0.0, due - time.monotonic()))
-
-    with ThreadPoolExecutor(64) as pool:
-        thread = threading.Thread(target=writer, args=(pool,))
-        thread.start()
-        try:
-            time.sleep(5)
-            body = {"field_id": field, "values": ["true"]}
-            preview = admin.raw("POST", "/api/v1/suppression-rules/preview", body)
-            began = time.monotonic()
-            status, js, spent = admin.raw("POST", "/api/v1/suppression-rules", body)
-            ended = time.monotonic()
-            time.sleep(5)
-        finally:
-            done.set()
-            thread.join()
+    with Paced(write, 20) as paced:
+        time.sleep(5)
+        body = {"field_id": field, "values": ["true"]}
+        preview = admin.raw("POST", "/api/v1/suppression-rules/preview", body)
+        began = time.monotonic()
+        status, js, spent = admin.raw("POST", "/api/v1/suppression-rules", body)
+        ended = time.monotonic()
+        time.sleep(5)
+    writes = paced.done
 
     def summary(items):
         ms = sorted((e - s) * 1000 for s, e, _ in items)
-        codes = {}
-        for _, _, code in items:
-            codes[str(code)] = codes.get(str(code), 0) + 1
-        return {"writes": len(items), "status": codes,
+        return {"writes": len(items), "status": status_counts(items),
                 "median_ms": round(ms[len(ms) // 2], 1) if ms else None,
                 "max_ms": round(ms[-1], 1) if ms else None}
 
@@ -728,9 +716,73 @@ def m13(c):
         "preview": {"status": preview[0], "s": round(preview[2], 3)},
         "create": {"status": status, "s": round(spent, 3),
                    "added": js.get("active_count") if status == 201 else js},
+        "writes_sent": paced.sent, "writes_recorded": len(writes),
         "writes_before": summary([w for w in writes if w[1] < began]),
         "writes_during": summary([w for w in writes if w[1] >= began and w[0] <= ended]),
         "writes_after": summary([w for w in writes if w[0] > ended])})
+
+
+# ------------------------------------------------------------------ together: 4 estimates / 4 previews at once
+
+def under_load(c, probe_journey, profiles, fields, segment_id, measured):
+    """Run measured() while a list of segment_id is being built and 5 events a second enter probe_journey."""
+    admin = session("admin")
+    headers = {"Authorization": "Bearer " + env("CDP_INGEST_API_KEY")}
+    run = int(time.time()) % 100000
+    enrolled = "select count(*) from enrollment_record where journey_id = " + lit(probe_journey)
+    before = one(c, enrolled)
+
+    def event(i):
+        return status_of("POST", "/api/v1/events", {
+            "event_id": v050_seed.profile_id(2 * 10 ** 12 + run * 100000 + i), "source_type": "EXTERNAL_SYSTEM",
+            "source_id": "perf", "name": "probe_together",
+            "occurred_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "identity": {"profile_id": next(profiles)}, "properties": {}}, headers)
+
+    with ThreadPoolExecutor(1) as builder:
+        with Paced(event, 5) as events:
+            began = time.monotonic()
+            export = builder.submit(build_list, admin, segment_id, fields)
+            out = measured()
+            out["export_still_building_when_calls_ended"] = not export.done()
+    try:
+        done, spent = export.result()
+        out["export"] = {"status": done["status"], "failure": done["failure"], "seconds": spent,
+                         "exported": (done["counts"] or {}).get("exported")}
+    except BaseException as e:  # build_list gives up with SystemExit; keep the numbers already measured
+        out["export"] = {"error": str(e)[:300]}
+    accepted = sum(1 for x in events.done if x[2] == 202)
+    deadline = time.monotonic() + 120
+    while one(c, enrolled) - before < accepted and time.monotonic() < deadline:
+        time.sleep(1)
+    out["events"] = {"sent": events.sent, "recorded": len(events.done), "status": status_counts(events.done),
+                     "enrolled": one(c, enrolled) - before,
+                     "checked_after_s": round(time.monotonic() - began, 1)}
+    return out
+
+
+def together(c):
+    """Question 5 of the ruling with the rewritten SQL: 4 leaf50 estimates at once, then 4 previews with 5
+    identifiers, while customers are written, a list of the `half` audience is built and events enter a journey.
+    Before any suppression exists. Afterwards check `logs api` for connection pool errors."""
+    if c.scalar("select count(*) from suppression") != "0":
+        raise SystemExit("there are suppressions already: run together before any of them")
+    setup_data = load("setup")
+    audiences, fields = setup_data["audiences"], setup_data["fields"]
+    four = [session("admin") for _ in range(4)]
+    journey = event_journey("probe_together")
+    profiles = iter([v050_seed.profile_id(n) for n in random.Random(10).sample(range(normal_customers()), 5000)])
+    path = "/api/v1/audiences/%s/estimate" % audiences["leaf50"]
+    payload = {"segment_id": audiences["all"], "identifiers": IDENTIFIERS}
+    out = {}
+    for name, call in (("four_estimates_leaf50", lambda s: s.raw("GET", path)),
+                       ("four_previews_5", lambda s: s.raw("POST", "/api/v1/exports/preview", payload))):
+        out[name] = under_load(c, journey, profiles, fields, audiences["half"],
+                               lambda: v050_ruling.together(four, call))
+        log("together %s %s" % (name, out[name]))
+    stop(session("admin"), journey)
+    out["health"] = event_health(c, ["probe_together"])
+    save("together", out)
 
 
 def sizes(c):
@@ -752,7 +804,7 @@ def ab(c, label):
 
 
 def over(c):
-    """How long the calls that hit the 10 s limit really take. Run with compose.long-timeout.yaml."""
+    """How long the calls that hit the time limit really take. Run with compose.long-timeout.yaml."""
     admin = session("admin")
     audiences = load("setup")["audiences"]
     calls = [("estimate %s" % n, "GET", "/api/v1/audiences/%s/estimate" % audiences[n], None) for n in ("s7", "leaf50")]
@@ -782,7 +834,7 @@ def jit_check(c):
     v050_jit.check(c)
 
 
-STEPS = {"ruling": ruling, "over": over, "stop-probes": stop_probes, "stop-m6": stop_m6, "jit-single": jit_single, "jit-check": jit_check, "wait-v14": wait_v14, "upgrade": upgrade, "setup": setup, "m3": m3, "m6": m6, "m13": m13,
+STEPS = {"ruling": ruling, "together": together, "over": over, "stop-probes": stop_probes, "stop-m6": stop_m6, "jit-single": jit_single, "jit-check": jit_check, "wait-v14": wait_v14, "upgrade": upgrade, "setup": setup, "m3": m3, "m6": m6, "m13": m13,
          "m14": m14, "m17": m17, "m19": m19, "sizes": sizes}
 WITH_LEVEL = {"jit": jit, "ab": ab, "suppress": suppress, "m5": m5, "m18": m18, "m26": m26}
 

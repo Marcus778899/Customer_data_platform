@@ -1,4 +1,5 @@
 """判定檔 audience-count-timeout.ruling.md 第 1 題「要量什麼」的 5 項。由 v050_run.py 的 ruling 步驟呼叫。
+第 5 項（together()）在 SQL 改寫後仍可用，由 v050_run.py 的 together 步驟呼叫。
 
 SQL 改寫後不能用：第 1～4 項靠改寫前的語句樣子做轉換，語句一改就會直接報錯停下（不會量錯）。
 
@@ -7,14 +8,13 @@ SQL 改寫後不能用：第 1～4 項靠改寫前的語句樣子做轉換，語
 """
 import re
 import statistics
-import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
 from pg import lit
 
 import v050_seed
-from v050_lib import connect, env, load, log, request, save, session, timed
+from v050_lib import Paced, connect, env, load, log, save, session, status_counts, status_of
 
 IDENTIFIERS = ["EMAIL", "PHONE", "MEMBER_ID", "LINE_USER_ID", "DEVICE_ID"]
 COUNT_SQL = r"select count\(\*\) as total, count\(\*\) filter \(where t\.m\)"
@@ -117,48 +117,41 @@ def old_against_new(db, name, old, new):
     return item
 
 
-def together(admin_sessions, c, call):
-    """4 identical calls at once while writing 20 customers per second (as m13 does)."""
+def together(admin_sessions, call):
+    """4 identical calls at once while writing 20 customers per second (as m13 does). A write that got no answer is in
+    write_status_all as "error ...", and writes_sent is compared with writes_recorded."""
     headers = {"Authorization": "Bearer " + env("CDP_INGEST_API_KEY")}
-    writes, done = [], threading.Event()
     run = int(time.time()) % 100000
 
     def write(i):
         n = 10 ** 12 + run * 100000 + i
-        start = time.monotonic()
-        status = request("PUT", "/api/v1/profiles/" + v050_seed.profile_id(n),
+        return status_of("PUT", "/api/v1/profiles/" + v050_seed.profile_id(n),
                          {"identifiers": [{"type": "MEMBER_ID", "value": "R-%d-%d" % (run, i)}],
-                          "attributes": {"name": "寫入測試"}}, headers, timeout=60)[0]
-        writes.append((start, time.monotonic(), status))
+                          "attributes": {"name": "寫入測試"}}, headers)
 
-    def writer(pool):
-        i, due = 0, time.monotonic()
-        while not done.is_set():
-            pool.submit(write, i)
-            i += 1
-            due += 0.05
-            time.sleep(max(0.0, due - time.monotonic()))
-
-    with ThreadPoolExecutor(64) as pool:
-        thread = threading.Thread(target=writer, args=(pool,))
-        thread.start()
-        try:
-            time.sleep(5)
-            began = time.monotonic()
-            with ThreadPoolExecutor(4) as callers:
-                results = list(callers.map(call, admin_sessions))
-            ended = time.monotonic()
-        finally:
-            done.set()
-            thread.join()
-    during = [(e - s) * 1000 for s, e, _ in writes if e >= began and s <= ended]
-    codes = {}
-    for _, _, code in writes:
-        codes[str(code)] = codes.get(str(code), 0) + 1
-    ms = sorted(during)
+    with Paced(write, 20) as writes:
+        time.sleep(5)
+        began = time.monotonic()
+        with ThreadPoolExecutor(4) as callers:
+            results = list(callers.map(call, admin_sessions))
+        ended = time.monotonic()
+    ms = sorted((e - s) * 1000 for s, e, _ in writes.done if e >= began and s <= ended)
     return {"status": [r[0] for r in results], "s": [round(r[2], 2) for r in results],
-            "writes_during": len(ms), "write_median_ms": round(ms[len(ms) // 2], 1),
-            "write_max_ms": round(ms[-1], 1), "write_status_all": codes}
+            "result": [answer(r) for r in results],
+            "writes_sent": writes.sent, "writes_recorded": len(writes.done),
+            "all_writes_200": writes.sent == len(writes.done) and all(x[2] == 200 for x in writes.done),
+            "writes_during": len(ms), "write_median_ms": round(ms[len(ms) // 2], 1) if ms else None,
+            "write_max_ms": round(ms[-1], 1) if ms else None, "write_status_all": status_counts(writes.done)}
+
+
+def answer(response):
+    """The numbers of an estimate or a preview response; None when it was not a 200."""
+    status, js, _ = response
+    if status != 200:
+        return None
+    if "counts" in js:
+        return {k: js["counts"][k] for k in ("members", "suppressed", "no_identifier", "exported")}
+    return {k: js[k] for k in ("count", "matched", "excluded", "total")}
 
 
 def run(c, journey_definition):
@@ -219,9 +212,9 @@ def run(c, journey_definition):
     # 5: four at once
     four = [session("admin") for _ in range(4)]
     path = "/api/v1/audiences/%s/estimate" % audiences["leaf50"]
-    out["item5 four estimates"] = together(four, c, lambda s: s.raw("GET", path))
+    out["item5 four estimates"] = together(four, lambda s: s.raw("GET", path))
     log("ruling item5 estimates %s" % out["item5 four estimates"])
     payload = {"segment_id": audiences["all"], "identifiers": IDENTIFIERS}
-    out["item5 four previews"] = together(four, c, lambda s: s.raw("POST", "/api/v1/exports/preview", payload))
+    out["item5 four previews"] = together(four, lambda s: s.raw("POST", "/api/v1/exports/preview", payload))
     log("ruling item5 previews %s" % out["item5 four previews"])
     save("ruling", out)

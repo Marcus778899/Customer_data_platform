@@ -88,7 +88,10 @@ public interface AudienceStore {
 
     void restoreStatementTimeout(String value);
 
-    /** tree、excluded 是以 {@code profile p} 為外層的述詞。 */
+    /**
+     * tree、excluded 是以 {@code profile p} 為外層的述詞。excluded 只用得到 {@code p.profile_id}、{@code p.attributes}：以後
+     * 條件要讀客戶的其他欄位，實作的內層子查詢要一起帶出，否則有排除的受眾會報錯。
+     */
     Counts count(String tree, String excluded, Map<String, Object> params);
 
     /** 條件片段（profile 別名 p）：在這個旅程入口已觸發或已放行、還沒建立旅程進度。參數名 w_ 開頭。 */

@@ -19,7 +19,7 @@ import tools.jackson.databind.JsonNode;
  *
  * <p>只驗「算得出來、結果對」，不驗速度：資料只有三位客戶，查詢逾時放寬，慢的機器不會偶發回 503。
  */
-@TestPropertySource(properties = "cdp.audience.query-timeout=PT60S")
+@TestPropertySource(properties = {"cdp.audience.query-timeout=PT60S", "CDP_AUDIENCE_ESTIMATE_TIMEOUT=PT60S"})
 class LargeDefinitionAcceptanceTest extends AudienceBase {
 
     private static final List<String> VALUES =
