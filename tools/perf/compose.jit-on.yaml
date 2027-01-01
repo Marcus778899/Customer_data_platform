@@ -1,0 +1,5 @@
+# 對照用：同一份建置，把後端連線初始化改回開 JIT（#492 之前的行為）。跟 compose.yaml 一起帶兩個 -f；不改產品程式。
+services:
+  api:
+    environment:
+      SPRING_DATASOURCE_HIKARI_CONNECTIONINITSQL: set jit = on

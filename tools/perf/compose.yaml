@@ -1,0 +1,106 @@
+# v0.5.0 效能量測的獨立環境（重跑步驟見 docs/perf/v0.5.0.md）。跟開發用的 docker-compose.yml、測試用的 compose.yaml 無關：
+# 專案名稱、volume 都是自己的（Maven 快取也是，不共用測試的），不開 port、不掛 docker socket、不讀 .env。
+# 一次只能一個人用：專案名稱固定，不同工作目錄共用同一組容器與 volume，兩邊同時跑或其中一邊 down -v 會毀掉另一邊。
+name: cdp-perf
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    env_file: perf.env
+    mem_limit: 4g
+    # 設定與開發用的 compose 相同（預設值）；只多 auto_explain（預設關閉，量測腳本需要執行計畫時才打開；
+    # 不可在這裡用 -c 給 log_min_duration，命令列的值會蓋過腳本的 ALTER SYSTEM）
+    # 與 log 寫檔（讓腳本用 SQL 讀得到計畫）
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=auto_explain
+      - -c
+      - logging_collector=on
+      - -c
+      - log_filename=postgresql.log
+      - -c
+      - log_rotation_age=0
+      - -c
+      - log_rotation_size=0
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ../outbound:/work/outbound:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4.3-management-alpine
+    mem_limit: 512m
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+
+  # 把後端建成 jar（原始碼唯讀掛入，複製到容器內建置）
+  build:
+    image: eclipse-temurin:17-jdk
+    profiles: ["build"]
+    mem_limit: 2g
+    environment:
+      MAVEN_OPTS: -Xmx1g
+    volumes:
+      - ../../api:/src/api:ro
+      - m2:/root/.m2
+      - app:/app
+    command:
+      - sh
+      - -c
+      - >-
+        mkdir -p /tmp/api &&
+        tar -C /src/api --exclude=./target -cf - . | tar -C /tmp/api -xf - &&
+        cd /tmp/api &&
+        sh ./mvnw -B -ntp -q -DskipTests -Dspotless.check.skip=true package &&
+        cp target/cdp-api-*.jar /app/cdp.jar &&
+        ls -l /app
+
+  api: &api
+    image: eclipse-temurin:17-jdk
+    env_file: perf.env
+    mem_limit: 2g
+    volumes:
+      - app:/app:ro
+    command: ["java", "-Xmx1g", "-jar", "/app/cdp.jar"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  # 只用來把空資料庫升到 v0.4.0 的 schema（V14），灌完資料再起 api 量升級時間
+  api-v14:
+    <<: *api
+    profiles: ["baseline"]
+    environment:
+      SPRING_FLYWAY_TARGET: "14"
+
+  run:
+    image: python:3.13-alpine
+    profiles: ["run"]
+    env_file: perf.env
+    mem_limit: 768m
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - ../../tools:/work/tools:ro
+      - results:/results
+    entrypoint: ["python3", "/work/tools/perf/v050_run.py"]
+
+volumes:
+  pgdata:
+  m2:
+  app:
+  results:

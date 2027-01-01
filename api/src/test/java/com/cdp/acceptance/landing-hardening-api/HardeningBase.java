@@ -15,6 +15,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.AfterEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -59,6 +60,8 @@ abstract class HardeningBase {
     @Autowired protected JdbcTemplate jdbc;
     @Autowired protected Environment env;
 
+    private final java.util.List<String> senders = new java.util.ArrayList<>();
+
     protected static String uniq() {
         return UUID.randomUUID().toString().replace("-", "").substring(0, 12);
     }
@@ -70,7 +73,17 @@ abstract class HardeningBase {
     protected String createSender() {
         String name = "etl_" + uniq();
         jdbc.execute("CREATE ROLE " + name + " LOGIN PASSWORD '" + SENDER_PASSWORD + "' IN ROLE cdp_landing_sender");
+        senders.add(name);
         return name;
+    }
+
+    /** 等客戶的事件列在重試間隔 0 時一直到期、seq 又最小，留著會讓同一資料庫後面的測試輪不到（#547）。 */
+    @AfterEach
+    void deleteWaitingRows() {
+        for (String sender : senders) {
+            jdbc.update("delete from landing.event_import where source_id = ? and status = 'PENDING'", sender);
+        }
+        senders.clear();
     }
 
     protected Connection connect(String sender) throws SQLException {
