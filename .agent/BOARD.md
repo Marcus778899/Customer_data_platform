@@ -202,7 +202,7 @@
 | deps-minimatch-advisory-fix | frontend | done | 0 | PR #544 |
 | audience-count-timeout-contract | architect | done | 0 | PR #546 |
 | landing-retry-flaky-fix | backend | done | 0 | PR #548 |
-| audience-count-timeout-fix | backend | todo | 0 |  |
+| audience-count-timeout-fix | backend | qa | 0 | PR #552 |
 
 ## 卡住／待甲方決定
 
@@ -426,6 +426,9 @@
 - 2027-01-01 PR #542 的 Check 連兩次紅，不是這張單的問題：收件區重試測試 RetryAfterWaitAcceptanceTest 會被前一個測試類別留下的等待列擋住（測試的重試間隔是 0，匯入程式一直取到同一列），類別順序不同就時好時壞；正式設定間隔 1 分鐘，不受影響。已開 landing-retry-flaky-fix（fast，#547），#542 同時重跑失敗的那一項；重跑過了就先合併 #542
 - 2027-01-01 PR #542（效能量測）、#548（收件區重試測試）已合併；人數逾時的兩張 backlog 已開 #549（等待說明、取消前一次、兩種逾時分開寫）、#550（百萬以上改彙總或定時算好）。開 audience-count-timeout-fix 只等甲方核可 PR #546，草稿已補審查的接點。下次動到 field-registry-api 測試時順手：FieldBase 的測試中途失敗會留下等待列，同庫後面的事件列最多卡 1 小時（PR #548 qa 建議）
 - 2027-01-01 甲方核可 PR #546（計算上限 45 秒），已合併；audience-count-timeout-fix（#551）已開，派 qa A 中。取代前面「等甲方核可 PR #546」那幾則。後端修好、合併前要做大資料量重量：再停一次 cdp 約 25～60 分鐘，要先問甲方，而且不能跟甲方驗收同時。甲方驗收期間（主目錄 develop 可能正開著服務）合併後端單前先問一聲
+- 2027-01-01 PR #552（audience-count-timeout-fix）：qa PASS、architect APPROVE de1ca27，必修 0；等 CI、等甲方給重量時段（cdp 停約 1.5 小時，超過 2 小時就停下先還 cdp；小資料量預跑約 20 分鐘與建置不用停 cdp，但避開甲方驗收）。順序與接點照 .agent/reports/audience-count-timeout-fix.review.md。重量後：docs/perf/v0.5.0.md 結論表第 3、6、18 項一起改；docs/uat/v0.5.0.md「上線前要做的事」第 3 點補 CDP_AUDIENCE_ESTIMATE_TIMEOUT 可不填、要填就帶單位且不超過 45 秒，已知限制補「100 萬客戶約等 10～25 秒、同時超過 4 個會先看到算太久」（甲方驗收中，先不要動這個檔）。backlog：4 份時間設定的解析收成一份，順便決定舊設定要不要也擋沒帶單位的數字
+- 2027-01-01 PR #552 的 Check 紅：2,451 個測試只有 EstimateTimeoutAcceptanceTest 一個失敗，測試準備資料時用了平台沒有的比較方式 NOT_EXISTS（契約是 IS_NULL），跟程式無關；已派 architect 仲裁，之後 qa A 修測試、重新 lock、跑 CI
+- 2027-01-01 PR #552：仲裁 TEST_WRONG（只有一行，已修並重新 lock 36afb21），後端重新交件 1b1042a（只加單元測試與註解），CI 重跑中。qa B 與 architect review 已對 de1ca27 通過但沒有 record；等大資料量重量的結果 commit 後，再各派一位新的看 de1ca27 之後的差異，一次 record、合併，不要現在先跑一輪
 
 ## 注意事項（踩過的坑）
 
