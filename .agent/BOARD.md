@@ -203,6 +203,7 @@
 | audience-count-timeout-contract | architect | done | 0 | PR #546 |
 | landing-retry-flaky-fix | backend | done | 0 | PR #548 |
 | audience-count-timeout-fix | backend | done | 0 | PR #552 |
+| deps-minimatch-tokenizer-fix | frontend | done | 0 | PR #555 |
 
 ## 卡住／待甲方決定
 
@@ -432,6 +433,7 @@
 - 2027-01-01 PR #552（audience-count-timeout-fix）大資料量重量全部通過（docs/perf/v0.5.0.md，cdp 停 31 分鐘已開回）；qa PASS、architect APPROVE e9ad136 已 record、CI 全綠，只等甲方回覆可不可以合併（他驗收時主目錄可能開著服務）。取代前面 PR #552 的幾則。合併後：board done → 照 .agent/reports/audience-count-timeout-fix.review.md 的句子補 docs/uat/v0.5.0.md（已知限制、上線前要做的事第 2、3、8 步、刪「還沒定案」的效能那點）；時間設定解析收成一份已開 #553；下一張 architect 單與下一張有 migration 的後端單（升級時自動 ANALYZE event）要帶的內容在同檔第 5、6 節；docs/perf 的 5 項小修併入 #491
 - 2027-01-01 甲方核可並已合併 PR #552；docs/uat/v0.5.0.md 的已知限制與上線說明已補，資安人審清單 A1、A2 已改成看含 PR #552 的最新 develop。v0.5.0 程式單全部完成，發版前剩：甲方驗收 18 項、資安三份人審（甲方指定人選）、全部程式定案後資安補看差異並合成 docs/security/v0.5.0.md、再查 minimatch 新版、README 版本表加 v0.5.0。下一張 architect 單的文字在 .agent/reports/audience-count-timeout-fix.review.md 第 6 節
 - 2027-01-01 minimatch 上游公布中度漏洞 GHSA-58cg-cf7x-xrp8（11.0.31 以下，11.0.33 修好，只影響開發工具、不進產品）：發版前要升。11.0.33 發佈還不到一天，比照前次等滿一天，2027-01-02 06:00 之後開單，草稿在 .agent/reports/drafts/deps-minimatch-tokenizer-fix.md；取代前一則『再查 minimatch 新版』
+- 2027-01-02 甲方核可並已合併 PR #555（minimatch 11.0.33），取代前一則 minimatch 備註；v0.5.0 程式單全部完成。開發版 PR 當天再查一次 minimatch 公告頁與新版 commit 訊息，有新的已修版本再開一張小單，沒有就照常發版（.agent/reports/deps-minimatch-tokenizer-fix.review.md）。甲方驗收進行中（2027-01-01 晚上開始）：主目錄 node_modules 還沒重裝，等他關掉 make web-dev 再跑 ae check-env setup，之後才能開下一張單
 
 ## 注意事項（踩過的坑）
 
