@@ -8,6 +8,6 @@
     "node": ">=24"
   },
   "overrides": {
-    "minimatch": "^11.0.31"
+    "minimatch": "^11.0.33"
   }
 }
