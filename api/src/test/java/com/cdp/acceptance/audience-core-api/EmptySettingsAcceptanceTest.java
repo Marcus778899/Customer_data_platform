@@ -8,6 +8,7 @@ import org.springframework.test.context.TestPropertySource;
 /** 派工單背景：Makefile 把 .env 沒有的變數 export 成空字串，cdp.audience.* 要當成預設值。 */
 @TestPropertySource(properties = {
     "cdp.audience.query-timeout=",
+    "CDP_AUDIENCE_ESTIMATE_TIMEOUT=",
     "cdp.audience.query-concurrency=",
     "cdp.audience.scan-interval=",
     "cdp.audience.scan-timeout=",

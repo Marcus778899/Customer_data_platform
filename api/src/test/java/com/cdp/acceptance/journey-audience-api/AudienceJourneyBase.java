@@ -43,7 +43,8 @@ import tools.jackson.databind.json.JsonMapper;
             "cdp.relay.poll-interval=PT1H",
             "cdp.landing.poll-interval=PT1H",
             "spring.rabbitmq.listener.simple.auto-startup=false",
-            "cdp.audience.query-timeout=PT2S"
+            "cdp.audience.query-timeout=PT2S",
+            "CDP_AUDIENCE_ESTIMATE_TIMEOUT=PT2S"
         })
 // 任何卡住都要變成失敗，不可讓 CI 一直等
 @Timeout(value = 60, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)

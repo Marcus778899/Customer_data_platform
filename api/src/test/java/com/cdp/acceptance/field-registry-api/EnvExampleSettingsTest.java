@@ -21,6 +21,7 @@ class EnvExampleSettingsTest {
                 "CDP_TIME_ZONE",
                 "CDP_FIELD_FLUSH_INTERVAL",
                 "CDP_AUDIENCE_QUERY_TIMEOUT",
+                "CDP_AUDIENCE_ESTIMATE_TIMEOUT",
                 "CDP_AUDIENCE_QUERY_CONCURRENCY",
                 "CDP_AUDIENCE_SCAN_INTERVAL",
                 "CDP_AUDIENCE_SCAN_TIMEOUT",

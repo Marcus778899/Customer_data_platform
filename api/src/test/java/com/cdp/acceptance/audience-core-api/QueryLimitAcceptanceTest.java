@@ -26,7 +26,11 @@ import com.cdp.acceptance.security.AuthHttp.Resp;
  * 查詢逾時與同時執行上限（audience.md §2、design 做法 #3）。另一條連線鎖住 profile 表讓查詢卡住，
  * 不靠資料量製造慢查詢。
  */
-@TestPropertySource(properties = {"cdp.audience.query-timeout=PT2S", "cdp.audience.query-concurrency=2"})
+@TestPropertySource(properties = {
+    "cdp.audience.query-timeout=PT2S",
+    "CDP_AUDIENCE_ESTIMATE_TIMEOUT=PT2S",
+    "cdp.audience.query-concurrency=2"
+})
 @ExtendWith(OutputCaptureExtension.class)
 class QueryLimitAcceptanceTest extends AudienceBase {
 
