@@ -82,7 +82,7 @@ class EstimateTimeoutAcceptanceTest extends AudienceBase {
         String member = person("city", "台北");
         person("city", "高雄");
         String secret = "SECRET-" + uniq();
-        Map<String, Object> d = def(and(attr("city", "EQ", "台北"), attr("nickname", "NOT_EXISTS"),
+        Map<String, Object> d = def(and(attr("city", "EQ", "台北"), attr("nickname", "IS_NULL"),
                 not(attr("city", "EQ", secret))));
         String id = createId(d);
         List<Map.Entry<String, Call>> calls = List.copyOf(endpoints(d, id).entrySet());
