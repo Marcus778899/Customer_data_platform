@@ -56,7 +56,7 @@
 
 | Method | Path | Request | 成功 | 錯誤 |
 |---|---|---|---|---|
-| POST | `/api/v1/exports/preview` | `segment_id`、`identifiers`（`IdentifierType[]`，0–5 個） | `200` `{ "segment_version", "counts": ExportCounts, "as_of" }`；最新版本，不寫入。`identifiers` 為 `[]` 時 `exported` = 0 | `400`、`404` `AUDIENCE_NOT_FOUND`、`503` `AUDIENCE_QUERY_TIMEOUT` |
+| POST | `/api/v1/exports/preview` | `segment_id`、`identifiers`（`IdentifierType[]`，0–5 個） | `200` `{ "segment_version", "counts": ExportCounts, "as_of" }`；最新版本，不寫入。`identifiers` 為 `[]` 時 `exported` = 0 | `400`、`404` `AUDIENCE_NOT_FOUND`、`503` `AUDIENCE_QUERY_TIMEOUT`（排隊與計算的上限同 `audience.md` §2） |
 | POST | `/api/v1/exports` | `segment_id`、`segment_version`（預覽拿到的；預覽逾時的話見下）、`identifiers`（1–5 個）、`attributes`（`field_id[]`，0–50 個，必填、可為 `[]`） | `201` `Export`（`PREPARING`），背景製作 | 依序檢查：`400` → `404` `AUDIENCE_NOT_FOUND` → `409` `AUDIENCE_CONFLICT`（版本不是最新）→ `409` `EXPORT_IN_PROGRESS`（同一人對同一受眾還有一份在製作） |
 | GET | `/api/v1/exports` | 皆選填：`segment_id`、`status`（逗號分隔）、`cursor`、`limit`（1–100，預設 20） | `200` `Page<Export>`，依 `created_at` 新到舊 | `400` |
 | GET | `/api/v1/exports/{export_id}` | — | `200` `{ "export": Export, "suppressed_since": int \| null }`：快照裡現在被封鎖的人數；不是 `READY`、或排隊、查詢逾時（各自以 `CDP_AUDIENCE_QUERY_TIMEOUT` 為限）為 `null`，其他欄位照回。現在會輸出的列數 = `exported` − `suppressed_since` | `404` `EXPORT_NOT_FOUND` |

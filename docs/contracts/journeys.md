@@ -237,7 +237,7 @@ journey-engine §3.1 `POST /api/v1/journeys` 第二版仍可用（金鑰、demo-
 
 **固定版本**：送審時記下這份草稿用到的受眾（含間接引用）當下的最新版本，核准時用同一份建立版本；之後受眾再改，已上線與送審中的旅程都不變，要套用須重新送審。金鑰建立版本以建立當下為準。用到的受眾已刪除 → 驗證錯誤。
 
-**送審前人數** `GET /api/v1/journeys/{journey_id}/draft/audience-counts`（角色同 §2）→ `200` `{ "items": [ { "node_id", "segment_id", "name", "version", "count" } ], "cancelled_holds", "as_of" }`（`cancelled_holds` 見 §4.3）：每個 `AudienceSourceNode` 一筆 = 現在已在受眾內、不會進入的人數：這個入口已觸發或已放行、還沒建立的人（上表第 4 條）會進入，所以**不算**；等待放行的人照算，發佈會不會取消他們看 `cancelled_holds`；草稿送審中用固定的版本，否則用最新版本；沒有這種節點 = `[]`；錯誤 `404` `JOURNEY_NOT_FOUND`／`DRAFT_NOT_FOUND`、`503` `AUDIENCE_QUERY_TIMEOUT`。節點還沒選受眾或受眾已刪除的略過。
+**送審前人數** `GET /api/v1/journeys/{journey_id}/draft/audience-counts`（角色同 §2）→ `200` `{ "items": [ { "node_id", "segment_id", "name", "version", "count" } ], "cancelled_holds", "as_of" }`（`cancelled_holds` 見 §4.3）：每個 `AudienceSourceNode` 一筆 = 現在已在受眾內、不會進入的人數：這個入口已觸發或已放行、還沒建立的人（上表第 4 條）會進入，所以**不算**；等待放行的人照算，發佈會不會取消他們看 `cancelled_holds`；草稿送審中用固定的版本，否則用最新版本；沒有這種節點 = `[]`；錯誤 `404` `JOURNEY_NOT_FOUND`／`DRAFT_NOT_FOUND`、`503` `AUDIENCE_QUERY_TIMEOUT`（每個入口各算一次，上限同 `audience.md` §2；任何一個逾時就整個回 `503`）。節點還沒選受眾或受眾已刪除的略過。
 
 **字典檢查**（`validate`、送審、核准；存草稿不擋；金鑰建立版本不查，D-061）
 

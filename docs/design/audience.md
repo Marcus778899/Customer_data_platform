@@ -5,7 +5,7 @@
 |---|---|---|
 | 1 | 條件樹 → 一段參數化 SQL（`J/audience/AudienceSqlCompiler`），人數、樣本、進出重算、單人判斷、名單匯出共用 `memberSql(definition, pins, now)`：輸出「`profile_id` 集合」子查詢，單人判斷只多一個 `profile_id = ?`。欄位名、事件名、值全部走綁定參數，運算子由列舉對應固定片段 | 同一份語意不會兩套算法不一致；名單匯出（`export.md` 做法 #1）直接 `AND NOT EXISTS (封鎖名單)` |
 | 2 | 編譯前遞迴展開引用的受眾（`pins` 有值用固定版本，沒有用最新）；行為條件一律 `event` 以 `identity->>'profile_id'` 關聯、用 V17 索引。轉型先判斷 `jsonb_typeof`，日期用 `pg_input_is_valid`，壞資料不使查詢失敗 | 契約 §3「型別不符不成立」 |
-| 3 | 查詢在唯讀交易設 `SET LOCAL statement_timeout`；試算同時執行數上限（超過排隊、逾時回 `503`） | 大查詢不拖垮事件攝取與推進 |
+| 3 | 查詢在唯讀交易設 `SET LOCAL statement_timeout`；試算同時執行數上限（超過排隊、逾時回 `503`）。只有唯讀、有同時上限的試算（人數、樣本、送審前人數、匯出預覽）用較長的 `CDP_AUDIENCE_ESTIMATE_TIMEOUT`；單人判斷與指定退訂欄位在會擋住別人的交易裡，留在 `CDP_AUDIENCE_QUERY_TIMEOUT`。人數的 SQL 內層有 `offset 0`，不可拿掉：拿掉後 PostgreSQL 會把每位客戶的條件算兩次。後端連線一律 `jit = off`（#492） | 大查詢不拖垮事件攝取與推進 |
 | 4 | 循環檢查：存檔交易先取受眾專用的 `pg_advisory_xact_lock`，再沿 `depends_on_segments` 走訪 | 兩人同時互相引用也擋得到；存檔頻率低，全域鎖可接受 |
 | 5 | 自動登記：`ProfileWriter`、`JdbcEventStore` 寫入成功後把鍵丟進記憶體的有界集合（`J/field/FieldObserver`），背景迴圈批次 upsert 字典；多實例各自寫、重複無害；關機前掉的，下次同鍵資料再補 | 不增加攝取交易的寫入與鎖；字典晚幾秒可接受 |
 | 6 | 旅程固定版本在送審交易算好存在審核列，核准原樣複製（V18） | 受眾事後修改不能繞過審核（D-056） |
@@ -13,7 +13,7 @@
 | 8 | 進入觸發：核准交易內以一句 `INSERT … SELECT` 記下已在內的人；背景迴圈每個 watch 集合比對，新進者逐人一交易交給 `JourneyRuntime.start`（V19）。重算失敗記 `scan_failures`、延後再試，不影響其他 watch 。大量進入（D-108）：同一交易內改記等待名單與暫停，放行後走同一條建立路徑；放行要帶管理員看到的人數，變多就 `409` | 中斷重跑不漏不重；不會放行到沒看過的人數；定時重算才抓得到「超過 90 天」這種沒有事件的變化 |
 | 9 | #354 由後端修：`JourneyStopSweeper.abort` 照 `terminateBySettings` 補完未離開列，不另加列；前端 `foldStopped` 保留給舊資料。客戶改名（trace-customer-name-fix 遺留）：進度頁改以目前姓名（`profile_name`）優先，沒有才退回快照的姓名（`journey-engine.md` §4.1），快照其餘內容留在進階資訊 | 「`exited_at` null = 目前節點」（journey-engine §4.1）恢復成立，節點統計也不再多算一次；列表、客戶頁、進度頁同一人同一名 |
 介面（簽名定案；不先提交空骨架：純介面須逐檔列進 `.coverage-exempt`、`record`／空本體會被覆蓋率檢查算成未測，同 landing 設計做法 #4）：`AudienceSqlCompiler.memberSql(Definition, Map<String,Integer> pins, Instant now) → SqlFragment(sql, params)`；`AudienceMembership.isMember(String segmentId, Integer version, Map<String,Integer> pins, String profileId, Instant now) → boolean`；`AudienceQueries.estimate／sample(Definition, pins, now)`；`AudienceVersions.pin(Set<String> segmentIds) → Map<String,Integer>`（含間接）；`FieldDictionary.find(scope, eventName, key) → Optional<FieldDefinition>`；`FieldObserver.observe(scope, eventName, Map<String,Object>)`。
-## 設定（寫進 `.env.example`；括號為建議值；皆非機密）：`CDP_TIME_ZONE`（平台時區，`Asia/Taipei`；啟動時驗證是有效的 IANA 名稱）、`CDP_FIELD_FLUSH_INTERVAL`（`PT5S`）、`CDP_AUDIENCE_QUERY_TIMEOUT`（試算，`PT10S`）、`CDP_AUDIENCE_QUERY_CONCURRENCY`（4）、`CDP_AUDIENCE_SCAN_INTERVAL`（`PT5M`）、`CDP_AUDIENCE_SCAN_TIMEOUT`（重算，`PT60S`）、`CDP_AUDIENCE_ENTRY_HOLD_THRESHOLD`（單次進入超過就暫停，1000）；既有 `CDP_SCHEDULER_POOL_SIZE` 建議值 5 → 7（多兩個迴圈；`LOOP_COUNT` 維持 3，同 landing 設計）。新變數都有程式預設值，既有 `.env` 不必改就能啟動。測試（`application-test.yml`）：兩個新迴圈間隔都設 `PT0.2S`、執行緒 7、時區 `Asia/Taipei`；驗收要自己控制時機就把間隔覆寫成 `PT1H`，再直接呼叫公開方法 `FieldObserver.flush()`、`AudienceEntryLoop.runOnce()`（都回傳處理筆數，同 `JourneyStopSweeper.runOnce()`；後者只處理 `next_scan_at` 已到期的 watch，每處理一次就依間隔往後排）。
+## 設定（寫進 `.env.example`；括號為建議值；皆非機密）：`CDP_TIME_ZONE`（平台時區，`Asia/Taipei`；啟動時驗證是有效的 IANA 名稱）、`CDP_FIELD_FLUSH_INTERVAL`（`PT5S`）、`CDP_AUDIENCE_QUERY_TIMEOUT`（試算的排隊、單人判斷、指定退訂欄位、匯出單筆的封鎖人數，`PT10S`）、`CDP_AUDIENCE_ESTIMATE_TIMEOUT`（試算的單次查詢，`PT45S`）、`CDP_AUDIENCE_QUERY_CONCURRENCY`（4）、`CDP_AUDIENCE_SCAN_INTERVAL`（`PT5M`）、`CDP_AUDIENCE_SCAN_TIMEOUT`（重算，`PT60S`）、`CDP_AUDIENCE_ENTRY_HOLD_THRESHOLD`（單次進入超過就暫停，1000）；既有 `CDP_SCHEDULER_POOL_SIZE` 建議值 5 → 7（多兩個迴圈；`LOOP_COUNT` 維持 3，同 landing 設計）。新變數都有程式預設值，既有 `.env` 不必改就能啟動。測試（`application-test.yml`）：兩個新迴圈間隔都設 `PT0.2S`、執行緒 7、時區 `Asia/Taipei`；驗收要自己控制時機就把間隔覆寫成 `PT1H`，再直接呼叫公開方法 `FieldObserver.flush()`、`AudienceEntryLoop.runOnce()`（都回傳處理筆數，同 `JourneyStopSweeper.runOnce()`；後者只處理 `next_scan_at` 已到期的 watch，每處理一次就依間隔往後排）。
 ## 威脅與對策
 | 資產 | 威脅 | 對策 |
 |---|---|---|
@@ -56,5 +56,5 @@
 |---|---|
 | 受眾種類、入口、版本、進出重算、字典檢查、條件、人數、樣本、刪除 | 只做動態受眾；只有「進入」觸發，沒有「離開」觸發；受眾引用受眾看最新；旅程固定版本，改受眾後要重新送審才套用；重算每 5 分鐘；反覆進出抑制預設 1 天、從上次觸發起算（不是從離開起算），抑制期內的進入不補；金鑰建立旅程不查字典（D-061 免審，給維運與測試用），畫面走草稿一定查；旅程條件節點不直接放行為條件，先建受眾再引用；生日另加 `ANNIVERSARY_WITHIN_NEXT`；精確計數不抽樣；樣本隨機、附「為什麼符合」的值；月、年換算 30、365 天；使用中（含草稿）不能刪，軟刪除 |
 | 欄位型別鎖不併入 advance-retry-fix；`audience-counts` 扣掉還沒建立的人；進行中的舊版本也鎖型別 | 前者只動 `J/field`，跟推進迴圈無關，分開驗收、可平行；後兩者讓「不會進入」與「排除」都符合實際，代價是一個 anti-join 與改型別時多查一次（少見的管理操作） |
-## 待甲方決定／需要調查：待決定已定案（D-106～D-108）。需調查：受眾查詢在 10 萬客戶、100 萬事件下的耗時與 V17 索引建立時間（併入 D-038 壓測，audience-core-api 合併後另開 `audience-perf-test`（backend，`tools/perf/**`）量；未量前不承諾 spec 06 的 p99 < 2 秒）
-## 風險：D-108 比的是單次重算，匯入拖很久、每次都低於門檻時不會暫停 → landing-hardening-api 在送件指南寫明大批回填一次送完，實測後再評估加累計門檻；大資料量下試算或核准時記名單逾時 → 回 `503`、版本不建立，實測後再決定是否預先彙總；V17 索引在大表建立期間核心未啟動 → 部署窗口執行，時間併入需調查；字典檢查牽動 16 個既有測試檔 → qa「A」只改準備資料
+## 待甲方決定／需要調查：待決定已定案（D-106～D-108）。需調查：無。受眾查詢與 V17 索引建立的耗時見 `docs/perf/v0.5.0.md`；不承諾 spec 06 的 p99 < 2 秒
+## 風險：D-108 比的是單次重算，匯入拖很久、每次都低於門檻時不會暫停 → landing-hardening-api 在送件指南寫明大批回填一次送完，實測後再評估加累計門檻；大資料量下試算或核准時記名單逾時 → 回 `503`、版本不建立，實測後再決定是否預先彙總；V17 索引在大表建立期間核心未啟動 → 部署窗口執行，時間見 `docs/perf/v0.5.0.md`；字典檢查牽動 16 個既有測試檔 → qa「A」只改準備資料
