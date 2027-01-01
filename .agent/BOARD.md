@@ -202,7 +202,7 @@
 | deps-minimatch-advisory-fix | frontend | done | 0 | PR #544 |
 | audience-count-timeout-contract | architect | done | 0 | PR #546 |
 | landing-retry-flaky-fix | backend | done | 0 | PR #548 |
-| audience-count-timeout-fix | backend | qa | 0 | PR #552 |
+| audience-count-timeout-fix | backend | done | 0 | PR #552 |
 
 ## 卡住／待甲方決定
 
@@ -430,6 +430,7 @@
 - 2027-01-01 PR #552 的 Check 紅：2,451 個測試只有 EstimateTimeoutAcceptanceTest 一個失敗，測試準備資料時用了平台沒有的比較方式 NOT_EXISTS（契約是 IS_NULL），跟程式無關；已派 architect 仲裁，之後 qa A 修測試、重新 lock、跑 CI
 - 2027-01-01 PR #552：仲裁 TEST_WRONG（只有一行，已修並重新 lock 36afb21），後端重新交件 1b1042a（只加單元測試與註解），CI 重跑中。qa B 與 architect review 已對 de1ca27 通過但沒有 record；等大資料量重量的結果 commit 後，再各派一位新的看 de1ca27 之後的差異，一次 record、合併，不要現在先跑一輪
 - 2027-01-01 PR #552（audience-count-timeout-fix）大資料量重量全部通過（docs/perf/v0.5.0.md，cdp 停 31 分鐘已開回）；qa PASS、architect APPROVE e9ad136 已 record、CI 全綠，只等甲方回覆可不可以合併（他驗收時主目錄可能開著服務）。取代前面 PR #552 的幾則。合併後：board done → 照 .agent/reports/audience-count-timeout-fix.review.md 的句子補 docs/uat/v0.5.0.md（已知限制、上線前要做的事第 2、3、8 步、刪「還沒定案」的效能那點）；時間設定解析收成一份已開 #553；下一張 architect 單與下一張有 migration 的後端單（升級時自動 ANALYZE event）要帶的內容在同檔第 5、6 節；docs/perf 的 5 項小修併入 #491
+- 2027-01-01 甲方核可並已合併 PR #552；docs/uat/v0.5.0.md 的已知限制與上線說明已補，資安人審清單 A1、A2 已改成看含 PR #552 的最新 develop。v0.5.0 程式單全部完成，發版前剩：甲方驗收 18 項、資安三份人審（甲方指定人選）、全部程式定案後資安補看差異並合成 docs/security/v0.5.0.md、再查 minimatch 新版、README 版本表加 v0.5.0。下一張 architect 單的文字在 .agent/reports/audience-count-timeout-fix.review.md 第 6 節
 
 ## 注意事項（踩過的坑）
 
